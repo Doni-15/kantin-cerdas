@@ -1,173 +1,222 @@
 import 'package:flutter/material.dart';
-import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:kantin_cerdas/features/admin/application/admin_providers.dart';
-import 'package:kantin_cerdas/features/admin/presentation/widgets/admin_detail_field.dart';
-import 'package:kantin_cerdas/features/admin/presentation/widgets/admin_formatters.dart';
-import 'package:kantin_cerdas/features/admin/presentation/widgets/admin_state_views.dart';
-import 'package:kantin_cerdas/features/admin/presentation/widgets/admin_status_pills.dart';
-import 'package:kantin_cerdas/theme/kc_colors.dart';
-import 'package:kantin_cerdas/theme/kc_radius.dart';
-import 'package:kantin_cerdas/theme/kc_spacing.dart';
 
-class AdminStallDetailPage extends ConsumerWidget {
+import 'package:kantin_cerdas/features/admin/application/admin_state.dart';
+import 'package:kantin_cerdas/shared/widgets/kc_status_text.dart';
+import 'package:kantin_cerdas/theme/kc_theme_exports.dart';
+
+/// UI-ADMIN-004 — Detail Kantin Read-Only (STATUS: DRAFT).
+///
+/// Menampilkan informasi dasar kantin dengan penanda jelas
+/// **"Hanya dapat dilihat oleh Admin"**. DILARANG ada tombol edit, buka/tutup,
+/// publish, hapus, kelola menu, atau akses transaksi.
+class AdminStallDetailPage extends StatelessWidget {
   const AdminStallDetailPage({
     super.key,
-    required this.accountId,
-    required this.stallId,
+    required this.stall,
+    this.photoProvider,
   });
 
-  final String accountId;
-  final String stallId;
+  final AdminStallDto stall;
+  final ImageProvider<Object>? photoProvider;
 
   @override
-  Widget build(BuildContext context, WidgetRef ref) {
-    final key = (accountId: accountId, stallId: stallId);
-    final stallAsync = ref.watch(adminStallDetailProvider(key));
+  Widget build(BuildContext context) {
     final theme = Theme.of(context);
-    final statusColors = KcStatusColors.of(context);
+    final colors = theme.colorScheme;
+    final textTheme = theme.textTheme;
 
     return Scaffold(
+      backgroundColor: colors.surface,
       appBar: AppBar(title: const Text('Detail Kantin')),
       body: SafeArea(
-        child: stallAsync.when(
-          loading: () => const Center(child: CircularProgressIndicator()),
-          error: (error, _) => AdminErrorView(
-            error: error,
-            fallback: 'Detail kantin tidak dapat dimuat.',
-            onRetry: () => ref.invalidate(adminStallDetailProvider(key)),
-          ),
-          data: (stall) {
-            final photo = stall.hasPhoto
-                ? ref.watch(adminStallPhotoProvider(key)).asData?.value
-                : null;
-            return ListView(
-              padding: const EdgeInsets.all(KcSpacing.md),
-              children: [
-                Container(
-                  padding: const EdgeInsets.all(KcSpacing.sm),
-                  decoration: BoxDecoration(
-                    color: statusColors.infoContainer,
-                    borderRadius: BorderRadius.circular(KcRadius.small),
-                  ),
-                  child: Row(
-                    children: [
-                      Icon(
-                        Icons.visibility_outlined,
-                        size: 18,
-                        color: statusColors.info,
-                      ),
-                      const SizedBox(width: KcSpacing.xs),
-                      Expanded(
-                        child: Text(
-                          'Hanya dapat dilihat oleh Admin (read-only).',
-                          style: theme.textTheme.bodySmall?.copyWith(
-                            color: statusColors.info,
-                          ),
+        top: false,
+        child: SingleChildScrollView(
+          padding: const EdgeInsets.all(KcSpacing.pageHorizontal),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              // Penanda tegas read-only (ADMIN-004)
+              Container(
+                padding: const EdgeInsets.all(KcSpacing.sm),
+                decoration: BoxDecoration(
+                  color: colors.surfaceContainer,
+                  borderRadius: BorderRadius.circular(KcRadius.control),
+                  border: Border.all(color: colors.outlineVariant),
+                ),
+                child: Row(
+                  children: [
+                    Icon(
+                      Icons.visibility_outlined,
+                      size: 18,
+                      color: colors.onSurfaceVariant,
+                    ),
+                    const SizedBox(width: KcSpacing.xs),
+                    Expanded(
+                      child: Text(
+                        'Hanya dapat dilihat oleh Admin',
+                        style: textTheme.labelLarge?.copyWith(
+                          color: colors.onSurfaceVariant,
                         ),
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+              const SizedBox(height: KcSpacing.md),
+
+              // Foto ringkas + identitas kantin
+              Card(
+                child: Padding(
+                  padding: const EdgeInsets.all(KcSpacing.md),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      ClipRRect(
+                        borderRadius: BorderRadius.circular(KcRadius.control),
+                        child: Container(
+                          height: 140,
+                          width: double.infinity,
+                          color: colors.surfaceContainer,
+                          child: photoProvider != null
+                              ? Image(
+                                  image: photoProvider!,
+                                  fit: BoxFit.cover,
+                                  semanticLabel: 'Foto ${stall.name}',
+                                )
+                              : Icon(
+                                  Icons.storefront_outlined,
+                                  size: 40,
+                                  color: colors.onSurfaceVariant,
+                                  semanticLabel: 'Foto ${stall.name}',
+                                ),
+                        ),
+                      ),
+                      const SizedBox(height: KcSpacing.md),
+                      Text(stall.name, style: textTheme.titleLarge),
+                      const SizedBox(height: 4),
+                      Text(
+                        '${stall.campus} · ${stall.block}',
+                        style: textTheme.bodyMedium?.copyWith(
+                          color: colors.onSurfaceVariant,
+                        ),
+                      ),
+                      const SizedBox(height: KcSpacing.sm),
+                      Wrap(
+                        spacing: KcSpacing.xs,
+                        runSpacing: KcSpacing.xs,
+                        children: [
+                          KcStatusText(
+                            label: stall.isListed
+                                ? 'Diterbitkan'
+                                : 'Belum Diterbitkan',
+                            tone: stall.isListed
+                                ? KcStatusTone.info
+                                : KcStatusTone.warning,
+                          ),
+                          if (stall.isListed)
+                            KcStatusText(
+                              label: stall.isOpen ? 'Buka' : 'Tutup',
+                              tone: stall.isOpen
+                                  ? KcStatusTone.success
+                                  : KcStatusTone.neutral,
+                            ),
+                        ],
+                      ),
+                      if (stall.description.isNotEmpty) ...[
+                        const SizedBox(height: KcSpacing.md),
+                        Text(stall.description, style: textTheme.bodyMedium),
+                      ],
+                    ],
+                  ),
+                ),
+              ),
+              const SizedBox(height: KcSpacing.md),
+
+              // Informasi Pemilik Kantin (status akun terpisah dari status Buka/Tutup)
+              Card(
+                child: Padding(
+                  padding: const EdgeInsets.all(KcSpacing.md),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text('Pemilik Kantin', style: textTheme.titleMedium),
+                      const SizedBox(height: KcSpacing.xs),
+                      Row(
+                        children: [
+                          Expanded(
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                Text(
+                                  stall.ownerName,
+                                  style: textTheme.bodyLarge,
+                                ),
+                                if (stall.ownerEmail.isNotEmpty)
+                                  Text(
+                                    stall.ownerEmail,
+                                    style: textTheme.bodySmall?.copyWith(
+                                      color: colors.onSurfaceVariant,
+                                    ),
+                                  ),
+                              ],
+                            ),
+                          ),
+                          KcStatusText(
+                            label: stall.ownerIsActive
+                                ? 'Akun Aktif'
+                                : 'Akun Nonaktif',
+                            tone: stall.ownerIsActive
+                                ? KcStatusTone.success
+                                : KcStatusTone.error,
+                          ),
+                        ],
                       ),
                     ],
                   ),
                 ),
+              ),
+
+              if (stall.schedules.isNotEmpty) ...[
                 const SizedBox(height: KcSpacing.md),
-                ClipRRect(
-                  borderRadius: BorderRadius.circular(KcRadius.card),
-                  child: Container(
-                    height: 150,
-                    color: theme.colorScheme.surfaceContainerHighest,
-                    child: photo != null
-                        ? Image.memory(photo, fit: BoxFit.cover)
-                        : const Center(
-                            child: Icon(Icons.storefront_outlined, size: 42),
-                          ),
-                  ),
-                ),
-                const SizedBox(height: KcSpacing.md),
-                Text(stall.name, style: theme.textTheme.titleLarge),
-                const SizedBox(height: KcSpacing.xs),
-                Wrap(
-                  spacing: 6,
-                  runSpacing: 6,
-                  children: [
-                    AdminStatusPill(
-                      label: stall.isListed ? 'Diterbitkan' : 'Belum Terbit',
-                      foreground: stall.isListed
-                          ? statusColors.info
-                          : theme.colorScheme.onSurfaceVariant,
-                      background: stall.isListed
-                          ? statusColors.infoContainer
-                          : theme.colorScheme.surfaceContainerHighest,
-                    ),
-                    if (stall.isListed)
-                      AdminStatusPill(
-                        label: stall.isOpen ? 'Buka' : 'Tutup',
-                        foreground: stall.isOpen
-                            ? statusColors.success
-                            : theme.colorScheme.onSurfaceVariant,
-                        background: stall.isOpen
-                            ? statusColors.successContainer
-                            : theme.colorScheme.surfaceContainerHighest,
-                      ),
-                    AdminStatusPill(
-                      label: stall.ownerIsActive
-                          ? 'Akun Owner Aktif'
-                          : 'Owner Nonaktif',
-                      foreground: stall.ownerIsActive
-                          ? statusColors.success
-                          : theme.colorScheme.onErrorContainer,
-                      background: stall.ownerIsActive
-                          ? statusColors.successContainer
-                          : theme.colorScheme.errorContainer,
-                    ),
-                  ],
-                ),
-                const Divider(height: KcSpacing.lg),
-                AdminDetailField(
-                  label: 'Pemilik (Owner)',
-                  value: stall.ownerName,
-                ),
-                AdminDetailField(label: 'Email Owner', value: stall.ownerEmail),
-                AdminDetailField(label: 'Kampus', value: stall.campus),
-                AdminDetailField(label: 'Lokasi / Blok', value: stall.block),
-                AdminDetailField(
-                  label: 'Estimasi Persiapan',
-                  value: '${stall.waitMinutes} menit',
-                ),
-                if (stall.description != null &&
-                    stall.description!.trim().isNotEmpty)
-                  AdminDetailField(
-                    label: 'Deskripsi',
-                    value: stall.description!,
-                  ),
-                if (stall.schedules.isNotEmpty) ...[
-                  const Divider(height: KcSpacing.lg),
-                  Text(
-                    'Jam Operasional Informatif',
-                    style: theme.textTheme.titleSmall,
-                  ),
-                  const SizedBox(height: KcSpacing.xs),
-                  for (final day in stall.schedules)
-                    Padding(
-                      padding: const EdgeInsets.only(bottom: 4),
-                      child: Row(
-                        children: [
-                          Expanded(
-                            child: Text(adminWeekdayName(day.dayOfWeek)),
-                          ),
-                          Text(
-                            day.isOpenDay
-                                ? '${day.openTime ?? '-'} - ${day.closeTime ?? '-'}'
-                                : 'Tutup',
-                            style: theme.textTheme.bodyMedium?.copyWith(
-                              color: theme.colorScheme.onSurfaceVariant,
+                Card(
+                  child: Padding(
+                    padding: const EdgeInsets.all(KcSpacing.md),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(
+                          'Jam Operasional (Informatif)',
+                          style: textTheme.titleMedium,
+                        ),
+                        const SizedBox(height: KcSpacing.xs),
+                        for (final schedule in stall.schedules)
+                          Padding(
+                            padding: const EdgeInsets.symmetric(vertical: 4),
+                            child: Row(
+                              mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                              children: [
+                                Text(
+                                  schedule.dayLabel,
+                                  style: textTheme.bodyMedium,
+                                ),
+                                Text(
+                                  schedule.isOpenDay
+                                      ? '${schedule.openTime ?? '-'} - ${schedule.closeTime ?? '-'}'
+                                      : 'Tutup',
+                                  style: textTheme.bodyMedium?.copyWith(
+                                    color: colors.onSurfaceVariant,
+                                  ),
+                                ),
+                              ],
                             ),
                           ),
-                        ],
-                      ),
+                      ],
                     ),
-                ],
+                  ),
+                ),
               ],
-            );
-          },
+            ],
+          ),
         ),
       ),
     );

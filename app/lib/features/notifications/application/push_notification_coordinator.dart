@@ -1,240 +1,232 @@
-import 'dart:async';
-import 'dart:collection';
+import 'package:kantin_cerdas/features/auth/application/auth_state.dart';
+import 'package:kantin_cerdas/features/notifications/data/models/notification_models.dart';
 
-import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:kantin_cerdas/features/auth/application/auth_controller.dart';
-import 'package:kantin_cerdas/features/auth/domain/models/auth_account.dart';
-import 'package:kantin_cerdas/features/auth/domain/models/auth_session.dart';
-import 'package:kantin_cerdas/features/customer/application/customer_providers.dart';
-import 'package:kantin_cerdas/features/notifications/application/notification_providers.dart';
-import 'package:kantin_cerdas/features/notifications/domain/push_messaging_client.dart';
-import 'package:kantin_cerdas/features/notifications/domain/push_notification_payload.dart';
-import 'package:kantin_cerdas/features/owner/application/owner_providers.dart';
+enum PushDestinationRoute { customerOrderDetail, ownerOrderDetail }
 
-export 'package:kantin_cerdas/features/notifications/data/firebase_push_messaging_client.dart'
-    show initializeFirebaseMessagingSafely;
-
-class PushForegroundNotice {
-  const PushForegroundNotice({
-    required this.noticeId,
-    required this.payload,
-    required this.destination,
-  });
-
-  final int noticeId;
-  final PushNotificationPayload payload;
-  final AuthorizedPushDestination destination;
+enum PushRejectionReason {
+  unauthenticated,
+  profileIncomplete,
+  adminForbidden,
+  invalidPayload,
+  unsupportedEvent,
+  roleMismatch,
+  roleEscalationDenied,
+  duplicateEvent,
+  resourceAccessDenied,
+  staleRegistration,
 }
 
-class PushCoordinatorState {
-  const PushCoordinatorState({
-    this.foregroundNotice,
-    this.pendingNavigation,
-    this.initialized = false,
+class AuthorizedPushDestination {
+  const AuthorizedPushDestination({
+    required this.route,
+    required this.orderId,
+    required this.eventId,
+    required this.eventType,
+    this.orderNumber = '',
   });
 
-  final PushForegroundNotice? foregroundNotice;
-  final PushNotificationPayload? pendingNavigation;
-  final bool initialized;
-
-  PushCoordinatorState copyWith({
-    PushForegroundNotice? foregroundNotice,
-    bool clearForegroundNotice = false,
-    PushNotificationPayload? pendingNavigation,
-    bool clearPendingNavigation = false,
-    bool? initialized,
-  }) {
-    return PushCoordinatorState(
-      foregroundNotice: clearForegroundNotice
-          ? null
-          : (foregroundNotice ?? this.foregroundNotice),
-      pendingNavigation: clearPendingNavigation
-          ? null
-          : (pendingNavigation ?? this.pendingNavigation),
-      initialized: initialized ?? this.initialized,
-    );
-  }
+  final PushDestinationRoute route;
+  final String orderId;
+  final String eventId;
+  final KcPushEventType eventType;
+  final String orderNumber;
 }
 
-/// Coordinates FCM foreground notifications, background/cold-start taps,
-/// event deduplication, authoritative REST invalidation, and auth-gated
-/// navigation without duplicating Order UI.
-class PushNotificationCoordinator extends Notifier<PushCoordinatorState> {
-  static const _maxDedupIds = 500;
+class PushAuthorizationDecision {
+  const PushAuthorizationDecision._({this.destination, this.rejectionReason});
 
-  final Queue<String> _seenForegroundOrder = Queue<String>();
-  final Set<String> _seenForegroundIds = <String>{};
-  final Queue<String> _seenOpenedOrder = Queue<String>();
-  final Set<String> _seenOpenedIds = <String>{};
+  const PushAuthorizationDecision.authorized(AuthorizedPushDestination dest)
+    : this._(destination: dest);
 
-  StreamSubscription<PushNotificationPayload>? _foregroundSub;
-  StreamSubscription<PushNotificationPayload>? _openedSub;
-  var _disposed = false;
-  var _noticeCounter = 0;
+  const PushAuthorizationDecision.rejected(PushRejectionReason reason)
+    : this._(rejectionReason: reason);
 
-  @override
-  PushCoordinatorState build() {
-    _disposed = false;
-    final client = ref.watch(pushMessagingClientProvider);
-    ref.onDispose(_disposeInternal);
-    Future<void>.microtask(() => _attach(client));
-    return const PushCoordinatorState();
+  final AuthorizedPushDestination? destination;
+  final PushRejectionReason? rejectionReason;
+
+  bool get isAuthorized => destination != null;
+}
+
+/// Gerbang otorisasi ketat untuk navigasi tap notifikasi (`ORDER-017A`, `ADMIN-005`).
+///
+/// Menolak:
+/// 1. Pengguna belum terautentikasi (`account == null`).
+/// 2. Profil pengguna belum lengkap (`!account.profileComplete`).
+/// 3. Role Admin (`ADMIN-005`: tidak menerima push/detail pesanan).
+/// 4. Payload tidak valid atau event di luar 7 event `ORDER-017A` (mis. `selesai`, `gagal_diambil`).
+/// 5. Ketidakcocokan `recipient_role` terhadap `event_type`.
+/// 6. Eskalasi role `Customer -> Owner` (Customer mencoba membuka detail pesanan Owner).
+PushAuthorizationDecision resolveAuthorizedPushDestination({
+  required IncomingPushMessage message,
+  required AuthAccountDto? account,
+}) {
+  if (account == null) {
+    return const PushAuthorizationDecision.rejected(
+      PushRejectionReason.unauthenticated,
+    );
   }
-
-  Future<void> _attach(PushMessagingClient client) async {
-    if (_disposed) return;
-    final ready = await client.ensureInitialized();
-    if (_disposed) return;
-
-    if (!ready) {
-      state = state.copyWith(initialized: false);
-      return;
-    }
-
-    _foregroundSub = client.onForegroundMessage.listen(
-      _handleForegroundMessage,
-      onError: (Object _, StackTrace _) {},
+  if (!account.profileComplete) {
+    return const PushAuthorizationDecision.rejected(
+      PushRejectionReason.profileIncomplete,
     );
-    _openedSub = client.onMessageOpenedApp.listen(
-      _handleNotificationTap,
-      onError: (Object _, StackTrace _) {},
-    );
-
-    final initial = await client.getInitialMessage();
-    if (_disposed) return;
-    state = state.copyWith(initialized: true);
-    if (initial != null) {
-      _handleNotificationTap(initial);
-    }
   }
-
-  void _handleForegroundMessage(PushNotificationPayload payload) {
-    if (_disposed) return;
-    if (!_recordUnique(
-      _seenForegroundIds,
-      _seenForegroundOrder,
-      payload.eventId,
-    )) {
-      return;
-    }
-
-    final session = ref.read(authControllerProvider).asData?.value;
-    final destination = resolveAuthorizedPushDestination(
-      session: session,
-      payload: payload,
+  if (account.role == KcAccountRole.admin) {
+    return const PushAuthorizationDecision.rejected(
+      PushRejectionReason.adminForbidden,
     );
-    if (destination == null) {
-      // Unauthenticated, incomplete profile, Admin, or role mismatch -> ignore.
-      return;
-    }
-
-    // Backend REST remains source of truth (ORDER-017): refresh order providers.
-    _refreshAuthoritativeOrderState(destination);
-
-    _noticeCounter++;
-    state = state.copyWith(
-      foregroundNotice: PushForegroundNotice(
-        noticeId: _noticeCounter,
-        payload: payload,
-        destination: destination,
-      ),
+  }
+  if (message.eventId.isEmpty || message.orderId.isEmpty) {
+    return const PushAuthorizationDecision.rejected(
+      PushRejectionReason.invalidPayload,
     );
   }
 
-  void _handleNotificationTap(PushNotificationPayload payload) {
-    if (_disposed) return;
-    if (!_recordUnique(_seenOpenedIds, _seenOpenedOrder, payload.eventId)) {
-      return;
-    }
-    state = state.copyWith(pendingNavigation: payload);
-  }
-
-  /// Resolves and consumes a pending notification tap ONLY when authentication
-  /// and role authorization succeed; drops unauthorized taps immediately.
-  AuthorizedPushDestination? consumePendingNavigation(AuthSession? session) {
-    final pending = state.pendingNavigation;
-    if (pending == null) return null;
-    state = state.copyWith(clearPendingNavigation: true);
-
-    final destination = resolveAuthorizedPushDestination(
-      session: session,
-      payload: pending,
+  final eventType = KcPushEventType.tryParse(message.eventTypeRaw);
+  if (eventType == null) {
+    return const PushAuthorizationDecision.rejected(
+      PushRejectionReason.unsupportedEvent,
     );
-    if (destination != null) {
-      _refreshAuthoritativeOrderState(destination);
-    }
-    return destination;
   }
 
-  void dismissForegroundNotice(int noticeId) {
-    if (_disposed) return;
-    if (state.foregroundNotice?.noticeId == noticeId) {
-      state = state.copyWith(clearForegroundNotice: true);
-    }
+  final recipientRole = KcPushRecipientRole.tryParse(message.recipientRoleRaw);
+  if (recipientRole == null ||
+      recipientRole != eventType.expectedRecipientRole) {
+    return const PushAuthorizationDecision.rejected(
+      PushRejectionReason.roleMismatch,
+    );
   }
 
-  /// Clears pending navigation & foreground notices on logout, account switch,
-  /// or role change so stale notifications never cross session boundaries (R2).
-  void clearForSessionChange() {
-    if (_disposed) return;
-    _seenForegroundIds.clear();
-    _seenForegroundOrder.clear();
-    _seenOpenedIds.clear();
-    _seenOpenedOrder.clear();
-    if (state.foregroundNotice != null || state.pendingNavigation != null) {
-      state = state.copyWith(
-        clearForegroundNotice: true,
-        clearPendingNavigation: true,
+  // Blokir eskalasi Customer -> Owner!
+  if (recipientRole == KcPushRecipientRole.owner &&
+      account.role != KcAccountRole.owner) {
+    return const PushAuthorizationDecision.rejected(
+      PushRejectionReason.roleEscalationDenied,
+    );
+  }
+
+  final route = recipientRole == KcPushRecipientRole.owner
+      ? PushDestinationRoute.ownerOrderDetail
+      : PushDestinationRoute.customerOrderDetail;
+
+  return PushAuthorizationDecision.authorized(
+    AuthorizedPushDestination(
+      route: route,
+      orderId: message.orderId,
+      eventId: message.eventId,
+      eventType: eventType,
+      orderNumber: message.orderNumber,
+    ),
+  );
+}
+
+/// Koordinator notifikasi (foreground, background tap, cold-start tap)
+/// dengan deduplikasi `event_id` terbatas dan refresh REST otoritatif.
+class PushNotificationCoordinator {
+  PushNotificationCoordinator({
+    required this.onAuthoritativeRefresh,
+    required this.onNavigateToDestination,
+    this.onForegroundBanner,
+    this.canAccessDestination,
+    this.isCurrentMessage,
+    this.claimForeground,
+    this.maxTrackedEvents = 200,
+  });
+
+  final Future<void> Function(String reason) onAuthoritativeRefresh;
+  final void Function(AuthorizedPushDestination destination)
+  onNavigateToDestination;
+  final void Function(
+    IncomingPushMessage message,
+    AuthorizedPushDestination destination,
+  )?
+  onForegroundBanner;
+  final int maxTrackedEvents;
+  final Future<bool> Function(AuthorizedPushDestination)? canAccessDestination;
+  final bool Function(IncomingPushMessage)? isCurrentMessage;
+  final Future<bool> Function(IncomingPushMessage)? claimForeground;
+
+  final _handledEvents = <(String, bool)>{};
+
+  int _generation = 0;
+
+  void clearDeduplicationCache() {
+    _generation++;
+    _handledEvents.clear();
+  }
+
+  Future<PushAuthorizationDecision> handleIncoming({
+    required IncomingPushMessage message,
+    required AuthAccountDto? account,
+  }) async {
+    final decision = resolveAuthorizedPushDestination(
+      message: message,
+      account: account,
+    );
+    if (!decision.isAuthorized) {
+      return decision;
+    }
+
+    final dest = decision.destination!;
+    final generation = _generation;
+    bool current() =>
+        generation == _generation && (isCurrentMessage?.call(message) ?? true);
+    if (!current()) {
+      return const PushAuthorizationDecision.rejected(
+        PushRejectionReason.staleRegistration,
       );
     }
-  }
-
-  void _refreshAuthoritativeOrderState(AuthorizedPushDestination destination) {
-    final accountId = destination.accountId;
-    final orderId = destination.orderId;
-    if (destination.targetRole == PushTargetRole.owner) {
-      ref.invalidate(ownerDashboardProvider(accountId));
-      ref.invalidate(ownerOrdersProvider);
-      ref.invalidate(
-        ownerOrderDetailProvider((accountId: accountId, orderId: orderId)),
+    final key = (dest.eventId, message.origin != PushMessageOrigin.foreground);
+    if (!_handledEvents.add(key)) {
+      return const PushAuthorizationDecision.rejected(
+        PushRejectionReason.duplicateEvent,
       );
-      return;
+    }
+    while (_handledEvents.length > maxTrackedEvents) {
+      _handledEvents.remove(_handledEvents.first);
     }
 
-    ref.invalidate(
-      customerOrdersProvider((accountId: accountId, activeOnly: true)),
-    );
-    ref.invalidate(
-      customerOrdersProvider((accountId: accountId, activeOnly: false)),
-    );
-    ref.invalidate(
-      customerOrderDetailProvider((accountId: accountId, orderId: orderId)),
-    );
-    final role = ref.read(authControllerProvider).asData?.value?.account.role;
-    if (role == AuthRole.owner) {
-      ref.invalidate(ownerDashboardProvider(accountId));
+    // Jangan pernah percaya payload push sebagai sumber kebenaran status:
+    // selalu picu refresh REST otoritatif dari server.
+    try {
+      final canAccess = canAccessDestination;
+      if (canAccess != null && !await canAccess(dest)) {
+        if (generation == _generation) _handledEvents.remove(key);
+        return const PushAuthorizationDecision.rejected(
+          PushRejectionReason.resourceAccessDenied,
+        );
+      }
+      final claim = claimForeground;
+      if (current() &&
+          message.origin == PushMessageOrigin.foreground &&
+          claim != null &&
+          !await claim(message)) {
+        return const PushAuthorizationDecision.rejected(
+          PushRejectionReason.duplicateEvent,
+        );
+      }
+      if (current()) {
+        await onAuthoritativeRefresh('push:${dest.eventType.wireValue}');
+      }
+    } catch (_) {
+      if (generation == _generation) _handledEvents.remove(key);
+      return const PushAuthorizationDecision.rejected(
+        PushRejectionReason.resourceAccessDenied,
+      );
     }
-  }
 
-  static bool _recordUnique(Set<String> seen, Queue<String> order, String id) {
-    if (id.isEmpty) return true;
-    if (!seen.add(id)) return false;
-    order.addLast(id);
-    while (order.length > _maxDedupIds) {
-      seen.remove(order.removeFirst());
+    if (!current()) {
+      return const PushAuthorizationDecision.rejected(
+        PushRejectionReason.staleRegistration,
+      );
     }
-    return true;
-  }
 
-  void _disposeInternal() {
-    _disposed = true;
-    unawaited(_foregroundSub?.cancel());
-    unawaited(_openedSub?.cancel());
-    _foregroundSub = null;
-    _openedSub = null;
-    _seenForegroundIds.clear();
-    _seenForegroundOrder.clear();
-    _seenOpenedIds.clear();
-    _seenOpenedOrder.clear();
+    switch (message.origin) {
+      case PushMessageOrigin.foreground:
+        onForegroundBanner?.call(message, dest);
+      case PushMessageOrigin.backgroundTap || PushMessageOrigin.coldStartTap:
+        onNavigateToDestination(dest);
+    }
+
+    return decision;
   }
 }

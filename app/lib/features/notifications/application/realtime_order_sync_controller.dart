@@ -1,450 +1,687 @@
 import 'dart:async';
-import 'dart:collection';
 
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:kantin_cerdas/features/auth/application/auth_controller.dart';
-import 'package:kantin_cerdas/features/auth/domain/auth_error_mapper.dart';
-import 'package:kantin_cerdas/features/auth/domain/models/auth_account.dart';
-import 'package:kantin_cerdas/features/auth/domain/models/auth_session.dart';
-import 'package:kantin_cerdas/features/customer/application/customer_providers.dart';
-import 'package:kantin_cerdas/features/notifications/application/notification_providers.dart';
-import 'package:kantin_cerdas/features/notifications/domain/notification_models.dart';
-import 'package:kantin_cerdas/features/notifications/domain/notifications_repository.dart';
-import 'package:kantin_cerdas/features/owner/application/owner_providers.dart';
 
-/// Account-scoped Realtime & Push synchronization coordinator (ORDER-017, R2).
-///
-/// Keyed by `(accountId)` via Riverpod autoDispose family so switching accounts
-/// or logging out tears down the stream, clears deduplication state, and revokes
-/// active push device registrations with zero cross-account leakage.
-class RealtimeOrderSyncNotifier extends Notifier<RealtimeSyncState> {
-  RealtimeOrderSyncNotifier(this._accountId);
+import 'package:kantin_cerdas/core/network/kc_api_exception.dart';
+import 'package:kantin_cerdas/core/session/kc_session_epoch.dart';
+import 'package:kantin_cerdas/core/session/kc_auth_refresh_bridge.dart';
+import 'package:kantin_cerdas/features/auth/data/models/auth_models.dart';
+import 'package:kantin_cerdas/features/notifications/data/clients/kc_installation_identity.dart';
+import 'package:kantin_cerdas/features/notifications/data/clients/push_messaging_client.dart';
+import 'package:kantin_cerdas/features/notifications/data/clients/push_installation_fence.dart';
+import 'package:kantin_cerdas/features/notifications/data/clients/realtime_sse_client.dart';
+import 'package:kantin_cerdas/features/notifications/data/models/notification_models.dart';
+import 'package:kantin_cerdas/features/notifications/data/repositories/notifications_repository.dart';
 
-  final String _accountId;
+const Object _sentinel = Object();
 
-  static const _maxDedupIds = 500;
-  final Queue<String> _seenEventOrder = Queue<String>();
-  final Set<String> _seenEventIds = <String>{};
+class RealtimeSyncState {
+  const RealtimeSyncState({
+    this.isConnected = false,
+    this.lastSeq = 0,
+    this.activeUserId,
+    this.registeredDeviceId,
+    this.registeredBindingId,
+    this.registeredToken,
+    this.pushAvailable = false,
+    this.permissionStatus = PushPermissionStatus.unavailable,
+    this.lastRefreshReason,
+    this.errorMessage,
+  });
 
-  RealtimeStreamHandle? _streamHandle;
-  StreamSubscription<RealtimeStreamFrame>? _streamSub;
+  final bool isConnected;
+  final int lastSeq;
+  final String? activeUserId;
+  final String? registeredDeviceId;
+  final String? registeredBindingId;
+  final String? registeredToken;
+  final bool pushAvailable;
+  final PushPermissionStatus permissionStatus;
+  final String? lastRefreshReason;
+  final String? errorMessage;
+
+  RealtimeSyncState copyWith({
+    bool? isConnected,
+    int? lastSeq,
+    Object? activeUserId = _sentinel,
+    Object? registeredDeviceId = _sentinel,
+    Object? registeredBindingId = _sentinel,
+    Object? registeredToken = _sentinel,
+    bool? pushAvailable,
+    PushPermissionStatus? permissionStatus,
+    Object? lastRefreshReason = _sentinel,
+    Object? errorMessage = _sentinel,
+  }) {
+    return RealtimeSyncState(
+      isConnected: isConnected ?? this.isConnected,
+      lastSeq: lastSeq ?? this.lastSeq,
+      activeUserId: identical(activeUserId, _sentinel)
+          ? this.activeUserId
+          : activeUserId as String?,
+      registeredDeviceId: identical(registeredDeviceId, _sentinel)
+          ? this.registeredDeviceId
+          : registeredDeviceId as String?,
+      registeredBindingId: identical(registeredBindingId, _sentinel)
+          ? this.registeredBindingId
+          : registeredBindingId as String?,
+      registeredToken: identical(registeredToken, _sentinel)
+          ? this.registeredToken
+          : registeredToken as String?,
+      pushAvailable: pushAvailable ?? this.pushAvailable,
+      permissionStatus: permissionStatus ?? this.permissionStatus,
+      lastRefreshReason: identical(lastRefreshReason, _sentinel)
+          ? this.lastRefreshReason
+          : lastRefreshReason as String?,
+      errorMessage: identical(errorMessage, _sentinel)
+          ? this.errorMessage
+          : errorMessage as String?,
+    );
+  }
+}
+
+/// Controller sinkronisasi Realtime SSE (`/v1/notifications/realtime/stream`)
+/// & siklus hidup perangkat Push FCM (`R2`: login, token refresh, logout, ganti akun).
+class RealtimeOrderSyncController extends Notifier<RealtimeSyncState> {
+  StreamSubscription<RealtimeSseEvent>? _sseSub;
   StreamSubscription<String>? _tokenRefreshSub;
-  Timer? _reconnectTimer;
-  List<AuthPreLogoutCallback>? _logoutHooks;
-  AuthPreLogoutCallback? _logoutHook;
-
-  var _disposed = false;
-  var _attempt = 0;
-  var _hadGrantOrDevice = false;
-  String? _registeredDeviceId;
-  String? _lastRegisteredToken;
-  AuthRole? _activeRole;
+  String? _activeBearer;
+  bool _hasConnectedOnce = false;
+  int _streamGeneration = 0;
+  void Function(String reason)? _onSessionRevoked;
+  Future<void> Function(String reason)? _refreshOrders;
+  int _connectionId = 0;
+  bool _triedAuthRefresh = false;
+  Timer? _retry;
+  int _retrySeconds = 1;
+  static const _pushTimeout = Duration(seconds: 5);
+  String? _registeringDevice;
+  String? _bindingBeingInstalled;
+  String? _possiblyRegisteredDevice;
+  Future<void> _deviceWork = Future.value();
 
   @override
   RealtimeSyncState build() {
-    _disposed = false;
-    _attempt = 0;
-    _hadGrantOrDevice = false;
-    _registeredDeviceId = null;
-    _lastRegisteredToken = null;
-    _seenEventOrder.clear();
-    _seenEventIds.clear();
-
-    final hooks = ref.read(authPreLogoutHooksProvider);
-    _logoutHooks = hooks;
-    _logoutHook = _handleBeforeLogout;
-    hooks.add(_logoutHook!);
-
-    ref.onDispose(_disposeInternal);
-
-    final session = ref.read(authControllerProvider).asData?.value;
-    if (session != null &&
-        session.account.id == _accountId &&
-        (session.account.role == AuthRole.customer ||
-            session.account.role == AuthRole.owner)) {
-      _activeRole = session.account.role;
-      Future<void>.microtask(() => _start(session));
-      return const RealtimeSyncState(mode: RealtimeConnectionMode.connecting);
-    }
-
-    return const RealtimeSyncState(mode: RealtimeConnectionMode.idle);
+    ref.onDispose(() {
+      _streamGeneration++;
+      stopStreamsImmediately();
+    });
+    return const RealtimeSyncState();
   }
 
-  /// Forces an immediate catch-up / reconnect check (e.g. on app resume).
-  Future<void> reconnectNow() async {
-    if (_disposed) return;
-    final session = _currentMatchingSession();
-    if (session == null) return;
-    if (state.mode == RealtimeConnectionMode.revoked) return;
-    _reconnectTimer?.cancel();
-    _reconnectTimer = null;
-    _attempt = 0;
-    await _closeStream();
-    await _connectLoop(session, refreshAuthoritativeState: true);
+  NotificationsRepository get _repo =>
+      ref.read(notificationsRepositoryProvider);
+  KcSseClient get _sseClient => ref.read(kcSseClientProvider);
+  PushMessagingClient get _pushClient => ref.read(pushMessagingClientProvider);
+  KcSessionEpoch get _sessionEpoch => ref.read(kcSessionEpochProvider);
+
+  bool _isGenerationActive(int streamGen, int appEpoch) {
+    return ref.mounted &&
+        streamGen == _streamGeneration &&
+        _sessionEpoch.isValid(appEpoch);
   }
 
-  Future<void> _start(AuthSession session) async {
-    if (_disposed) return;
-    await _registerPushDeviceIfAvailable(session);
-    if (_disposed) return;
-    await _connectLoop(session, refreshAuthoritativeState: false);
-  }
-
-  Future<void> _registerPushDeviceIfAvailable(AuthSession session) async {
-    if (_disposed || !_matchesActiveAccount(session)) return;
-    final tokenSource = ref.read(pushTokenSourceProvider);
-    try {
-      final fcmToken = (await tokenSource.getAndroidFcmToken())?.trim();
-      if (_disposed || !_matchesActiveAccount(session)) return;
-      if (fcmToken != null && fcmToken.isNotEmpty) {
-        await _sendPushDeviceRegistration(session, fcmToken);
-      }
-      if (_disposed) return;
-      await _tokenRefreshSub?.cancel();
-      _tokenRefreshSub = tokenSource.onTokenRefresh.listen((refreshedToken) {
-        final clean = refreshedToken.trim();
-        if (_disposed || clean.isEmpty || clean == _lastRegisteredToken) {
-          return;
-        }
-        final latestSession = _currentMatchingSession();
-        if (latestSession == null) return;
-        unawaited(_sendPushDeviceRegistration(latestSession, clean));
-      }, onError: (Object _, StackTrace _) {});
-    } catch (_) {
-      // Best-effort: notification permission denied or Firebase unavailable never blocks realtime/orders.
+  /// Memperbarui bearer token aktif setelah runtime access-token refresh
+  /// tanpa membuka koneksi duplikat.
+  void updateBearerToken(String nextBearerToken) {
+    if (nextBearerToken.trim().isEmpty || state.activeUserId == null) return;
+    if (_activeBearer == nextBearerToken.trim()) return;
+    _activeBearer = nextBearerToken.trim();
+    final refresh = _refreshOrders;
+    if (refresh != null) {
+      unawaited(reconnectAndRefresh(onAuthoritativeRefresh: refresh));
     }
   }
 
-  Future<void> _sendPushDeviceRegistration(
-    AuthSession session,
-    String fcmToken,
-  ) async {
-    if (_disposed || !_matchesActiveAccount(session)) return;
-    try {
-      final deviceId =
-          _registeredDeviceId ??
-          await ref.read(pushTokenSourceProvider).getOrCreateDeviceId();
-      if (_disposed || !_matchesActiveAccount(session)) return;
-      await ref
-          .read(notificationsRepositoryProvider)
-          .registerPushDevice(session, deviceId: deviceId, fcmToken: fcmToken);
-      _registeredDeviceId = deviceId;
-      _lastRegisteredToken = fcmToken;
-      _hadGrantOrDevice = true;
-    } catch (_) {
-      // Best-effort: backend error or offline network never interrupts checkout/order flows.
+  /// Menghentikan SSE stream dan listener token secara instan & idempotent
+  /// tanpa menunggu operasi jaringan.
+  void stopStreamsImmediately() {
+    _streamGeneration++;
+    _retry?.cancel();
+    _retrySeconds = 1;
+    _triedAuthRefresh = false;
+    final sseSub = _sseSub;
+    _sseSub = null;
+    if (sseSub != null) {
+      unawaited(sseSub.cancel().catchError((Object _) {}));
+    }
+    final tokenSub = _tokenRefreshSub;
+    _tokenRefreshSub = null;
+    if (tokenSub != null) {
+      unawaited(tokenSub.cancel().catchError((Object _) {}));
+    }
+    if (ref.mounted && state.isConnected) {
+      state = state.copyWith(isConnected: false);
     }
   }
 
-  Future<void> _connectLoop(
-    AuthSession session, {
-    required bool refreshAuthoritativeState,
+  /// Memulai SSE stream + registrasi FCM untuk sesi Customer/Owner yang aktif.
+  /// Admin (`ADMIN-005`) dan profil belum lengkap ditolak secara eksplisit.
+  Future<void> startForSession({
+    required AuthSessionDto session,
+    required Future<void> Function(String reason) onAuthoritativeRefresh,
+    void Function(String reason)? onSessionRevoked,
   }) async {
-    if (_disposed) return;
-    if (!_matchesActiveAccount(session)) {
-      _transitionRevoked();
+    final account = session.account;
+    if (!account.profileComplete || account.role == KcAccountRole.admin) {
+      await cleanupOnLogout();
       return;
     }
 
-    final repo = ref.read(notificationsRepositoryProvider);
+    final appEpoch = _sessionEpoch.current;
+    if (_sessionEpoch.isTerminating) return;
 
+    final cleanup =
+        state.activeUserId != null && state.activeUserId != account.id
+        ? cleanupOnLogout()
+        : null;
+    stopStreamsImmediately();
+    final gen = _streamGeneration;
+    if (cleanup != null) await cleanup;
+    if (!_isGenerationActive(gen, appEpoch)) return;
+    _refreshOrders = onAuthoritativeRefresh;
+    _onSessionRevoked = onSessionRevoked;
+    _activeBearer = session.accessToken;
+    _hasConnectedOnce = false;
+    state = state.copyWith(activeUserId: account.id, errorMessage: null);
+
+    // 2. Buka SSE stream ke `/v1/notifications/realtime/stream`.
+    _openSseStream(
+      bearerToken: session.accessToken,
+      streamGeneration: gen,
+      appEpoch: appEpoch,
+      onAuthoritativeRefresh: onAuthoritativeRefresh,
+    );
     try {
-      final grant = await repo.fetchChannelGrant(session);
-      if (_disposed) return;
-      _hadGrantOrDevice = true;
-
-      var cursor = state.lastSeq;
-      if (cursor == 0 && grant.lastSeq > 0) {
-        cursor = grant.lastSeq;
-      }
-
-      if (refreshAuthoritativeState) {
-        // Recover any missed signals and refresh authoritative order data from backend REST.
-        final catchUp = await repo.pollSignals(session, afterSeq: cursor);
-        if (_disposed) return;
-        for (final signal in catchUp.items) {
-          _applySignal(signal);
-        }
-        if (catchUp.lastSeq > cursor) {
-          cursor = catchUp.lastSeq;
-        }
-        _invalidateAllOrdersForRole(session.account.role);
-      }
-
-      if (_disposed) return;
-      state = state.copyWith(
-        mode: RealtimeConnectionMode.connecting,
-        lastSeq: cursor,
-        customerEpoch: grant.customerEpoch,
-        stallEpoch: grant.stallEpoch,
+      await _setupPushRegistration(
+        bearerToken: session.accessToken,
+        role: account.role,
+        streamGeneration: gen,
+        appEpoch: appEpoch,
       );
+    } catch (_) {
+      if (_isGenerationActive(gen, appEpoch)) {
+        state = state.copyWith(
+          errorMessage: 'Registrasi notifikasi belum berhasil.',
+        );
+      }
+    }
+  }
 
-      final handle = await repo.openRealtimeStream(session, afterSeq: cursor);
-      if (_disposed) {
-        await handle.close();
+  /// Pulihkan koneksi SSE setelah jaringan kembali dan paksa refresh REST otoritatif.
+  Future<void> reconnectAndRefresh({
+    required Future<void> Function(String reason) onAuthoritativeRefresh,
+  }) async {
+    final bearer = _activeBearer;
+    if (bearer == null || bearer.isEmpty || state.activeUserId == null) return;
+    if (_sessionEpoch.isTerminating) return;
+    final appEpoch = _sessionEpoch.current;
+    final gen = _streamGeneration;
+    final connection = ++_connectionId;
+    _retry?.cancel();
+    await _cancelSseOnly();
+    if (!_isGenerationActive(gen, appEpoch)) return;
+
+    if (connection != _connectionId) return;
+    try {
+      await onAuthoritativeRefresh('connection_recovered');
+    } catch (_) {
+      if (!_isGenerationActive(gen, appEpoch)) return;
+      state = state.copyWith(errorMessage: 'Gagal menyinkronkan pesanan.');
+    }
+    if (connection != _connectionId) return;
+    if (!_isGenerationActive(gen, appEpoch)) return;
+
+    _hasConnectedOnce = false;
+    state = state.copyWith(lastRefreshReason: 'connection_recovered');
+    _openSseStream(
+      bearerToken: _activeBearer ?? bearer,
+      streamGeneration: gen,
+      appEpoch: appEpoch,
+      onAuthoritativeRefresh: onAuthoritativeRefresh,
+    );
+  }
+
+  /// Membersihkan stream, listener token, dan mencabut perangkat di server
+  /// (`DELETE /v1/notifications/devices/<deviceId>`) saat logout atau ganti akun (R2).
+  ///
+  /// Mengembalikan `true` jika tidak ada perangkat terdaftar atau pencabutan
+  /// remote berhasil; `false` bila pencabutan remote gagal / timeout.
+  Future<bool> cleanupOnLogout({
+    String? bearerToken,
+    Duration remoteTimeout = const Duration(seconds: 3),
+    Future<void>? afterMarker,
+    bool revokeUnconfirmed = true,
+  }) async {
+    final tokenToUse = bearerToken ?? _activeBearer;
+    final deviceId =
+        state.registeredDeviceId ??
+        _registeringDevice ??
+        _possiblyRegisteredDevice;
+    final fence = ref.read(pushInstallationFenceProvider);
+    final bindingId = _bindingBeingInstalled ?? state.registeredBindingId;
+    final cleared = _clearPushBinding(fence, bindingId);
+    _bindingBeingInstalled = null;
+    _resetLocal();
+
+    // 2. Best-effort remote device revocation dengan batas waktu ketat.
+    if (tokenToUse != null &&
+        tokenToUse.isNotEmpty &&
+        deviceId != null &&
+        deviceId.isNotEmpty &&
+        (bindingId != null || revokeUnconfirmed)) {
+      try {
+        final repo = _repo;
+        final work = _deviceWork.then((_) async {
+          if (afterMarker != null) await afterMarker;
+          await cleared;
+          final result = await repo
+              .revokeDevice(
+                bearerToken: tokenToUse,
+                deviceId: deviceId,
+                bindingId: bindingId,
+              )
+              .timeout(remoteTimeout);
+          return result.revoked;
+        });
+        _deviceWork = work.then<void>((_) {}, onError: (Object _) {});
+        if (afterMarker != null) await afterMarker;
+        final revoked = await work.timeout(remoteTimeout);
+        return await cleared && revoked;
+      } catch (_) {
+        // Best-effort saat logout/offline: jangan menggagalkan pembersihan lokal,
+        // tetapi laporkan false secara jujur kepada pemanggil.
+        return false;
+      }
+    }
+    return cleared;
+  }
+
+  Future<bool> _clearPushBinding(
+    PushInstallationFence? fence,
+    String? bindingId,
+  ) async {
+    if (fence == null) return true;
+    try {
+      return await fence.clear(bindingId).timeout(const Duration(seconds: 2));
+    } catch (_) {
+      return false;
+    }
+  }
+
+  Future<void> _setupPushRegistration({
+    required String bearerToken,
+    required KcAccountRole role,
+    required int streamGeneration,
+    required int appEpoch,
+  }) async {
+    final fence = ref.read(pushInstallationFenceProvider);
+    if (fence != null) {
+      final status = await _repo
+          .getStatus(bearerToken: bearerToken)
+          .timeout(_pushTimeout);
+      if (!_isGenerationActive(streamGeneration, appEpoch)) return;
+      if (!status.fcmEnabled || !status.fcmConfigured) {
+        await _clearPushBinding(fence, state.registeredBindingId);
+        if (!_isGenerationActive(streamGeneration, appEpoch)) return;
+        state = state.copyWith(
+          pushAvailable: false,
+          permissionStatus: PushPermissionStatus.unavailable,
+          registeredBindingId: null,
+          registeredDeviceId: null,
+          registeredToken: null,
+          errorMessage:
+              'Notifikasi server belum aktif. Pembaruan pesanan tetap berjalan.',
+        );
         return;
       }
+    }
 
-      _streamHandle = handle;
-      _attempt = 0;
-      state = state.copyWith(mode: RealtimeConnectionMode.live);
+    bool available;
+    try {
+      available = await _pushClient.initializeSafely().timeout(_pushTimeout);
+    } catch (_) {
+      available = false;
+    }
 
-      _streamSub = handle.frames.listen(
-        _onFrame,
-        onError: (Object error, StackTrace _) {
-          _handleStreamClosed(error);
+    if (!_isGenerationActive(streamGeneration, appEpoch)) return;
+
+    if (!available) {
+      state = state.copyWith(
+        pushAvailable: false,
+        permissionStatus: PushPermissionStatus.unavailable,
+        errorMessage: fence == null
+            ? null
+            : 'Notifikasi belum siap. Pembaruan pesanan tetap berjalan.',
+      );
+      return;
+    }
+
+    final deviceId = await ref.read(kcInstallationIdentityProvider).load();
+    if (!_isGenerationActive(streamGeneration, appEpoch)) return;
+    if (deviceId == null || deviceId.isEmpty || deviceId.length > 128) {
+      state = state.copyWith(
+        pushAvailable: false,
+        permissionStatus: PushPermissionStatus.unavailable,
+        errorMessage: 'Identitas instalasi untuk notifikasi belum tersedia.',
+      );
+      return;
+    }
+
+    final permission = await _pushClient.requestPermission().timeout(
+      const Duration(minutes: 2),
+    );
+    if (!_isGenerationActive(streamGeneration, appEpoch)) return;
+
+    state = state.copyWith(pushAvailable: true, permissionStatus: permission);
+    if (permission != PushPermissionStatus.granted) {
+      return;
+    }
+
+    final initialToken = await _pushClient.getToken().timeout(_pushTimeout);
+    if (!_isGenerationActive(streamGeneration, appEpoch)) return;
+
+    if (initialToken != null && _isValidFcmToken(initialToken.trim())) {
+      await _registerTokenIfChanged(
+        bearerToken: bearerToken,
+        deviceId: deviceId,
+        role: role,
+        fcmToken: initialToken.trim(),
+        streamGeneration: streamGeneration,
+        appEpoch: appEpoch,
+      );
+    }
+
+    if (!_isGenerationActive(streamGeneration, appEpoch)) return;
+
+    _tokenRefreshSub = _pushClient.onTokenRefresh.listen(
+      (refreshedToken) {
+        if (!_isGenerationActive(streamGeneration, appEpoch)) return;
+        final clean = refreshedToken.trim();
+        final currentBearer = _activeBearer;
+        if (!_isValidFcmToken(clean) || currentBearer == null) return;
+        unawaited(
+          _registerTokenIfChanged(
+            bearerToken: currentBearer,
+            deviceId: deviceId,
+            role: role,
+            fcmToken: clean,
+            streamGeneration: streamGeneration,
+            appEpoch: appEpoch,
+          ),
+        );
+      },
+      onError: (Object _) {
+        if (_isGenerationActive(streamGeneration, appEpoch)) {
+          state = state.copyWith(
+            errorMessage: 'Pembaruan token notifikasi gagal.',
+          );
+        }
+      },
+    );
+  }
+
+  bool _isValidFcmToken(String token) =>
+      token.length >= 16 && token.length <= 512;
+
+  bool _registrationOutcomeUnknown(Object error) =>
+      error is! KcApiException ||
+      error.isNetworkError ||
+      error.isTimeout ||
+      error.statusCode == 408 ||
+      error.statusCode >= 500 ||
+      error.code == 'INVALID_RESPONSE';
+
+  Future<void> _registerTokenIfChanged({
+    required String bearerToken,
+    required String deviceId,
+    required KcAccountRole role,
+    required String fcmToken,
+    required int streamGeneration,
+    required int appEpoch,
+  }) async {
+    if (!_isGenerationActive(streamGeneration, appEpoch)) return;
+    final work = _deviceWork.then((_) async {
+      if (!_isGenerationActive(streamGeneration, appEpoch) ||
+          (state.registeredToken == fcmToken &&
+              state.registeredDeviceId == deviceId)) {
+        return;
+      }
+      _registeringDevice = deviceId;
+      try {
+        final registration = await _repo
+            .registerDevice(
+              bearerToken: _activeBearer ?? bearerToken,
+              deviceId: deviceId,
+              fcmToken: fcmToken,
+            )
+            .timeout(_pushTimeout);
+        if (registration.deviceId != deviceId || !registration.isActive) {
+          throw KcApiException.invalidResponse();
+        }
+        if (!_isGenerationActive(streamGeneration, appEpoch)) return;
+        final bindingId = registration.bindingId;
+        final fence = ref.read(pushInstallationFenceProvider);
+        if (fence != null) {
+          if (bindingId == null) throw KcApiException.invalidResponse();
+          _bindingBeingInstalled = bindingId;
+          final installed = await fence
+              .bind(bindingId: bindingId, role: role.name)
+              .timeout(_pushTimeout);
+          if (!_isGenerationActive(streamGeneration, appEpoch)) return;
+          if (!installed) throw KcApiException.invalidResponse();
+        }
+        _possiblyRegisteredDevice = null;
+        state = state.copyWith(
+          registeredDeviceId: deviceId,
+          registeredBindingId: bindingId,
+          registeredToken: fcmToken,
+          errorMessage: null,
+        );
+      } catch (error) {
+        if (_isGenerationActive(streamGeneration, appEpoch)) {
+          if (_registrationOutcomeUnknown(error)) {
+            _possiblyRegisteredDevice = deviceId;
+          }
+          state = state.copyWith(
+            errorMessage: error is KcApiException
+                ? error.safeUserMessage
+                : 'Registrasi notifikasi belum berhasil.',
+          );
+        }
+      } finally {
+        if (_isGenerationActive(streamGeneration, appEpoch)) {
+          _registeringDevice = null;
+          _bindingBeingInstalled = null;
+        }
+      }
+    });
+    _deviceWork = work;
+    await work;
+  }
+
+  void _openSseStream({
+    required String bearerToken,
+    required int streamGeneration,
+    required int appEpoch,
+    required Future<void> Function(String reason) onAuthoritativeRefresh,
+  }) {
+    if (!_isGenerationActive(streamGeneration, appEpoch)) return;
+    final connection = ++_connectionId;
+    bool active() =>
+        connection == _connectionId &&
+        _isGenerationActive(streamGeneration, appEpoch);
+    void scheduleReconnect() {
+      if (!active()) return;
+      _retry?.cancel();
+      _retry = Timer(Duration(seconds: _retrySeconds), () {
+        if (active()) {
+          unawaited(
+            reconnectAndRefresh(onAuthoritativeRefresh: onAuthoritativeRefresh),
+          );
+        }
+      });
+      _retrySeconds = (_retrySeconds * 2).clamp(1, 30);
+    }
+
+    var retryAllowed = true;
+    try {
+      final stream = _sseClient.connect(
+        bearerToken: bearerToken,
+        afterSeq: state.lastSeq,
+      );
+      _sseSub = stream.listen(
+        (event) {
+          if (!active()) return;
+          unawaited(
+            _handleSseEvent(
+              event,
+              streamGeneration: streamGeneration,
+              appEpoch: appEpoch,
+              onAuthoritativeRefresh: onAuthoritativeRefresh,
+            ).catchError((Object _) {
+              if (active()) {
+                state = state.copyWith(
+                  errorMessage: 'Gagal menyinkronkan pesanan.',
+                );
+              }
+            }),
+          );
+        },
+        onError: (Object error) {
+          if (!active()) return;
+          if (error is KcApiException && error.isUnauthorized) {
+            retryAllowed = false;
+            final bridge = ref.read(kcAuthRefreshBridgeProvider);
+            Future<void> recoverBearer() async {
+              if (_triedAuthRefresh) {
+                await bridge.sessionRejected?.call(bearerToken, appEpoch);
+                return;
+              }
+              _triedAuthRefresh = true;
+              try {
+                final fresh = await bridge.refreshOnUnauthorized(
+                  failedBearerToken: bearerToken,
+                  expectedEpoch: appEpoch,
+                );
+                if (fresh != null && active()) {
+                  _activeBearer = fresh;
+                  await reconnectAndRefresh(
+                    onAuthoritativeRefresh: onAuthoritativeRefresh,
+                  );
+                }
+              } catch (error) {
+                if (!active()) return;
+                _triedAuthRefresh = false;
+                state = state.copyWith(
+                  errorMessage: error is KcApiException
+                      ? error.safeUserMessage
+                      : 'Gagal memperbarui sesi realtime.',
+                );
+                scheduleReconnect();
+              }
+            }
+
+            unawaited(recoverBearer());
+          }
+          state = state.copyWith(
+            isConnected: false,
+            errorMessage: error is KcApiException
+                ? error.safeUserMessage
+                : 'Koneksi realtime terputus.',
+          );
         },
         onDone: () {
-          _handleStreamClosed(null);
+          if (!active()) return;
+          state = state.copyWith(isConnected: false);
+          if (retryAllowed) scheduleReconnect();
         },
-        cancelOnError: true,
       );
-    } on AuthException catch (error) {
-      if (_disposed) return;
-      if (_isUnsupportedRoute(error)) {
-        state = state.copyWith(mode: RealtimeConnectionMode.restFallback);
-        return;
-      }
-      if (_isRevocationError(error)) {
-        _transitionRevoked();
-        return;
-      }
-      _scheduleReconnect();
     } catch (_) {
-      if (_disposed) return;
-      _scheduleReconnect();
+      scheduleReconnect();
+      if (active()) {
+        state = state.copyWith(
+          isConnected: false,
+          errorMessage: 'Koneksi realtime terputus.',
+        );
+      }
     }
   }
 
-  void _onFrame(RealtimeStreamFrame frame) {
-    if (_disposed) return;
-    switch (frame) {
-      case RealtimeConnectedFrame(
-        :final lastSeq,
-        :final customerEpoch,
-        :final stallEpoch,
-      ):
-        final nextSeq = lastSeq > state.lastSeq ? lastSeq : state.lastSeq;
+  Future<void> _handleSseEvent(
+    RealtimeSseEvent event, {
+    required int streamGeneration,
+    required int appEpoch,
+    required Future<void> Function(String reason) onAuthoritativeRefresh,
+  }) async {
+    if (!_isGenerationActive(streamGeneration, appEpoch)) return;
+
+    switch (event.type) {
+      case RealtimeSseEventType.connected:
+        _retrySeconds = 1;
+        _triedAuthRefresh = false;
+        final serverLastSeq = (event.data['last_seq'] as num?)?.toInt();
+        final isReconnect = _hasConnectedOnce;
+        _hasConnectedOnce = true;
         state = state.copyWith(
-          mode: RealtimeConnectionMode.live,
+          isConnected: true,
+          lastSeq: serverLastSeq != null && serverLastSeq > state.lastSeq
+              ? serverLastSeq
+              : state.lastSeq,
+          errorMessage: null,
+        );
+        if (isReconnect) {
+          await onAuthoritativeRefresh('sse_reconnected');
+          if (!_isGenerationActive(streamGeneration, appEpoch)) return;
+          state = state.copyWith(lastRefreshReason: 'sse_reconnected');
+        }
+      case RealtimeSseEventType.orderSignal:
+        final signal = event.signal;
+        final nextSeq = signal != null && signal.seq > state.lastSeq
+            ? signal.seq
+            : state.lastSeq;
+        state = state.copyWith(
           lastSeq: nextSeq,
-          customerEpoch: customerEpoch,
-          stallEpoch: stallEpoch,
+          lastRefreshReason: 'order_signal',
         );
-      case RealtimeOrderSignalFrame(:final signal):
-        _applySignal(signal);
-      case RealtimeTopicRotatedFrame(:final customerEpoch, :final stallEpoch):
-        state = state.copyWith(
-          customerEpoch: customerEpoch,
-          stallEpoch: stallEpoch,
-        );
-      case RealtimeSessionRevokedFrame():
-        _transitionRevoked();
+        // Sinyal SSE hanya wake-up trigger -> selalu refresh REST otoritatif.
+        await onAuthoritativeRefresh('order_signal');
+      case RealtimeSseEventType.topicRotated:
+        state = state.copyWith(lastRefreshReason: 'topic_rotated');
+        await onAuthoritativeRefresh('topic_rotated');
+      case RealtimeSseEventType.sessionRevoked:
+        final callback = _onSessionRevoked;
+        unawaited(cleanupOnLogout());
+        callback?.call('session_revoked');
     }
   }
 
-  void _applySignal(RealtimeOrderSignal signal) {
-    if (_disposed) return;
-    // Strict deduplication by eventId and monotonic sequence cursor.
-    if (signal.eventId.isNotEmpty && _seenEventIds.contains(signal.eventId)) {
-      return;
+  void _resetLocal() {
+    stopStreamsImmediately();
+    _refreshOrders = null;
+    _registeringDevice = null;
+    _possiblyRegisteredDevice = null;
+    _onSessionRevoked = null;
+    _activeBearer = null;
+    _hasConnectedOnce = false;
+    if (ref.mounted) {
+      state = const RealtimeSyncState();
     }
-    if (signal.seq > 0 && signal.seq <= state.lastSeq) {
-      return;
-    }
+  }
 
-    if (signal.eventId.isNotEmpty) {
-      _seenEventIds.add(signal.eventId);
-      _seenEventOrder.addLast(signal.eventId);
-      while (_seenEventOrder.length > _maxDedupIds) {
-        _seenEventIds.remove(_seenEventOrder.removeFirst());
+  Future<void> _cancelSseOnly() async {
+    final sseSub = _sseSub;
+    _sseSub = null;
+    if (sseSub != null) {
+      try {
+        await sseSub.cancel().timeout(_pushTimeout);
+      } catch (_) {
+        // Idempotent teardown.
       }
     }
-
-    final nextSeq = signal.seq > state.lastSeq ? signal.seq : state.lastSeq;
-    state = state.copyWith(
-      lastSeq: nextSeq,
-      receivedSignals: state.receivedSignals + 1,
-      lastOrderId: signal.orderId,
-      lastStatus: signal.toStatus,
-    );
-
-    // Backend REST remains source of truth (ORDER-017, RT-TECH-003):
-    // invalidate only the authorized providers for the active account.
-    if (signal.targetsCustomer) {
-      ref.invalidate(
-        customerOrdersProvider((accountId: _accountId, activeOnly: true)),
-      );
-      ref.invalidate(
-        customerOrdersProvider((accountId: _accountId, activeOnly: false)),
-      );
-      if (signal.orderId.isNotEmpty) {
-        ref.invalidate(
-          customerOrderDetailProvider((
-            accountId: _accountId,
-            orderId: signal.orderId,
-          )),
-        );
-      }
-    }
-
-    if (_activeRole == AuthRole.owner && signal.targetsOwner) {
-      ref.invalidate(ownerDashboardProvider(_accountId));
-      ref.invalidate(ownerOrdersProvider);
-      if (signal.orderId.isNotEmpty) {
-        ref.invalidate(
-          ownerOrderDetailProvider((
-            accountId: _accountId,
-            orderId: signal.orderId,
-          )),
-        );
-      }
-    }
-  }
-
-  void _invalidateAllOrdersForRole(AuthRole role) {
-    ref.invalidate(
-      customerOrdersProvider((accountId: _accountId, activeOnly: true)),
-    );
-    ref.invalidate(
-      customerOrdersProvider((accountId: _accountId, activeOnly: false)),
-    );
-    if (role == AuthRole.owner) {
-      ref.invalidate(ownerDashboardProvider(_accountId));
-      ref.invalidate(ownerOrdersProvider);
-    }
-  }
-
-  void _handleStreamClosed(Object? error) {
-    if (_disposed || state.mode == RealtimeConnectionMode.revoked) return;
-    unawaited(_closeStream());
-    if (error is AuthException && _isRevocationError(error)) {
-      _transitionRevoked();
-      return;
-    }
-    _scheduleReconnect();
-  }
-
-  void _scheduleReconnect() {
-    if (_disposed || state.mode == RealtimeConnectionMode.revoked) return;
-    if (_reconnectTimer != null) return;
-    final session = _currentMatchingSession();
-    if (session == null) {
-      _transitionRevoked();
-      return;
-    }
-
-    final schedule = ref.read(realtimeReconnectBackoffProvider);
-    final index = _attempt < schedule.length ? _attempt : schedule.length - 1;
-    final delay = schedule[index];
-    _attempt++;
-    state = state.copyWith(mode: RealtimeConnectionMode.reconnecting);
-
-    _reconnectTimer = Timer(delay, () {
-      _reconnectTimer = null;
-      if (_disposed) return;
-      final latestSession = _currentMatchingSession();
-      if (latestSession == null) {
-        _transitionRevoked();
-        return;
-      }
-      unawaited(_connectLoop(latestSession, refreshAuthoritativeState: true));
-    });
-  }
-
-  Future<void> _handleBeforeLogout(AuthSession session) async {
-    if (session.account.id != _accountId) return;
-    _reconnectTimer?.cancel();
-    _reconnectTimer = null;
-    await _tokenRefreshSub?.cancel();
-    _tokenRefreshSub = null;
-    await _closeStream();
-    _seenEventIds.clear();
-    _seenEventOrder.clear();
-
-    if (!_hadGrantOrDevice) return;
-    try {
-      final deviceId =
-          _registeredDeviceId ??
-          await ref.read(pushTokenSourceProvider).getOrCreateDeviceId();
-      await ref
-          .read(notificationsRepositoryProvider)
-          .revokePushDevice(session, deviceId: deviceId, rotateTopics: true);
-    } catch (_) {
-      // Logout must never be blocked if revoke request fails offline.
-    } finally {
-      _hadGrantOrDevice = false;
-      _registeredDeviceId = null;
-      _lastRegisteredToken = null;
-      if (!_disposed) {
-        state = state.copyWith(mode: RealtimeConnectionMode.revoked);
-      }
-    }
-  }
-
-  void _transitionRevoked() {
-    _reconnectTimer?.cancel();
-    _reconnectTimer = null;
-    unawaited(_tokenRefreshSub?.cancel());
-    _tokenRefreshSub = null;
-    unawaited(_closeStream());
-    _seenEventIds.clear();
-    _seenEventOrder.clear();
-    if (!_disposed) {
-      state = state.copyWith(mode: RealtimeConnectionMode.revoked);
-    }
-  }
-
-  Future<void> _closeStream() async {
-    final sub = _streamSub;
-    _streamSub = null;
-    final handle = _streamHandle;
-    _streamHandle = null;
-    try {
-      await sub?.cancel();
-    } catch (_) {}
-    try {
-      await handle?.close();
-    } catch (_) {}
-  }
-
-  void _disposeInternal() {
-    _disposed = true;
-    _reconnectTimer?.cancel();
-    _reconnectTimer = null;
-    unawaited(_tokenRefreshSub?.cancel());
-    _tokenRefreshSub = null;
-    if (_logoutHook != null) {
-      _logoutHooks?.remove(_logoutHook);
-      _logoutHook = null;
-    }
-    _logoutHooks = null;
-    _lastRegisteredToken = null;
-    unawaited(_closeStream());
-    _seenEventIds.clear();
-    _seenEventOrder.clear();
-  }
-
-  AuthSession? _currentMatchingSession() {
-    final current = ref.read(authControllerProvider).asData?.value;
-    if (current == null || !_matchesActiveAccount(current)) return null;
-    return current;
-  }
-
-  bool _matchesActiveAccount(AuthSession session) {
-    return session.account.id == _accountId &&
-        (session.account.role == AuthRole.customer ||
-            session.account.role == AuthRole.owner);
-  }
-
-  static bool _isUnsupportedRoute(AuthException error) {
-    return error.code == 'ROUTE_NOT_FOUND' || error.code == 'NOT_CONFIGURED';
-  }
-
-  static bool _isRevocationError(AuthException error) {
-    return error.code == 'INVALID_SESSION' ||
-        error.code == 'ACCOUNT_INACTIVE' ||
-        error.code == 'NOTIFICATION_ROLE_NOT_ALLOWED' ||
-        error.code == 'EMAIL_NOT_VERIFIED';
   }
 }
+
+final realtimeOrderSyncControllerProvider =
+    NotifierProvider<RealtimeOrderSyncController, RealtimeSyncState>(
+      RealtimeOrderSyncController.new,
+    );
