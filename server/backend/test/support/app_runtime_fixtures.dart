@@ -1,4 +1,21 @@
-part of 'bootstrap.dart';
+import 'package:kantin_cerdas_backend/src/app/bootstrap.dart'
+    show buildAppHandler;
+import 'package:kantin_cerdas_backend/src/core/config/app_config.dart';
+import 'package:kantin_cerdas_backend/src/core/config/env_config.dart';
+import 'package:kantin_cerdas_backend/src/modules/admin/domain/admin_store.dart';
+import 'package:kantin_cerdas_backend/src/modules/ai/domain/ai_provider.dart';
+import 'package:kantin_cerdas_backend/src/modules/ai/domain/ai_provider_config.dart';
+import 'package:kantin_cerdas_backend/src/modules/ai/domain/ai_store.dart';
+import 'package:kantin_cerdas_backend/src/modules/auth/domain/auth_gateway.dart';
+import 'package:kantin_cerdas_backend/src/modules/auth/domain/avatar_store.dart';
+import 'package:kantin_cerdas_backend/src/modules/catalog/domain/catalog_store.dart';
+import 'package:kantin_cerdas_backend/src/modules/customer/domain/customer_store.dart';
+import 'package:kantin_cerdas_backend/src/modules/notifications/domain/fcm_transport.dart';
+import 'package:kantin_cerdas_backend/src/modules/notifications/domain/notification_store.dart';
+import 'package:kantin_cerdas_backend/src/modules/notifications/domain/notifications_config.dart';
+import 'package:kantin_cerdas_backend/src/modules/notifications/domain/realtime_broadcaster.dart';
+import 'package:kantin_cerdas_backend/src/modules/owner/domain/owner_store.dart';
+import 'package:shelf/shelf.dart';
 
 Handler buildAppHandlerWithAllModulesAndAi(
   AppConfig config, {

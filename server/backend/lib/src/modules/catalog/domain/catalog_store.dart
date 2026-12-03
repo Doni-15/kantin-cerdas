@@ -1,2 +1,17 @@
-// TODO: Definisikan kontrak interface CatalogStore untuk pengambilan daftar kantin dan menu.
-// TODO: Definisikan tipe koleksi katalog, entri hasil katalog, dan exception ketersediaan katalog.
+enum CatalogCollection { stalls, menu }
+
+typedef CatalogEntry = ({String id, Map<String, Object?> item});
+
+abstract interface class CatalogStore {
+  Future<List<CatalogEntry>> read(
+    CatalogCollection collection, {
+    required String query,
+    required String? after,
+    required String? stallId,
+    required int limit,
+  });
+}
+
+class CatalogUnavailable implements Exception {
+  const CatalogUnavailable();
+}
