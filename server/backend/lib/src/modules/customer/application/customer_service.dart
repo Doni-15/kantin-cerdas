@@ -7,7 +7,6 @@ typedef CustomerMediaReader = Future<Uint8List?> Function(String objectPath);
 
 class CustomerService {
   const CustomerService({required this.store, required this.readMedia});
-
   final CustomerStore store;
   final CustomerMediaReader readMedia;
 
@@ -19,18 +18,18 @@ class CustomerService {
     return detail;
   }
 
+  Future<Uint8List?> readStallPhoto(String stallId) async {
+    final path = await store.getStallPhotoPath(stallId);
+    if (path == null || path.trim().isEmpty) return null;
+    return readMedia(path);
+  }
+
   Future<Map<String, Object?>> getMenuDetail(String menuId) async {
     final detail = await store.getMenuDetail(menuId);
     if (detail == null) {
       throw const CustomerFailure(CustomerFailureCode.menuNotFound);
     }
     return detail;
-  }
-
-  Future<Uint8List?> readStallPhoto(String stallId) async {
-    final path = await store.getStallPhotoPath(stallId);
-    if (path == null || path.trim().isEmpty) return null;
-    return readMedia(path);
   }
 
   Future<Uint8List?> readMenuPhoto(String menuId) async {
@@ -68,6 +67,11 @@ class CustomerService {
     itemNote: itemNote,
   );
 
+  Future<Map<String, Object?>> deleteCartItem(
+    String customerId, {
+    required String itemId,
+  }) => store.updateCartItem(customerId, itemId: itemId, quantity: 0);
+
   Future<Map<String, Object?>> setCartNote(
     String customerId, {
     required String generalNote,
@@ -76,10 +80,8 @@ class CustomerService {
   Future<Map<String, Object?>> acknowledgeCartPrices(
     String customerId, {
     int? expectedVersion,
-  }) => store.acknowledgeCartPrices(
-    customerId,
-    expectedVersion: expectedVersion,
-  );
+  }) =>
+      store.acknowledgeCartPrices(customerId, expectedVersion: expectedVersion);
 
   Future<Map<String, Object?>> clearCart(String customerId) =>
       store.clearCart(customerId);
@@ -87,10 +89,8 @@ class CustomerService {
   Future<Map<String, Object?>> createCheckoutAttempt(
     String customerId, {
     required int expectedVersion,
-  }) => store.createCheckoutAttempt(
-    customerId,
-    expectedVersion: expectedVersion,
-  );
+  }) =>
+      store.createCheckoutAttempt(customerId, expectedVersion: expectedVersion);
 
   Future<Map<String, Object?>?> getOrderByAttempt(
     String customerId, {
@@ -114,12 +114,8 @@ class CustomerService {
     required String scope,
     required int limit,
     required int offset,
-  }) => store.listOrders(
-    customerId,
-    scope: scope,
-    limit: limit,
-    offset: offset,
-  );
+  }) =>
+      store.listOrders(customerId, scope: scope, limit: limit, offset: offset);
 
   Future<Map<String, Object?>> getOrder(
     String customerId, {
@@ -151,7 +147,4 @@ class CustomerService {
     plannedLocation: plannedLocation,
     reason: reason,
   );
-
-  Future<Map<String, Object?>> getAdminActiveOrderIndicator(String userId) =>
-      store.getAdminActiveOrderIndicator(userId);
 }

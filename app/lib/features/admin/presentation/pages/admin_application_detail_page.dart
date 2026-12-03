@@ -1,248 +1,332 @@
 import 'package:flutter/material.dart';
-import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:kantin_cerdas/core/error_presenter.dart';
-import 'package:kantin_cerdas/features/admin/application/admin_action_controller.dart';
-import 'package:kantin_cerdas/features/admin/application/admin_providers.dart';
-import 'package:kantin_cerdas/features/admin/domain/admin_models.dart';
-import 'package:kantin_cerdas/features/admin/presentation/widgets/admin_detail_field.dart';
-import 'package:kantin_cerdas/features/admin/presentation/widgets/admin_dialogs.dart';
-import 'package:kantin_cerdas/features/admin/presentation/widgets/admin_formatters.dart';
-import 'package:kantin_cerdas/features/admin/presentation/widgets/admin_state_views.dart';
-import 'package:kantin_cerdas/features/admin/presentation/widgets/admin_status_pills.dart';
-import 'package:kantin_cerdas/theme/kc_radius.dart';
-import 'package:kantin_cerdas/theme/kc_spacing.dart';
-import 'package:kantin_cerdas/widgets/kc_inline_progress_indicator.dart';
 
-class AdminApplicationDetailPage extends ConsumerStatefulWidget {
+import 'package:kantin_cerdas/features/admin/application/admin_state.dart';
+import 'package:kantin_cerdas/shared/utils/kc_formatters.dart';
+import 'package:kantin_cerdas/shared/widgets/kc_confirm_sheet.dart';
+import 'package:kantin_cerdas/shared/widgets/kc_primary_button.dart';
+import 'package:kantin_cerdas/shared/widgets/kc_reason_sheet.dart';
+import 'package:kantin_cerdas/shared/widgets/kc_status_text.dart';
+import 'package:kantin_cerdas/theme/kc_theme_exports.dart';
+
+/// UI-ADMIN-002 — Detail Review Pengajuan Owner (STATUS: DRAFT).
+///
+/// Menampilkan identitas pemohon, rencana kantin, alasan, serta satu baris
+/// **Indikator Pesanan Aktif: Ada / Tidak Ada** read-only dari backend (TANPA
+/// rincian transaksi). Setujui melalui `KcConfirmSheet` (diblokir jika ada
+/// pesanan aktif); Tolak WAJIB melalui `KcReasonSheet`.
+class AdminApplicationDetailPage extends StatelessWidget {
   const AdminApplicationDetailPage({
     super.key,
-    required this.accountId,
-    required this.applicationId,
+    required this.application,
+    required this.onApprove,
+    required this.onReject,
+    this.isMutating = false,
+    this.errorMessage,
   });
 
-  final String accountId;
-  final String applicationId;
+  final AdminApplicationDto application;
+  final VoidCallback onApprove;
+  final ValueChanged<String> onReject;
+  final bool isMutating;
+  final String? errorMessage;
 
-  @override
-  ConsumerState<AdminApplicationDetailPage> createState() =>
-      _AdminApplicationDetailPageState();
-}
-
-class _AdminApplicationDetailPageState
-    extends ConsumerState<AdminApplicationDetailPage> {
-  var _busy = false;
-
-  AdminApplicationKey get _key =>
-      (accountId: widget.accountId, applicationId: widget.applicationId);
-
-  Future<void> _approve(AdminOwnerApplication app) async {
-    if (_busy) return;
-    final confirmed = await showAdminConfirmDialog(
+  Future<void> _confirmApprove(BuildContext context) async {
+    final confirmed = await KcConfirmSheet.show(
       context,
       title: 'Setujui pengajuan Owner?',
-      message:
-          'Akun ${app.applicantName} akan diberi peran Owner tanpa membuat kantin otomatis.',
+      description:
+          'Akun ${application.applicantName} akan mendapatkan akses Pemilik Kantin. '
+          'Persetujuan ini tidak otomatis membuat atau menerbitkan kantin.',
       confirmLabel: 'Setujui Pengajuan',
+      cancelLabel: 'Batal',
     );
-    if (!mounted || !confirmed) return;
-
-    setState(() => _busy = true);
-    try {
-      await ref
-          .read(adminActionControllerProvider)
-          .reviewApplication(
-            accountId: widget.accountId,
-            applicationId: app.id,
-            approve: true,
-          );
-      if (!mounted) return;
-      showAdminSnackBar(context, 'Pengajuan Owner disetujui.');
-    } catch (error) {
-      if (!mounted) return;
-      ref.invalidate(adminApplicationDetailProvider(_key));
-      showAdminSnackBar(
-        context,
-        presentAppError(error, fallback: 'Gagal menyetujui pengajuan.'),
-      );
-    } finally {
-      if (mounted) setState(() => _busy = false);
+    if (confirmed == true && context.mounted && !isMutating) {
+      onApprove();
     }
   }
 
-  Future<void> _reject(AdminOwnerApplication app) async {
-    if (_busy) return;
-    final reason = await showAdminReasonSheet(
+  Future<void> _confirmReject(BuildContext context) async {
+    final reason = await KcReasonSheet.show(
       context,
-      title: 'Tolak Pengajuan Owner',
+      title: 'Tolak pengajuan Owner?',
       description:
-          'Masukkan alasan penolakan yang jelas untuk ${app.applicantName}.',
+          'Tuliskan alasan penolakan yang jelas. Pemohon dapat mengajukan ulang setelah memenuhi syarat.',
       fieldLabel: 'Alasan Penolakan *',
-      hint: 'Contoh: Masih ada pesanan aktif atau data rencana kurang jelas.',
-      confirmLabel: 'Konfirmasi Tolak',
+      hintText: 'Contoh: Akun masih memiliki pesanan aktif',
+      confirmLabel: 'Tolak Pengajuan',
     );
-    if (!mounted || reason == null) return;
-
-    setState(() => _busy = true);
-    try {
-      await ref
-          .read(adminActionControllerProvider)
-          .reviewApplication(
-            accountId: widget.accountId,
-            applicationId: app.id,
-            approve: false,
-            rejectionReason: reason,
-          );
-      if (!mounted) return;
-      showAdminSnackBar(context, 'Pengajuan Owner ditolak.');
-    } catch (error) {
-      if (!mounted) return;
-      ref.invalidate(adminApplicationDetailProvider(_key));
-      showAdminSnackBar(
-        context,
-        presentAppError(error, fallback: 'Gagal menolak pengajuan.'),
-      );
-    } finally {
-      if (mounted) setState(() => _busy = false);
+    if (reason != null &&
+        reason.trim().isNotEmpty &&
+        context.mounted &&
+        !isMutating) {
+      onReject(reason.trim());
     }
   }
 
   @override
   Widget build(BuildContext context) {
-    final appAsync = ref.watch(adminApplicationDetailProvider(_key));
     final theme = Theme.of(context);
+    final colors = theme.colorScheme;
+    final textTheme = theme.textTheme;
+    final hasActiveOrders = application.activeOrderIndicator.hasActiveOrders;
 
     return Scaffold(
+      backgroundColor: colors.surface,
       appBar: AppBar(title: const Text('Detail Pengajuan')),
       body: SafeArea(
-        child: appAsync.when(
-          loading: () => const Center(child: CircularProgressIndicator()),
-          error: (error, _) => AdminErrorView(
-            error: error,
-            fallback: 'Detail pengajuan tidak dapat dimuat.',
-            onRetry: () => ref.invalidate(adminApplicationDetailProvider(_key)),
-          ),
-          data: (app) {
-            final isPending =
-                app.status == AdminApplicationStatus.menungguReview;
-            final hasActiveOrders = app.activeOrderIndicator.hasActiveOrders;
-            final canApprove =
-                isPending &&
-                !hasActiveOrders &&
-                app.applicantIsActive &&
-                !_busy;
-
-            return ListView(
-              padding: const EdgeInsets.all(KcSpacing.md),
-              children: [
-                Row(
+        top: false,
+        child: Column(
+          children: [
+            Expanded(
+              child: SingleChildScrollView(
+                padding: const EdgeInsets.all(KcSpacing.pageHorizontal),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
                   children: [
-                    buildApplicationStatusPill(context, app.status),
-                    const Spacer(),
-                    Text(
-                      formatAdminDate(app.createdAt),
-                      style: theme.textTheme.bodySmall?.copyWith(
-                        color: theme.colorScheme.onSurfaceVariant,
+                    // Status & identitas pemohon
+                    Card(
+                      child: Padding(
+                        padding: const EdgeInsets.all(KcSpacing.md),
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            KcStatusText(
+                              label: application.status.label,
+                              tone: application.status.tone,
+                            ),
+                            const SizedBox(height: KcSpacing.sm),
+                            Text(
+                              application.applicantName,
+                              style: textTheme.titleLarge,
+                            ),
+                            const SizedBox(height: 2),
+                            Text(
+                              application.applicantEmail,
+                              style: textTheme.bodySmall?.copyWith(
+                                color: colors.onSurfaceVariant,
+                              ),
+                            ),
+                            const SizedBox(height: KcSpacing.xs),
+                            Text(
+                              'Diajukan ${KcFormatters.wibDateTime(application.createdAt)}',
+                              style: textTheme.bodySmall?.copyWith(
+                                color: colors.onSurfaceVariant,
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                    ),
+                    const SizedBox(height: KcSpacing.md),
+
+                    // Informasi rencana kantin & alasan pengajuan
+                    Card(
+                      child: Padding(
+                        padding: const EdgeInsets.all(KcSpacing.md),
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            _DetailRow(
+                              label: 'Nama Rencana Kantin',
+                              value: application.plannedStallName,
+                            ),
+                            const Divider(height: KcSpacing.lg),
+                            _DetailRow(
+                              label: 'Lokasi Rencana',
+                              value: application.plannedLocation,
+                            ),
+                            const Divider(height: KcSpacing.lg),
+                            _DetailRow(
+                              label: 'Alasan Singkat',
+                              value: application.reason.isNotEmpty
+                                  ? application.reason
+                                  : '-',
+                            ),
+                          ],
+                        ),
+                      ),
+                    ),
+                    const SizedBox(height: KcSpacing.md),
+
+                    // Indikator Pesanan Aktif read-only dari backend (TANPA detail transaksi)
+                    Card(
+                      child: Padding(
+                        padding: const EdgeInsets.all(KcSpacing.md),
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.stretch,
+                          children: [
+                            Row(
+                              mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                              children: [
+                                Expanded(
+                                  child: Text(
+                                    'Indikator Pesanan Aktif',
+                                    style: textTheme.titleMedium,
+                                  ),
+                                ),
+                                KcStatusText(
+                                  label: application
+                                      .activeOrderIndicator
+                                      .displayLabel,
+                                  tone: hasActiveOrders
+                                      ? KcStatusTone.warning
+                                      : KcStatusTone.success,
+                                ),
+                              ],
+                            ),
+                            const SizedBox(height: KcSpacing.xs),
+                            Text(
+                              hasActiveOrders
+                                  ? 'Pemohon masih memiliki pesanan aktif. Sesuai aturan, persetujuan diblokir dan pengajuan harus ditolak dengan alasan.'
+                                  : 'Tidak ada pesanan aktif yang menghalangi. Verifikasi akhir tetap dilakukan secara atomik di server.',
+                              style: textTheme.bodySmall?.copyWith(
+                                color: colors.onSurfaceVariant,
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                    ),
+
+                    if (!application.status.isPending) ...[
+                      const SizedBox(height: KcSpacing.md),
+                      Card(
+                        child: Padding(
+                          padding: const EdgeInsets.all(KcSpacing.md),
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Text(
+                                'Riwayat Keputusan',
+                                style: textTheme.titleMedium,
+                              ),
+                              const SizedBox(height: KcSpacing.xs),
+                              if (application.decidedByName != null)
+                                Text(
+                                  'Diputuskan oleh ${application.decidedByName}',
+                                  style: textTheme.bodySmall?.copyWith(
+                                    color: colors.onSurfaceVariant,
+                                  ),
+                                ),
+                              if (application.decidedAt != null)
+                                Text(
+                                  KcFormatters.wibDateTime(
+                                    application.decidedAt!,
+                                  ),
+                                  style: textTheme.bodySmall?.copyWith(
+                                    color: colors.onSurfaceVariant,
+                                  ),
+                                ),
+                              if (application.rejectionReason != null &&
+                                  application.rejectionReason!
+                                      .trim()
+                                      .isNotEmpty) ...[
+                                const SizedBox(height: KcSpacing.sm),
+                                Text(
+                                  'Alasan Penolakan',
+                                  style: textTheme.labelLarge,
+                                ),
+                                const SizedBox(height: 2),
+                                Text(
+                                  application.rejectionReason!.trim(),
+                                  style: textTheme.bodyMedium,
+                                ),
+                              ],
+                            ],
+                          ),
+                        ),
+                      ),
+                    ],
+
+                    if (errorMessage != null &&
+                        errorMessage!.trim().isNotEmpty) ...[
+                      const SizedBox(height: KcSpacing.md),
+                      Container(
+                        padding: const EdgeInsets.all(KcSpacing.sm),
+                        decoration: BoxDecoration(
+                          color: colors.errorContainer,
+                          borderRadius: BorderRadius.circular(KcRadius.control),
+                        ),
+                        child: Text(
+                          errorMessage!.trim(),
+                          style: textTheme.bodyMedium?.copyWith(
+                            color: colors.onErrorContainer,
+                          ),
+                        ),
+                      ),
+                    ],
+                  ],
+                ),
+              ),
+            ),
+            if (application.status.isPending)
+              Container(
+                decoration: BoxDecoration(
+                  color: colors.surface,
+                  border: Border(top: BorderSide(color: colors.outlineVariant)),
+                ),
+                padding: const EdgeInsets.fromLTRB(
+                  KcSpacing.pageHorizontal,
+                  KcSpacing.sm,
+                  KcSpacing.pageHorizontal,
+                  KcSpacing.md,
+                ),
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    KcPrimaryButton(
+                      label: 'Setujui Pengajuan',
+                      loadingLabel: 'Memproses...',
+                      isLoading: isMutating,
+                      onPressed: application.canApprove
+                          ? () => _confirmApprove(context)
+                          : null,
+                    ),
+                    const SizedBox(height: KcSpacing.xs),
+                    ConstrainedBox(
+                      constraints: const BoxConstraints(
+                        minHeight: KcSizes.minimumTouchTarget,
+                      ),
+                      child: OutlinedButton(
+                        onPressed: isMutating
+                            ? null
+                            : () => _confirmReject(context),
+                        child: const Text('Tolak Pengajuan'),
                       ),
                     ),
                   ],
                 ),
-                const SizedBox(height: KcSpacing.md),
-                AdminDetailField(
-                  label: 'Nama Pemohon',
-                  value: app.applicantName,
-                ),
-                AdminDetailField(
-                  label: 'Email Pemohon',
-                  value: app.applicantEmail,
-                ),
-                AdminDetailField(
-                  label: 'Status Akun',
-                  value: app.applicantIsActive ? 'Aktif' : 'Nonaktif',
-                ),
-                const Divider(height: KcSpacing.lg),
-                AdminDetailField(
-                  label: 'Nama Rencana Kantin',
-                  value: app.plannedStallName,
-                ),
-                AdminDetailField(
-                  label: 'Lokasi Rencana',
-                  value: app.plannedLocation,
-                ),
-                AdminDetailField(label: 'Alasan Singkat', value: app.reason),
-                const Divider(height: KcSpacing.lg),
-                AdminDetailField(
-                  label: 'Indikator Pesanan Aktif',
-                  value: hasActiveOrders ? 'Ada' : 'Tidak Ada',
-                ),
-                if (hasActiveOrders && isPending) ...[
-                  const SizedBox(height: KcSpacing.xs),
-                  Container(
-                    padding: const EdgeInsets.all(KcSpacing.sm),
-                    decoration: BoxDecoration(
-                      color: theme.colorScheme.errorContainer,
-                      borderRadius: BorderRadius.circular(KcRadius.small),
-                    ),
-                    child: Text(
-                      'Pemohon masih memiliki pesanan aktif. Sesuai aturan, persetujuan diblokir dan Admin harus menolak pengajuan dengan alasan.',
-                      style: theme.textTheme.bodySmall?.copyWith(
-                        color: theme.colorScheme.onErrorContainer,
-                      ),
-                    ),
-                  ),
-                ],
-                if (!app.applicantIsActive && isPending) ...[
-                  const SizedBox(height: KcSpacing.xs),
-                  Container(
-                    padding: const EdgeInsets.all(KcSpacing.sm),
-                    decoration: BoxDecoration(
-                      color: theme.colorScheme.errorContainer,
-                      borderRadius: BorderRadius.circular(KcRadius.small),
-                    ),
-                    child: Text(
-                      'Akun pemohon sedang dinonaktifkan sehingga pengajuan tidak dapat disetujui.',
-                      style: theme.textTheme.bodySmall?.copyWith(
-                        color: theme.colorScheme.onErrorContainer,
-                      ),
-                    ),
-                  ),
-                ],
-                if (!isPending) ...[
-                  const Divider(height: KcSpacing.lg),
-                  if (app.decidedByName != null)
-                    AdminDetailField(
-                      label: 'Diputuskan oleh',
-                      value: app.decidedByName!,
-                    ),
-                  if (app.decidedAt != null)
-                    AdminDetailField(
-                      label: 'Waktu Keputusan',
-                      value: formatAdminDate(app.decidedAt!),
-                    ),
-                  if (app.rejectionReason != null)
-                    AdminDetailField(
-                      label: 'Alasan Penolakan',
-                      value: app.rejectionReason!,
-                    ),
-                ],
-                if (isPending) ...[
-                  const SizedBox(height: KcSpacing.lg),
-                  FilledButton(
-                    onPressed: canApprove ? () => _approve(app) : null,
-                    child: _busy
-                        ? const KcInlineProgressIndicator()
-                        : const Text('Setujui Pengajuan'),
-                  ),
-                  const SizedBox(height: KcSpacing.sm),
-                  OutlinedButton(
-                    onPressed: _busy ? null : () => _reject(app),
-                    child: const Text('Tolak Pengajuan'),
-                  ),
-                ],
-              ],
-            );
-          },
+              ),
+          ],
         ),
       ),
+    );
+  }
+}
+
+class _DetailRow extends StatelessWidget {
+  const _DetailRow({required this.label, required this.value});
+
+  final String label;
+  final String value;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final colors = theme.colorScheme;
+    final textTheme = theme.textTheme;
+
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Text(
+          label,
+          style: textTheme.bodySmall?.copyWith(color: colors.onSurfaceVariant),
+        ),
+        const SizedBox(height: 2),
+        Text(value, style: textTheme.bodyLarge),
+      ],
     );
   }
 }

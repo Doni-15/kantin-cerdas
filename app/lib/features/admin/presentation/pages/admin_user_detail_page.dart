@@ -1,237 +1,274 @@
 import 'package:flutter/material.dart';
-import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:kantin_cerdas/core/error_presenter.dart';
-import 'package:kantin_cerdas/features/admin/application/admin_action_controller.dart';
-import 'package:kantin_cerdas/features/admin/application/admin_providers.dart';
-import 'package:kantin_cerdas/features/admin/domain/admin_models.dart';
-import 'package:kantin_cerdas/features/admin/presentation/widgets/admin_detail_field.dart';
-import 'package:kantin_cerdas/features/admin/presentation/widgets/admin_dialogs.dart';
-import 'package:kantin_cerdas/features/admin/presentation/widgets/admin_formatters.dart';
-import 'package:kantin_cerdas/features/admin/presentation/widgets/admin_state_views.dart';
-import 'package:kantin_cerdas/features/admin/presentation/widgets/admin_status_pills.dart';
-import 'package:kantin_cerdas/theme/kc_radius.dart';
-import 'package:kantin_cerdas/theme/kc_spacing.dart';
-import 'package:kantin_cerdas/widgets/kc_inline_progress_indicator.dart';
 
-class AdminUserDetailPage extends ConsumerStatefulWidget {
+import 'package:kantin_cerdas/features/admin/application/admin_state.dart';
+import 'package:kantin_cerdas/shared/utils/kc_formatters.dart';
+import 'package:kantin_cerdas/shared/widgets/kc_confirm_sheet.dart';
+import 'package:kantin_cerdas/shared/widgets/kc_primary_button.dart';
+import 'package:kantin_cerdas/shared/widgets/kc_reason_sheet.dart';
+import 'package:kantin_cerdas/shared/widgets/kc_status_text.dart';
+import 'package:kantin_cerdas/theme/kc_theme_exports.dart';
+
+/// UI-ADMIN-003 — Detail Pengguna & Aktivasi/Nonaktifkan Akun (STATUS: DRAFT).
+///
+/// Menampilkan identitas dasar, role sah, status Aktif/Nonaktif, indikator
+/// pesanan aktif read-only (tanpa rincian order), serta riwayat tindakan admin.
+/// - Jika `Aktif`: `Nonaktifkan Akun` WAJIB `KcReasonSheet`.
+/// - Jika `Nonaktif`: `Aktifkan Kembali` via `KcConfirmSheet` (`ADMIN-003`).
+/// - Menampilkan error guard backend secara eksplisit (anti self-deactivation,
+///   anti last-admin, proteksi pesanan aktif).
+class AdminUserDetailPage extends StatelessWidget {
   const AdminUserDetailPage({
     super.key,
-    required this.accountId,
-    required this.userId,
+    required this.user,
+    required this.onDeactivate,
+    required this.onReactivate,
+    this.isMutating = false,
+    this.errorMessage,
   });
 
-  final String accountId;
-  final String userId;
+  final AdminUserDto user;
+  final ValueChanged<String> onDeactivate;
+  final VoidCallback onReactivate;
+  final bool isMutating;
+  final String? errorMessage;
 
-  @override
-  ConsumerState<AdminUserDetailPage> createState() =>
-      _AdminUserDetailPageState();
-}
-
-class _AdminUserDetailPageState extends ConsumerState<AdminUserDetailPage> {
-  var _busy = false;
-
-  AdminUserKey get _key => (accountId: widget.accountId, userId: widget.userId);
-
-  Future<void> _deactivate(AdminManagedUser user) async {
-    if (_busy) return;
-    final reason = await showAdminReasonSheet(
+  Future<void> _confirmDeactivate(BuildContext context) async {
+    final reason = await KcReasonSheet.show(
       context,
-      title: 'Nonaktifkan Akun',
+      title: 'Nonaktifkan akun ${user.displayName}?',
       description:
-          'Masukkan alasan penonaktifan akun ${user.displayName}. Tindakan ini akan dicatat pada riwayat audit.',
+          'Pengguna tidak akan dapat masuk atau bertransaksi sampai diaktifkan kembali. '
+          'Alasan penonaktifan akan dicatat pada log audit.',
       fieldLabel: 'Alasan Penonaktifan *',
-      hint: 'Contoh: Pelanggaran tata tertib kantin.',
-      confirmLabel: 'Nonaktifkan',
+      hintText: 'Contoh: Pelanggaran tata tertib kantin',
+      confirmLabel: 'Nonaktifkan Akun',
     );
-    if (!mounted || reason == null) return;
-
-    setState(() => _busy = true);
-    try {
-      await ref
-          .read(adminActionControllerProvider)
-          .setUserActiveStatus(
-            accountId: widget.accountId,
-            targetUserId: user.id,
-            isActive: false,
-            reason: reason,
-          );
-      if (!mounted) return;
-      showAdminSnackBar(context, 'Akun dinonaktifkan.');
-    } catch (error) {
-      if (!mounted) return;
-      ref.invalidate(adminUserDetailProvider(_key));
-      showAdminSnackBar(
-        context,
-        presentAppError(error, fallback: 'Gagal menonaktifkan akun.'),
-      );
-    } finally {
-      if (mounted) setState(() => _busy = false);
+    if (reason != null &&
+        reason.trim().isNotEmpty &&
+        context.mounted &&
+        !isMutating) {
+      onDeactivate(reason.trim());
     }
   }
 
-  Future<void> _reactivate(AdminManagedUser user) async {
-    if (_busy) return;
-    final confirmed = await showAdminConfirmDialog(
+  Future<void> _confirmReactivate(BuildContext context) async {
+    final confirmed = await KcConfirmSheet.show(
       context,
-      title: 'Aktifkan kembali akun?',
-      message:
-          'Akun ${user.displayName} (${user.email}) akan dapat masuk dan menggunakan aplikasi kembali.',
+      title: 'Aktifkan kembali akun ${user.displayName}?',
+      description:
+          'Akun akan kembali berstatus Aktif dan tindakan ini dicatat pada log audit Admin.',
       confirmLabel: 'Aktifkan Kembali',
+      cancelLabel: 'Batal',
     );
-    if (!mounted || !confirmed) return;
-
-    setState(() => _busy = true);
-    try {
-      await ref
-          .read(adminActionControllerProvider)
-          .setUserActiveStatus(
-            accountId: widget.accountId,
-            targetUserId: user.id,
-            isActive: true,
-          );
-      if (!mounted) return;
-      showAdminSnackBar(context, 'Akun diaktifkan kembali.');
-    } catch (error) {
-      if (!mounted) return;
-      ref.invalidate(adminUserDetailProvider(_key));
-      showAdminSnackBar(
-        context,
-        presentAppError(error, fallback: 'Gagal mengaktifkan kembali akun.'),
-      );
-    } finally {
-      if (mounted) setState(() => _busy = false);
+    if (confirmed == true && context.mounted && !isMutating) {
+      onReactivate();
     }
   }
 
   @override
   Widget build(BuildContext context) {
-    final userAsync = ref.watch(adminUserDetailProvider(_key));
     final theme = Theme.of(context);
+    final colors = theme.colorScheme;
+    final textTheme = theme.textTheme;
+    final hasActiveOrders = user.activeOrderIndicator.hasActiveOrders;
+    final canDeactivate = user.isActive && !hasActiveOrders;
 
     return Scaffold(
+      backgroundColor: colors.surface,
       appBar: AppBar(title: const Text('Detail Pengguna')),
       body: SafeArea(
-        child: userAsync.when(
-          loading: () => const Center(child: CircularProgressIndicator()),
-          error: (error, _) => AdminErrorView(
-            error: error,
-            fallback: 'Detail pengguna tidak dapat dimuat.',
-            onRetry: () => ref.invalidate(adminUserDetailProvider(_key)),
-          ),
-          data: (user) {
-            final isSelf = user.id == widget.accountId;
-            final hasActiveOrders = user.activeOrderIndicator.hasActiveOrders;
-            final canDeactivate =
-                user.isActive && !isSelf && !hasActiveOrders && !_busy;
-
-            return ListView(
-              padding: const EdgeInsets.all(KcSpacing.md),
-              children: [
-                Wrap(
-                  spacing: 8,
-                  runSpacing: 6,
-                  crossAxisAlignment: WrapCrossAlignment.center,
+        top: false,
+        child: Column(
+          children: [
+            Expanded(
+              child: SingleChildScrollView(
+                padding: const EdgeInsets.all(KcSpacing.pageHorizontal),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
                   children: [
-                    buildAccountStatusPill(context, user.isActive),
-                    Text(
-                      user.role.label,
-                      style: theme.textTheme.labelLarge?.copyWith(
-                        color: theme.colorScheme.primary,
+                    // Identitas dasar & status akun
+                    Card(
+                      child: Padding(
+                        padding: const EdgeInsets.all(KcSpacing.md),
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Wrap(
+                              spacing: KcSpacing.xs,
+                              runSpacing: KcSpacing.xs,
+                              children: [
+                                KcStatusText(
+                                  label: user.isActive ? 'Aktif' : 'Nonaktif',
+                                  tone: user.isActive
+                                      ? KcStatusTone.success
+                                      : KcStatusTone.error,
+                                ),
+                                KcStatusText(
+                                  label: user.roleLabel,
+                                  tone: KcStatusTone.info,
+                                ),
+                              ],
+                            ),
+                            const SizedBox(height: KcSpacing.sm),
+                            Text(user.displayName, style: textTheme.titleLarge),
+                            const SizedBox(height: 2),
+                            Text(
+                              user.email,
+                              style: textTheme.bodyMedium?.copyWith(
+                                color: colors.onSurfaceVariant,
+                              ),
+                            ),
+                            const SizedBox(height: KcSpacing.xs),
+                            Text(
+                              'Terdaftar ${KcFormatters.wibDateTime(user.createdAt)}',
+                              style: textTheme.bodySmall?.copyWith(
+                                color: colors.onSurfaceVariant,
+                              ),
+                            ),
+                          ],
+                        ),
                       ),
                     ),
-                  ],
-                ),
-                const SizedBox(height: KcSpacing.md),
-                AdminDetailField(label: 'Nama', value: user.displayName),
-                AdminDetailField(label: 'Email', value: user.email),
-                AdminDetailField(
-                  label: 'Verifikasi Email',
-                  value: user.emailVerified
-                      ? 'Terverifikasi'
-                      : 'Belum terverifikasi',
-                ),
-                const Divider(height: KcSpacing.lg),
-                AdminDetailField(
-                  label: 'Indikator Pesanan Aktif',
-                  value: hasActiveOrders ? 'Ada' : 'Tidak Ada',
-                ),
-                if (user.isActive && hasActiveOrders) ...[
-                  Container(
-                    padding: const EdgeInsets.all(KcSpacing.sm),
-                    decoration: BoxDecoration(
-                      color: theme.colorScheme.errorContainer,
-                      borderRadius: BorderRadius.circular(KcRadius.small),
-                    ),
-                    child: Text(
-                      'Akun tidak dapat dinonaktifkan selama masih memiliki pesanan aktif (Menunggu Konfirmasi, Diproses, atau Siap Diambil).',
-                      style: theme.textTheme.bodySmall?.copyWith(
-                        color: theme.colorScheme.onErrorContainer,
+                    const SizedBox(height: KcSpacing.md),
+
+                    // Indikator pesanan aktif read-only (tanpa rincian pesanan)
+                    Card(
+                      child: Padding(
+                        padding: const EdgeInsets.all(KcSpacing.md),
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.stretch,
+                          children: [
+                            Row(
+                              mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                              children: [
+                                Expanded(
+                                  child: Text(
+                                    'Indikator Pesanan Aktif',
+                                    style: textTheme.titleMedium,
+                                  ),
+                                ),
+                                KcStatusText(
+                                  label: user.activeOrderIndicator.displayLabel,
+                                  tone: hasActiveOrders
+                                      ? KcStatusTone.warning
+                                      : KcStatusTone.success,
+                                ),
+                              ],
+                            ),
+                            const SizedBox(height: KcSpacing.xs),
+                            Text(
+                              hasActiveOrders
+                                  ? 'Akun masih memiliki pesanan aktif sehingga tidak dapat dinonaktifkan sampai seluruh pesanan selesai.'
+                                  : 'Tidak ada pesanan aktif yang menghalangi penonaktifan. Validasi akhir tetap diperiksa di server.',
+                              style: textTheme.bodySmall?.copyWith(
+                                color: colors.onSurfaceVariant,
+                              ),
+                            ),
+                          ],
+                        ),
                       ),
                     ),
-                  ),
-                  const SizedBox(height: KcSpacing.md),
-                ],
-                if (user.isActive && isSelf) ...[
-                  Text(
-                    'Akun Admin yang sedang digunakan tidak dapat dinonaktifkan sendiri.',
-                    style: theme.textTheme.bodySmall?.copyWith(
-                      color: theme.colorScheme.onSurfaceVariant,
-                    ),
-                  ),
-                  const SizedBox(height: KcSpacing.md),
-                ],
-                if (user.isActive)
-                  FilledButton(
-                    style: FilledButton.styleFrom(
-                      backgroundColor: theme.colorScheme.error,
-                      foregroundColor: theme.colorScheme.onError,
-                    ),
-                    onPressed: canDeactivate ? () => _deactivate(user) : null,
-                    child: _busy
-                        ? const KcInlineProgressIndicator()
-                        : const Text('Nonaktifkan Akun'),
-                  )
-                else
-                  FilledButton(
-                    onPressed: _busy ? null : () => _reactivate(user),
-                    child: _busy
-                        ? const KcInlineProgressIndicator()
-                        : const Text('Aktifkan Kembali'),
-                  ),
-                const Divider(height: KcSpacing.lg * 1.5),
-                Text(
-                  'Riwayat Tindakan Admin',
-                  style: theme.textTheme.titleMedium,
-                ),
-                const SizedBox(height: KcSpacing.xs),
-                if (user.recentLogs.isEmpty)
-                  Text(
-                    'Belum ada catatan tindakan Admin untuk akun ini.',
-                    style: theme.textTheme.bodySmall?.copyWith(
-                      color: theme.colorScheme.onSurfaceVariant,
-                    ),
-                  )
-                else
-                  for (final log in user.recentLogs) ...[
-                    ListTile(
-                      contentPadding: EdgeInsets.zero,
-                      title: Text(log.actionType.label),
-                      subtitle: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Text(
-                            'Oleh ${log.adminName} · ${formatAdminDate(log.createdAt)}',
+
+                    if (errorMessage != null &&
+                        errorMessage!.trim().isNotEmpty) ...[
+                      const SizedBox(height: KcSpacing.md),
+                      Container(
+                        padding: const EdgeInsets.all(KcSpacing.sm),
+                        decoration: BoxDecoration(
+                          color: colors.errorContainer,
+                          borderRadius: BorderRadius.circular(KcRadius.control),
+                        ),
+                        child: Text(
+                          errorMessage!.trim(),
+                          style: textTheme.bodyMedium?.copyWith(
+                            color: colors.onErrorContainer,
                           ),
-                          if (log.reason != null) Text('Alasan: ${log.reason}'),
-                        ],
+                        ),
                       ),
-                    ),
-                    const Divider(height: 1),
+                    ],
+
+                    if (user.recentLogs.isNotEmpty) ...[
+                      const SizedBox(height: KcSpacing.lg),
+                      Text(
+                        'Riwayat Tindakan Admin',
+                        style: textTheme.titleMedium,
+                      ),
+                      const SizedBox(height: KcSpacing.xs),
+                      Material(
+                        color: colors.surfaceContainerLow,
+                        clipBehavior: Clip.antiAlias,
+                        shape: RoundedRectangleBorder(
+                          borderRadius: BorderRadius.circular(KcRadius.card),
+                          side: BorderSide(color: colors.outlineVariant),
+                        ),
+                        child: Column(
+                          children: [
+                            for (
+                              var i = 0;
+                              i < user.recentLogs.length;
+                              i++
+                            ) ...[
+                              if (i > 0) const Divider(),
+                              ListTile(
+                                dense: true,
+                                title: Text(user.recentLogs[i].summary),
+                                subtitle: Text(
+                                  user.recentLogs[i].reason != null &&
+                                          user.recentLogs[i].reason!
+                                              .trim()
+                                              .isNotEmpty
+                                      ? '${user.recentLogs[i].adminName} · ${KcFormatters.wibDateTime(user.recentLogs[i].createdAt)}\nAlasan: ${user.recentLogs[i].reason!.trim()}'
+                                      : '${user.recentLogs[i].adminName} · ${KcFormatters.wibDateTime(user.recentLogs[i].createdAt)}',
+                                ),
+                              ),
+                            ],
+                          ],
+                        ),
+                      ),
+                    ],
                   ],
-              ],
-            );
-          },
+                ),
+              ),
+            ),
+
+            // Footer aksi: Nonaktifkan Akun (jika Aktif) atau Aktifkan Kembali (jika Nonaktif)
+            Container(
+              decoration: BoxDecoration(
+                color: colors.surface,
+                border: Border(top: BorderSide(color: colors.outlineVariant)),
+              ),
+              padding: const EdgeInsets.fromLTRB(
+                KcSpacing.pageHorizontal,
+                KcSpacing.sm,
+                KcSpacing.pageHorizontal,
+                KcSpacing.md,
+              ),
+              child: user.isActive
+                  ? ConstrainedBox(
+                      constraints: const BoxConstraints(
+                        minHeight: KcSizes.minimumTouchTarget,
+                      ),
+                      child: FilledButton(
+                        style: FilledButton.styleFrom(
+                          backgroundColor: colors.error,
+                          foregroundColor: colors.onError,
+                        ),
+                        onPressed: isMutating || !canDeactivate
+                            ? null
+                            : () => _confirmDeactivate(context),
+                        child: Text(
+                          isMutating ? 'Memproses...' : 'Nonaktifkan Akun',
+                        ),
+                      ),
+                    )
+                  : KcPrimaryButton(
+                      label: 'Aktifkan Kembali',
+                      loadingLabel: 'Mengaktifkan...',
+                      isLoading: isMutating,
+                      onPressed: () => _confirmReactivate(context),
+                    ),
+            ),
+          ],
         ),
       ),
     );

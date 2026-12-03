@@ -1,120 +1,203 @@
+import 'package:kantin_cerdas/shared/widgets/kc_logout_guard.dart';
 import 'package:flutter/material.dart';
-import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:kantin_cerdas/core/error_presenter.dart';
-import 'package:kantin_cerdas/features/auth/application/auth_controller.dart';
-import 'package:kantin_cerdas/features/auth/application/providers/account_photo_provider.dart';
-import 'package:kantin_cerdas/features/auth/domain/models/auth_account.dart';
-import 'package:kantin_cerdas/features/auth/presentation/pages/account_view.dart';
-import 'package:kantin_cerdas/features/owner/application/owner_providers.dart';
-import 'package:kantin_cerdas/features/owner/presentation/widgets/owner_order_dialogs.dart';
-import 'package:kantin_cerdas/theme/kc_spacing.dart';
-import 'package:kantin_cerdas/widgets/kc_account_header_card.dart';
-import 'package:kantin_cerdas/widgets/kc_dialogs.dart';
 
-class OwnerAccountPage extends ConsumerStatefulWidget {
-  const OwnerAccountPage({super.key, required this.account});
+import 'package:kantin_cerdas/features/auth/application/auth_state.dart';
+import 'package:kantin_cerdas/shared/widgets/kc_confirm_sheet.dart';
+import 'package:kantin_cerdas/shared/widgets/kc_primary_button.dart';
+import 'package:kantin_cerdas/shared/widgets/kc_status_text.dart';
+import 'package:kantin_cerdas/theme/kc_theme_exports.dart';
 
-  final AuthAccount account;
+/// UI-OWNER-008 — Akun Owner & Beralih ke Mode Customer (STATUS: DRAFT).
+///
+/// Menyediakan identitas akun Owner, tautan informasi akun & pengaturan,
+/// tombol eksplisit `Beralih ke Customer` (berpindah shell UI tanpa mengubah
+/// role DB atau memaksa logout), dan tombol `Keluar` dengan konfirmasi.
+class OwnerAccountPage extends StatelessWidget {
+  const OwnerAccountPage({
+    super.key,
+    required this.account,
+    required this.onSwitchToCustomer,
+    required this.onLogout,
+    this.isLoggingOut = false,
+    this.onOpenAccountInfo,
+    this.onOpenSettings,
+  });
 
-  @override
-  ConsumerState<OwnerAccountPage> createState() => _OwnerAccountPageState();
-}
+  final AuthAccountDto account;
+  final VoidCallback onSwitchToCustomer;
+  final VoidCallback onLogout;
+  final bool isLoggingOut;
+  final VoidCallback? onOpenAccountInfo;
+  final VoidCallback? onOpenSettings;
 
-class _OwnerAccountPageState extends ConsumerState<OwnerAccountPage> {
-  var _busy = false;
-
-  Future<void> _logout() async {
-    if (_busy) return;
-    final confirmed = await showOwnerConfirmDialog(
-      context,
-      title: 'Keluar dari akun?',
-      message: 'Kamu akan keluar dari sesi perangkat ini.',
-      confirmLabel: 'Keluar',
-    );
-    if (!mounted || !confirmed) return;
-    setState(() => _busy = true);
-    try {
-      await ref.read(authControllerProvider.notifier).logout();
-      if (mounted) {
-        Navigator.of(context).popUntil((route) => route.isFirst);
-      }
-    } catch (error) {
-      if (!mounted) return;
-      showKcSnackBar(
-        context,
-        presentAppError(error, fallback: 'Gagal keluar dari akun.'),
-      );
-    } finally {
-      if (mounted) setState(() => _busy = false);
-    }
+  String _initials(String name) {
+    final parts = name.trim().split(RegExp(r'\s+'));
+    if (parts.isEmpty || parts.first.isEmpty) return 'O';
+    if (parts.length == 1) return parts.first.substring(0, 1).toUpperCase();
+    return '${parts.first[0]}${parts.last[0]}'.toUpperCase();
   }
 
-  void _switchToCustomer() {
-    ref
-        .read(ownerCustomerViewProvider(widget.account.id).notifier)
-        .switchToCustomer();
-    Navigator.of(context).popUntil((route) => route.isFirst);
+  Future<void> _confirmLogout(BuildContext context) async {
+    final confirmed = await KcConfirmSheet.show(
+      context,
+      title: 'Keluar dari akun?',
+      description:
+          'Kamu perlu masuk kembali dengan email atau akun Google untuk mengakses kantinmu.',
+      confirmLabel: 'Keluar',
+      cancelLabel: 'Batal',
+      isDestructive: true,
+    );
+    if (confirmed == true && context.mounted && !isLoggingOut) {
+      onLogout();
+    }
   }
 
   @override
   Widget build(BuildContext context) {
-    final account = widget.account;
-    final photo = ref.watch(accountPhotoProvider(account.id));
-    final bytes = photo.asData?.value;
+    final theme = Theme.of(context);
+    final colors = theme.colorScheme;
+    final textTheme = theme.textTheme;
 
-    return Scaffold(
-      appBar: AppBar(title: const Text('Akun Owner')),
-      body: SafeArea(
-        child: ListView(
-          padding: const EdgeInsets.all(KcSpacing.md),
-          children: [
-            KcAccountHeaderCard(
-              displayName: account.displayName ?? 'Owner',
-              email: account.email,
-              roleLabel: 'Pemilik Kantin',
-              avatarBytes: bytes,
-            ),
-            const SizedBox(height: KcSpacing.md),
-            Card(
-              clipBehavior: Clip.antiAlias,
-              child: Column(
-                children: [
-                  ListTile(
-                    leading: const Icon(Icons.manage_accounts_outlined),
-                    title: const Text('Informasi Akun & Pengaturan'),
-                    subtitle: const Text(
-                      'Ubah nama, foto profil, email, atau password.',
-                    ),
-                    trailing: const Icon(Icons.chevron_right),
-                    onTap: () => Navigator.of(context).push(
-                      MaterialPageRoute<void>(
-                        builder: (_) => AuthAccountScreen(
-                          account: account,
-                          onBack: () => Navigator.of(context).pop(),
+    final displayName = (account.displayName ?? account.suggestedName ?? '')
+        .trim();
+    final shownName = displayName.isEmpty ? 'Pemilik Kantin' : displayName;
+
+    return KcLogoutGuard(
+      isLoggingOut: isLoggingOut,
+      child: Scaffold(
+        backgroundColor: colors.surface,
+        appBar: AppBar(title: const Text('Akun Owner')),
+        body: SafeArea(
+          top: false,
+          child: SingleChildScrollView(
+            padding: const EdgeInsets.all(KcSpacing.pageHorizontal),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                Card(
+                  child: Padding(
+                    padding: const EdgeInsets.all(KcSpacing.md),
+                    child: Row(
+                      children: [
+                        CircleAvatar(
+                          radius: 26,
+                          backgroundColor: colors.primaryContainer,
+                          foregroundColor: colors.onPrimaryContainer,
+                          child: Text(
+                            _initials(shownName),
+                            style: textTheme.titleMedium?.copyWith(
+                              color: colors.onPrimaryContainer,
+                            ),
+                          ),
                         ),
+                        const SizedBox(width: KcSpacing.md),
+                        Expanded(
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Text(shownName, style: textTheme.titleLarge),
+                              const SizedBox(height: 2),
+                              Text(
+                                account.email,
+                                style: textTheme.bodySmall?.copyWith(
+                                  color: colors.onSurfaceVariant,
+                                ),
+                              ),
+                              const SizedBox(height: KcSpacing.xs),
+                              const KcStatusText(
+                                label: 'Pemilik Kantin',
+                                tone: KcStatusTone.info,
+                              ),
+                            ],
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                ),
+                const SizedBox(height: KcSpacing.md),
+
+                Material(
+                  color: colors.surfaceContainerLow,
+                  clipBehavior: Clip.antiAlias,
+                  shape: RoundedRectangleBorder(
+                    borderRadius: BorderRadius.circular(KcRadius.card),
+                    side: BorderSide(color: colors.outlineVariant),
+                  ),
+                  child: Column(
+                    children: [
+                      ListTile(
+                        leading: const Icon(Icons.person_outline_rounded),
+                        title: const Text('Informasi Akun'),
+                        trailing: const Icon(Icons.chevron_right_rounded),
+                        onTap: onOpenAccountInfo,
+                      ),
+                      const Divider(),
+                      ListTile(
+                        leading: const Icon(Icons.settings_outlined),
+                        title: const Text('Pengaturan'),
+                        trailing: const Icon(Icons.chevron_right_rounded),
+                        onTap: onOpenSettings,
+                      ),
+                    ],
+                  ),
+                ),
+                const SizedBox(height: KcSpacing.lg),
+
+                Card(
+                  child: Padding(
+                    padding: const EdgeInsets.all(KcSpacing.md),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      children: [
+                        Text('Mode Aplikasi', style: textTheme.titleMedium),
+                        const SizedBox(height: KcSpacing.xs),
+                        Text(
+                          'Beralih ke tampilan Customer untuk memesan makanan di kantin lain tanpa keluar dari akun atau mengubah peran Pemilik Kantin.',
+                          style: textTheme.bodySmall?.copyWith(
+                            color: colors.onSurfaceVariant,
+                          ),
+                        ),
+                        const SizedBox(height: KcSpacing.md),
+                        KcPrimaryButton(
+                          label: 'Beralih ke Customer',
+                          onPressed: onSwitchToCustomer,
+                        ),
+                      ],
+                    ),
+                  ),
+                ),
+                const SizedBox(height: KcSpacing.lg),
+
+                ConstrainedBox(
+                  constraints: const BoxConstraints(
+                    minHeight: KcSizes.minimumTouchTarget,
+                  ),
+                  child: OutlinedButton.icon(
+                    onPressed: isLoggingOut
+                        ? null
+                        : () => _confirmLogout(context),
+                    icon: isLoggingOut
+                        ? SizedBox(
+                            width: 18,
+                            height: 18,
+                            child: CircularProgressIndicator(
+                              strokeWidth: 2,
+                              color: colors.error,
+                            ),
+                          )
+                        : Icon(Icons.logout_rounded, color: colors.error),
+                    label: Text(
+                      isLoggingOut ? 'Keluar...' : 'Keluar',
+                      style: textTheme.labelLarge?.copyWith(
+                        color: colors.error,
                       ),
                     ),
                   ),
-                  const Divider(height: 1),
-                  ListTile(
-                    leading: const Icon(Icons.swap_horiz),
-                    title: const Text('Beralih ke Customer'),
-                    subtitle: const Text(
-                      'Jelajahi kantin sebagai pelanggan dengan akun yang sama.',
-                    ),
-                    trailing: const Icon(Icons.chevron_right),
-                    onTap: _switchToCustomer,
-                  ),
-                ],
-              ),
+                ),
+              ],
             ),
-            const SizedBox(height: KcSpacing.lg),
-            OutlinedButton.icon(
-              onPressed: _busy ? null : _logout,
-              icon: const Icon(Icons.logout),
-              label: const Text('Keluar'),
-            ),
-          ],
+          ),
         ),
       ),
     );

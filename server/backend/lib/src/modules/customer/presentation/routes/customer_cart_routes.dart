@@ -1,12 +1,10 @@
 import 'package:kantin_cerdas_backend/src/core/http/api_response.dart';
 import 'package:kantin_cerdas_backend/src/core/http/http_helpers.dart';
+import 'package:kantin_cerdas_backend/src/modules/customer/domain/customer_errors.dart';
 import 'package:kantin_cerdas_backend/src/modules/customer/presentation/customer_request_parser.dart';
 import 'package:kantin_cerdas_backend/src/modules/customer/presentation/routes/customer_route_context.dart';
 import 'package:shelf/shelf.dart';
 import 'package:shelf_router/shelf_router.dart';
-
-const _maxCartQuantity = 999;
-const _maxDraftVersion = 2147483647;
 
 void registerCustomerCartRoutes(
   Router router, {
@@ -23,9 +21,10 @@ void registerCustomerCartRoutes(
   router.post('/cart/items', (Request request) async {
     final customer = await context.requireActor(request);
     final body = await readCustomerJsonBody(request);
-    final menuId = requireCustomerUuid(
-      readCustomerRequiredText(body, 'menu_item_id', maxLength: 36),
-    );
+    final menuId = optionalCustomerUuid(body['menu_item_id']);
+    if (menuId == null) {
+      throw const CustomerFailure(CustomerFailureCode.invalidInput);
+    }
     return ApiResponse.success(
       statusCode: 201,
       data: await context.service.addCartItem(
@@ -35,14 +34,10 @@ void registerCustomerCartRoutes(
           body,
           'quantity',
           min: 1,
-          max: _maxCartQuantity,
+          max: 999,
           defaultValue: 1,
         ),
-        itemNote: readCustomerOptionalText(
-          body,
-          'item_note',
-          maxLength: 300,
-        ),
+        itemNote: readCustomerOptionalText(body, 'item_note', maxLength: 300),
         replaceStall: readCustomerBoolField(
           body,
           'replace_stall',
@@ -61,12 +56,7 @@ void registerCustomerCartRoutes(
       data: await context.service.updateCartItem(
         customer.id,
         itemId: itemId,
-        quantity: readCustomerIntField(
-          body,
-          'quantity',
-          min: 0,
-          max: _maxCartQuantity,
-        ),
+        quantity: readCustomerIntField(body, 'quantity', min: 0, max: 999),
         itemNote: readCustomerPatchOptionalText(
           body,
           'item_note',
@@ -81,11 +71,7 @@ void registerCustomerCartRoutes(
     final customer = await context.requireActor(request);
     final itemId = requireCustomerUuid(id);
     return ApiResponse.success(
-      data: await context.service.updateCartItem(
-        customer.id,
-        itemId: itemId,
-        quantity: 0,
-      ),
+      data: await context.service.deleteCartItem(customer.id, itemId: itemId),
       headers: noStoreHeaders,
     );
   });
@@ -109,14 +95,10 @@ void registerCustomerCartRoutes(
   router.post('/cart/acknowledge-prices', (Request request) async {
     final customer = await context.requireActor(request);
     final body = await readCustomerJsonBody(request);
-    final expectedVersion = body['expected_version'] == null
-        ? null
-        : readCustomerIntField(
-            body,
-            'expected_version',
-            min: 1,
-            max: _maxDraftVersion,
-          );
+    final expectedVersion =
+        body.containsKey('expected_version') && body['expected_version'] != null
+        ? readCustomerIntField(body, 'expected_version', min: 1, max: 100000000)
+        : null;
     return ApiResponse.success(
       data: await context.service.acknowledgeCartPrices(
         customer.id,

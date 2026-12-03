@@ -6,8 +6,9 @@ import 'package:kantin_cerdas_backend/src/modules/customer/presentation/routes/c
 import 'package:shelf/shelf.dart';
 import 'package:shelf_router/shelf_router.dart';
 
-const _maxDraftVersion = 2147483647;
-
+/// Idempotent atomic cash checkout routes.
+/// Must be registered before [registerCustomerOrderRoutes] so `/orders/attempts/<id>`
+/// precedes `/orders/<id>`.
 void registerCustomerCheckoutRoutes(
   Router router, {
   required CustomerRouteContext context,
@@ -19,7 +20,7 @@ void registerCustomerCheckoutRoutes(
       body,
       'expected_version',
       min: 1,
-      max: _maxDraftVersion,
+      max: 100000000,
     );
     return ApiResponse.success(
       statusCode: 201,
@@ -34,38 +35,38 @@ void registerCustomerCheckoutRoutes(
   router.get('/orders/attempts/<id>', (Request request, String id) async {
     final customer = await context.requireActor(request);
     final attemptId = requireCustomerUuid(id);
-    final attempt = await context.service.getOrderByAttempt(
+    final result = await context.service.getOrderByAttempt(
       customer.id,
       attemptId: attemptId,
     );
-    if (attempt == null) {
+    if (result == null) {
       throw const CustomerFailure(CustomerFailureCode.orderNotFound);
     }
-    return ApiResponse.success(data: attempt, headers: noStoreHeaders);
+    return ApiResponse.success(data: result, headers: noStoreHeaders);
   });
 
   router.post('/orders', (Request request) async {
     final customer = await context.requireActor(request);
     final body = await readCustomerJsonBody(request);
-    final attemptId = requireCustomerUuid(
-      readCustomerRequiredText(body, 'attempt_id', maxLength: 36),
+    final attemptId = optionalCustomerUuid(
+      body['attempt_id'] ?? body['idempotency_key'],
     );
+    if (attemptId == null) {
+      throw const CustomerFailure(CustomerFailureCode.invalidInput);
+    }
     final expectedVersion = readCustomerIntField(
       body,
       'expected_version',
       min: 1,
-      max: _maxDraftVersion,
+      max: 100000000,
     );
     final result = await context.service.checkout(
       customer.id,
-      customerName: customer.displayName!,
+      customerName: customer.displayName ?? 'Customer',
       attemptId: attemptId,
       expectedVersion: expectedVersion,
     );
-    final replayed = result['replayed'];
-    if (replayed is! bool) {
-      throw const CustomerFailure(CustomerFailureCode.unavailable);
-    }
+    final replayed = result['replayed'] == true;
     return ApiResponse.success(
       statusCode: replayed ? 200 : 201,
       data: result,

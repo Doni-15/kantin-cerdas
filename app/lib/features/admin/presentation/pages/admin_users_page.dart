@@ -1,159 +1,190 @@
-import 'dart:async';
-
 import 'package:flutter/material.dart';
-import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:kantin_cerdas/features/admin/application/admin_providers.dart';
-import 'package:kantin_cerdas/features/admin/presentation/pages/admin_user_detail_page.dart';
-import 'package:kantin_cerdas/features/admin/presentation/widgets/admin_state_views.dart';
-import 'package:kantin_cerdas/features/admin/presentation/widgets/admin_user_row.dart';
-import 'package:kantin_cerdas/theme/kc_spacing.dart';
-import 'package:kantin_cerdas/widgets/kc_search_field.dart';
 
-class AdminUsersPage extends ConsumerStatefulWidget {
-  const AdminUsersPage({super.key, required this.accountId});
+import 'package:kantin_cerdas/features/admin/application/admin_state.dart';
+import 'package:kantin_cerdas/shared/widgets/kc_empty_state.dart';
+import 'package:kantin_cerdas/shared/widgets/kc_loading_state.dart';
+import 'package:kantin_cerdas/shared/widgets/kc_search_field.dart';
+import 'package:kantin_cerdas/shared/widgets/kc_status_text.dart';
+import 'package:kantin_cerdas/theme/kc_theme_exports.dart';
 
-  final String accountId;
+/// UI-ADMIN-003 — Daftar Pengguna (STATUS: DRAFT).
+///
+/// Header tunggal `Pengguna`, pencarian nama/email (`KcSearchField`), filter
+/// ringkas role/status, serta satu permukaan daftar baris dengan divider halus.
+class AdminUsersPage extends StatelessWidget {
+  const AdminUsersPage({
+    super.key,
+    required this.usersState,
+    required this.onQueryChanged,
+    required this.onSelectRoleFilter,
+    required this.onSelectStatusFilter,
+    required this.onOpenUserDetail,
+    this.onRetry,
+  });
 
-  @override
-  ConsumerState<AdminUsersPage> createState() => _AdminUsersPageState();
-}
-
-class _AdminUsersPageState extends ConsumerState<AdminUsersPage> {
-  final _searchCtrl = TextEditingController();
-  Timer? _debounce;
-  String? _statusFilter;
-  var _query = '';
-
-  @override
-  void dispose() {
-    _debounce?.cancel();
-    _searchCtrl.dispose();
-    super.dispose();
-  }
-
-  void _onSearchChanged(String value) {
-    _debounce?.cancel();
-    _debounce = Timer(const Duration(milliseconds: 250), () {
-      if (!mounted) return;
-      setState(() => _query = value.trim());
-    });
-  }
+  final AdminUsersState usersState;
+  final ValueChanged<String> onQueryChanged;
+  final ValueChanged<KcAccountRole?> onSelectRoleFilter;
+  final ValueChanged<bool?> onSelectStatusFilter;
+  final ValueChanged<AdminUserDto> onOpenUserDetail;
+  final VoidCallback? onRetry;
 
   @override
   Widget build(BuildContext context) {
-    final filter = (
-      accountId: widget.accountId,
-      role: null,
-      status: _statusFilter,
-      query: _query,
-    );
-    final usersAsync = ref.watch(adminUsersProvider(filter));
+    final theme = Theme.of(context);
+    final colors = theme.colorScheme;
+    final textTheme = theme.textTheme;
+    final items = usersState.items;
 
-    return Scaffold(
-      appBar: AppBar(title: const Text('Pengguna')),
-      body: SafeArea(
-        child: Column(
-          children: [
-            Padding(
-              padding: const EdgeInsets.fromLTRB(
-                KcSpacing.md,
-                KcSpacing.xs,
-                KcSpacing.md,
-                KcSpacing.xs,
-              ),
-              child: KcSearchField(
-                controller: _searchCtrl,
-                hintText: 'Cari nama atau email...',
-                onChanged: _onSearchChanged,
-                showClearButton: _searchCtrl.text.isNotEmpty,
-                clearTooltip: 'Hapus pencarian',
-                clearIcon: Icons.close,
-                onClear: () {
-                  _searchCtrl.clear();
-                  _debounce?.cancel();
-                  setState(() => _query = '');
-                },
-              ),
+    return SafeArea(
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Padding(
+            padding: const EdgeInsets.fromLTRB(
+              KcSpacing.pageHorizontal,
+              KcSpacing.md,
+              KcSpacing.pageHorizontal,
+              KcSpacing.xs,
             ),
-            SingleChildScrollView(
-              scrollDirection: Axis.horizontal,
-              padding: const EdgeInsets.symmetric(
-                horizontal: KcSpacing.md,
-                vertical: 4,
-              ),
-              child: Row(
-                children: [
-                  ChoiceChip(
-                    label: const Text('Semua'),
-                    selected: _statusFilter == null,
-                    onSelected: (_) => setState(() => _statusFilter = null),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                Text(
+                  'Pengguna',
+                  style: textTheme.headlineLarge?.copyWith(
+                    color: colors.onSurface,
                   ),
-                  const SizedBox(width: KcSpacing.xs),
-                  ChoiceChip(
-                    label: const Text('Aktif'),
-                    selected: _statusFilter == 'active',
-                    onSelected: (_) => setState(() => _statusFilter = 'active'),
-                  ),
-                  const SizedBox(width: KcSpacing.xs),
-                  ChoiceChip(
-                    label: const Text('Nonaktif'),
-                    selected: _statusFilter == 'inactive',
-                    onSelected: (_) =>
-                        setState(() => _statusFilter = 'inactive'),
-                  ),
-                ],
-              ),
-            ),
-            const Divider(height: 1),
-            Expanded(
-              child: usersAsync.when(
-                loading: () => const Center(child: CircularProgressIndicator()),
-                error: (error, _) => AdminErrorView(
-                  error: error,
-                  fallback: 'Daftar pengguna tidak dapat dimuat.',
-                  onRetry: () => ref.invalidate(adminUsersProvider(filter)),
                 ),
-                data: (users) {
-                  if (users.isEmpty) {
-                    return const AdminEmptyView(
-                      icon: Icons.people_outline,
-                      title: 'Pengguna tidak ditemukan',
-                      subtitle: 'Ubah kata kunci atau filter status akun.',
-                    );
-                  }
-                  return RefreshIndicator(
-                    onRefresh: () async {
-                      ref.invalidate(adminUsersProvider(filter));
-                      await ref.read(adminUsersProvider(filter).future);
-                    },
-                    child: ListView.separated(
-                      padding: const EdgeInsets.symmetric(
-                        vertical: KcSpacing.xs,
-                      ),
-                      itemCount: users.length,
-                      separatorBuilder: (_, _) => const Divider(height: 1),
-                      itemBuilder: (context, index) {
-                        final user = users[index];
-                        return AdminUserRow(
-                          user: user,
-                          onTap: () => Navigator.of(context).push(
-                            MaterialPageRoute<void>(
-                              builder: (_) => AdminUserDetailPage(
-                                accountId: widget.accountId,
-                                userId: user.id,
-                              ),
-                            ),
-                          ),
-                        );
-                      },
-                    ),
-                  );
-                },
-              ),
+                const SizedBox(height: KcSpacing.sm),
+                KcSearchField(
+                  hintText: 'Cari nama atau email...',
+                  onChanged: onQueryChanged,
+                ),
+              ],
             ),
-          ],
-        ),
+          ),
+          SingleChildScrollView(
+            scrollDirection: Axis.horizontal,
+            padding: const EdgeInsets.symmetric(
+              horizontal: KcSpacing.pageHorizontal,
+              vertical: KcSpacing.xs,
+            ),
+            child: Row(
+              children: [
+                ChoiceChip(
+                  label: const Text('Semua Role'),
+                  selected: usersState.roleFilter == null,
+                  onSelected: (_) => onSelectRoleFilter(null),
+                ),
+                const SizedBox(width: KcSpacing.xs),
+                ChoiceChip(
+                  label: const Text('Customer'),
+                  selected: usersState.roleFilter == KcAccountRole.customer,
+                  onSelected: (_) => onSelectRoleFilter(KcAccountRole.customer),
+                ),
+                const SizedBox(width: KcSpacing.xs),
+                ChoiceChip(
+                  label: const Text('Owner'),
+                  selected: usersState.roleFilter == KcAccountRole.owner,
+                  onSelected: (_) => onSelectRoleFilter(KcAccountRole.owner),
+                ),
+                const SizedBox(width: KcSpacing.xs),
+                ChoiceChip(
+                  label: const Text('Admin'),
+                  selected: usersState.roleFilter == KcAccountRole.admin,
+                  onSelected: (_) => onSelectRoleFilter(KcAccountRole.admin),
+                ),
+                const SizedBox(width: KcSpacing.sm),
+                ChoiceChip(
+                  label: const Text('Aktif'),
+                  selected: usersState.statusFilter == true,
+                  onSelected: (selected) =>
+                      onSelectStatusFilter(selected ? true : null),
+                ),
+                const SizedBox(width: KcSpacing.xs),
+                ChoiceChip(
+                  label: const Text('Nonaktif'),
+                  selected: usersState.statusFilter == false,
+                  onSelected: (selected) =>
+                      onSelectStatusFilter(selected ? false : null),
+                ),
+              ],
+            ),
+          ),
+          Expanded(
+            child: _buildList(items: items, colors: colors),
+          ),
+        ],
       ),
+    );
+  }
+
+  Widget _buildList({
+    required List<AdminUserDto> items,
+    required ColorScheme colors,
+  }) {
+    if (usersState.isLoading && items.isEmpty) {
+      return const KcLoadingState(message: 'Memuat daftar pengguna...');
+    }
+    if (usersState.errorMessage != null && items.isEmpty) {
+      return KcEmptyState(
+        icon: Icons.cloud_off_outlined,
+        title: 'Gagal memuat pengguna',
+        description: usersState.errorMessage,
+        actionLabel: onRetry != null ? 'Coba Lagi' : null,
+        onAction: onRetry,
+      );
+    }
+    if (items.isEmpty) {
+      return const KcEmptyState(
+        icon: Icons.people_outline_rounded,
+        title: 'Tidak ada pengguna ditemukan',
+        description: 'Coba ubah kata kunci pencarian atau filter role/status.',
+      );
+    }
+
+    return ListView(
+      padding: const EdgeInsets.all(KcSpacing.pageHorizontal),
+      children: [
+        Material(
+          color: colors.surfaceContainerLow,
+          clipBehavior: Clip.antiAlias,
+          shape: RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(KcRadius.card),
+            side: BorderSide(color: colors.outlineVariant),
+          ),
+          child: Column(
+            children: [
+              for (var i = 0; i < items.length; i++) ...[
+                if (i > 0) const Divider(),
+                ListTile(
+                  title: Text(items[i].displayName),
+                  subtitle: Text(
+                    '${items[i].email} · ${items[i].roleLabel}',
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                  ),
+                  trailing: Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      KcStatusText(
+                        label: items[i].isActive ? 'Aktif' : 'Nonaktif',
+                        tone: items[i].isActive
+                            ? KcStatusTone.success
+                            : KcStatusTone.error,
+                      ),
+                      const SizedBox(width: KcSpacing.xs / 2),
+                      const Icon(Icons.chevron_right_rounded),
+                    ],
+                  ),
+                  onTap: () => onOpenUserDetail(items[i]),
+                ),
+              ],
+            ],
+          ),
+        ),
+      ],
     );
   }
 }

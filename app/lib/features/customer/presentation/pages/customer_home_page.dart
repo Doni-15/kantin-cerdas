@@ -1,285 +1,197 @@
-import 'dart:async';
-
 import 'package:flutter/material.dart';
-import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:kantin_cerdas/core/error_presenter.dart';
-import 'package:kantin_cerdas/features/auth/application/auth_controller.dart';
-import 'package:kantin_cerdas/features/auth/domain/models/auth_session.dart';
-import 'package:kantin_cerdas/features/catalog/application/catalog_providers.dart';
-import 'package:kantin_cerdas/features/catalog/domain/catalog_models.dart';
-import 'package:kantin_cerdas/features/customer/domain/customer_models.dart';
-import 'package:kantin_cerdas/features/customer/presentation/pages/customer_stall_detail_page.dart';
-import 'package:kantin_cerdas/features/customer/presentation/widgets/customer_cart_action_button.dart';
-import 'package:kantin_cerdas/features/customer/presentation/widgets/customer_formatters.dart';
-import 'package:kantin_cerdas/features/customer/presentation/widgets/customer_home_widgets.dart';
-import 'package:kantin_cerdas/theme/kc_spacing.dart';
 
-enum _StallOpenFilter {
-  all('Semua'),
-  open('Buka'),
-  closed('Tutup');
+import 'package:kantin_cerdas/features/customer/application/customer_state.dart';
+import 'package:kantin_cerdas/features/customer/presentation/widgets/compact_stall_card.dart';
+import 'package:kantin_cerdas/shared/widgets/kc_empty_state.dart';
+import 'package:kantin_cerdas/shared/widgets/kc_loading_state.dart';
+import 'package:kantin_cerdas/shared/widgets/kc_search_field.dart';
+import 'package:kantin_cerdas/theme/kc_theme_exports.dart';
 
-  const _StallOpenFilter(this.label);
-  final String label;
-}
-
-class CustomerHomePage extends ConsumerStatefulWidget {
+/// UI-CUSTOMER-001 — Beranda Customer (STATUS: FINAL · LOCKED).
+///
+/// Header tunggal "Mau makan apa hari ini?" + ikon keranjang kanan atas
+/// (tanpa judul kecil "Kantin Cerdas" dan tanpa ikon Profil duplikat);
+/// field "Cari makanan atau kantin..."; heading "Jelajahi Kantin" + filter
+/// Semua/Buka/Tutup; kartu horizontal ringkas; tanpa pemilihan universitas,
+/// banner AI, rating, atau diskon.
+class CustomerHomePage extends StatelessWidget {
   const CustomerHomePage({
     super.key,
-    required this.session,
-    required this.initialPage,
-    required this.onOpenSearchTab,
-    required this.onOrderCompleted,
+    required this.stalls,
+    required this.selectedFilter,
+    required this.onSelectFilter,
+    required this.onOpenStall,
+    required this.onOpenCart,
+    required this.onOpenSearch,
+    this.cartItemCount = 0,
+    this.isLoading = false,
+    this.errorMessage,
+    this.onRetry,
   });
 
-  final AuthSession session;
-  final FutureOr<CatalogPage> initialPage;
-  final VoidCallback onOpenSearchTab;
-  final ValueChanged<String> onOrderCompleted;
+  final List<CatalogStallDto> stalls;
+  final CustomerStallFilter selectedFilter;
+  final ValueChanged<CustomerStallFilter> onSelectFilter;
+  final ValueChanged<CatalogStallDto> onOpenStall;
+  final VoidCallback onOpenCart;
+  final ValueChanged<String> onOpenSearch;
+  final int cartItemCount;
+  final bool isLoading;
+  final String? errorMessage;
+  final VoidCallback? onRetry;
 
-  @override
-  ConsumerState<CustomerHomePage> createState() => _CustomerHomePageState();
-}
-
-class _CustomerHomePageState extends ConsumerState<CustomerHomePage> {
-  final _stalls = <String, CustomerStallSummary>{};
-  String? _nextCursor;
-  Object? _error;
-  String? _failedCursor;
-  var _loading = true;
-  var _generation = 0;
-  var _filter = _StallOpenFilter.all;
-
-  @override
-  void initState() {
-    super.initState();
-    final initial = widget.initialPage;
-    if (initial is CatalogPage) {
-      _applyPage(initial, cursor: null);
-    } else {
-      unawaited(_fetch(null, initialFuture: initial));
-    }
-  }
-
-  Future<void> _fetch(
-    String? cursor, {
-    FutureOr<CatalogPage>? initialFuture,
-  }) async {
-    final generation = ++_generation;
-    try {
-      final repo = ref.read(catalogRepositoryProvider);
-      final currentSession =
-          ref.read(authControllerProvider).asData?.value ?? widget.session;
-      final page =
-          await (initialFuture ??
-              repo.list(currentSession, CatalogKind.stalls, cursor: cursor));
-      if (!mounted || generation != _generation) return;
-      setState(() => _applyPage(page, cursor: cursor));
-    } catch (error) {
-      if (!mounted || generation != _generation) return;
-      setState(() {
-        _error = error;
-        _failedCursor = cursor;
-        _loading = false;
-      });
-    }
-  }
-
-  void _applyPage(CatalogPage page, {required String? cursor}) {
-    if (cursor == null) _stalls.clear();
-    for (final item in page.items) {
-      if (item is CatalogStall) {
-        _stalls[item.id] = CustomerStallSummary.fromCatalogStall(item);
-      }
-    }
-    _nextCursor = page.nextCursor;
-    _error = null;
-    _loading = false;
-  }
-
-  Future<void> _refresh() async {
-    setState(() {
-      _loading = true;
-      _error = null;
-    });
-    await _fetch(null);
-  }
-
-  void _openStall(CustomerStallSummary stall) {
-    Navigator.of(context).push(
-      MaterialPageRoute<void>(
-        builder: (_) => CustomerStallDetailPage(
-          accountId: widget.session.account.id,
-          stallId: stall.id,
-          initialStallName: stall.name,
-          onOrderCompleted: widget.onOrderCompleted,
-        ),
-      ),
-    );
-  }
+  List<CatalogStallDto> get _visibleStalls => switch (selectedFilter) {
+    CustomerStallFilter.all => stalls,
+    CustomerStallFilter.open => stalls.where((s) => s.isOpen).toList(),
+    CustomerStallFilter.closed => stalls.where((s) => !s.isOpen).toList(),
+  };
 
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
-    final allStalls = _stalls.values.toList(growable: false);
-    final visible = switch (_filter) {
-      _StallOpenFilter.all => allStalls,
-      _StallOpenFilter.open =>
-        allStalls.where((s) => s.isOpen).toList(growable: false),
-      _StallOpenFilter.closed =>
-        allStalls.where((s) => !s.isOpen).toList(growable: false),
-    };
+    final colors = theme.colorScheme;
+    final textTheme = theme.textTheme;
+    final visible = _visibleStalls;
 
-    return Scaffold(
-      appBar: AppBar(
-        title: const Text('Mau makan apa hari ini?'),
-        actions: [
-          CustomerCartAppBarButton(
-            accountId: widget.session.account.id,
-            onOpenedCartOrder: widget.onOrderCompleted,
-          ),
-        ],
-      ),
-      body: SafeArea(
-        child: RefreshIndicator(
-          onRefresh: _refresh,
-          child: CustomScrollView(
-            physics: const AlwaysScrollableScrollPhysics(),
-            slivers: [
-              SliverPadding(
-                padding: const EdgeInsets.fromLTRB(
-                  KcSpacing.md,
-                  KcSpacing.xs,
-                  KcSpacing.md,
-                  KcSpacing.sm,
-                ),
-                sliver: SliverToBoxAdapter(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
+    return SafeArea(
+      child: CustomScrollView(
+        slivers: [
+          SliverPadding(
+            padding: const EdgeInsets.fromLTRB(
+              KcSpacing.pageHorizontal,
+              KcSpacing.md,
+              KcSpacing.pageHorizontal,
+              KcSpacing.sm,
+            ),
+            sliver: SliverToBoxAdapter(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  // Header tunggal + ikon keranjang kanan atas
+                  Row(
+                    crossAxisAlignment: CrossAxisAlignment.center,
                     children: [
-                      CustomerHomeSearchPrompt(onTap: widget.onOpenSearchTab),
-                      const SizedBox(height: KcSpacing.md),
-                      Text(
-                        'Jelajahi Kantin',
-                        style: theme.textTheme.titleLarge,
+                      Expanded(
+                        child: Text(
+                          'Mau makan apa hari ini?',
+                          style: textTheme.headlineLarge?.copyWith(
+                            color: colors.onSurface,
+                          ),
+                        ),
                       ),
-                      const SizedBox(height: KcSpacing.xs),
-                      Wrap(
-                        spacing: KcSpacing.xs,
-                        runSpacing: KcSpacing.xs,
-                        children: [
-                          for (final option in _StallOpenFilter.values)
-                            ChoiceChip(
-                              label: Text(option.label),
-                              selected: _filter == option,
-                              onSelected: (_) {
-                                if (_filter != option) {
-                                  setState(() => _filter = option);
-                                }
-                              },
-                            ),
-                        ],
+                      const SizedBox(width: KcSpacing.xs),
+                      _CartIconButton(
+                        count: cartItemCount,
+                        onPressed: onOpenCart,
                       ),
                     ],
                   ),
-                ),
+                  const SizedBox(height: KcSpacing.md),
+
+                  // Field pencarian ringkas menuju Cari Global
+                  KcSearchField(
+                    hintText: 'Cari makanan atau kantin...',
+                    onSubmitted: onOpenSearch,
+                  ),
+                  const SizedBox(height: KcSpacing.lg),
+
+                  // Heading "Jelajahi Kantin" + filter chip Semua / Buka / Tutup
+                  Text(
+                    'Jelajahi Kantin',
+                    style: textTheme.titleLarge?.copyWith(
+                      color: colors.onSurface,
+                    ),
+                  ),
+                  const SizedBox(height: KcSpacing.sm),
+                  Wrap(
+                    spacing: KcSpacing.xs,
+                    runSpacing: KcSpacing.xs,
+                    children: [
+                      for (final filter in CustomerStallFilter.values)
+                        ChoiceChip(
+                          label: Text(filter.label),
+                          selected: selectedFilter == filter,
+                          onSelected: (_) => onSelectFilter(filter),
+                        ),
+                    ],
+                  ),
+                ],
               ),
-              if (_loading && allStalls.isEmpty)
-                const SliverPadding(
-                  padding: EdgeInsets.all(KcSpacing.md),
-                  sliver: SliverToBoxAdapter(child: CustomerHomeSkeletonList()),
-                )
-              else if (_error != null && allStalls.isEmpty)
-                SliverFillRemaining(
-                  hasScrollBody: false,
-                  child: CustomerErrorView(
-                    error: _error,
-                    fallback: 'Katalog kantin tidak dapat dimuat.',
-                    onRetry: _refresh,
-                  ),
-                )
-              else if (visible.isEmpty)
-                SliverFillRemaining(
-                  hasScrollBody: false,
-                  child: CustomerEmptyView(
-                    icon: Icons.storefront_outlined,
-                    title: 'Belum ada kantin',
-                    subtitle: _filter == _StallOpenFilter.all
-                        ? 'Belum ada kantin yang diterbitkan saat ini.'
-                        : 'Tidak ada kantin berstatus ${_filter.label}.',
-                  ),
-                )
-              else
-                SliverPadding(
-                  padding: const EdgeInsets.symmetric(horizontal: KcSpacing.md),
-                  sliver: SliverList.separated(
-                    itemCount: visible.length,
-                    separatorBuilder: (_, _) =>
-                        const SizedBox(height: KcSpacing.xs),
-                    itemBuilder: (context, index) {
-                      final stall = visible[index];
-                      return CustomerStallCard(
-                        stall: stall,
-                        onTap: () => _openStall(stall),
-                      );
-                    },
-                  ),
-                ),
-              if (allStalls.isNotEmpty)
-                SliverPadding(
-                  padding: const EdgeInsets.fromLTRB(
-                    KcSpacing.md,
-                    KcSpacing.sm,
-                    KcSpacing.md,
-                    KcSpacing.lg * 3,
-                  ),
-                  sliver: SliverToBoxAdapter(
-                    child: switch ((_loading, _error, _nextCursor)) {
-                      (true, _, _) => const LinearProgressIndicator(
-                        semanticsLabel: 'Memuat kantin berikutnya',
-                      ),
-                      (false, final Object err, _) => Padding(
-                        padding: const EdgeInsets.only(top: KcSpacing.xs),
-                        child: Row(
-                          children: [
-                            Expanded(
-                              child: Text(
-                                presentAppError(
-                                  err,
-                                  fallback: 'Gagal memuat kantin berikutnya.',
-                                ),
-                                style: TextStyle(
-                                  color: theme.colorScheme.error,
-                                ),
-                              ),
-                            ),
-                            TextButton(
-                              onPressed: () {
-                                setState(() => _loading = true);
-                                _fetch(_failedCursor);
-                              },
-                              child: const Text('Coba Lagi'),
-                            ),
-                          ],
-                        ),
-                      ),
-                      (false, null, final String cursor) => Center(
-                        child: OutlinedButton(
-                          onPressed: () {
-                            setState(() => _loading = true);
-                            _fetch(cursor);
-                          },
-                          child: const Text('Muat lagi'),
-                        ),
-                      ),
-                      _ => const SizedBox.shrink(),
-                    },
-                  ),
-                ),
-            ],
+            ),
           ),
-        ),
+
+          if (isLoading && stalls.isEmpty)
+            const SliverFillRemaining(
+              hasScrollBody: false,
+              child: KcLoadingState(message: 'Memuat daftar kantin...'),
+            )
+          else if (errorMessage != null && stalls.isEmpty)
+            SliverFillRemaining(
+              hasScrollBody: false,
+              child: KcEmptyState(
+                icon: Icons.cloud_off_outlined,
+                title: 'Katalog belum tersedia',
+                description: errorMessage,
+                actionLabel: onRetry != null ? 'Coba Lagi' : null,
+                onAction: onRetry,
+              ),
+            )
+          else if (visible.isEmpty)
+            const SliverFillRemaining(
+              hasScrollBody: false,
+              child: KcEmptyState(
+                icon: Icons.storefront_outlined,
+                title: 'Tidak ada kantin ditemukan',
+                description: 'Coba pilih filter lain untuk melihat kantin.',
+              ),
+            )
+          else
+            SliverPadding(
+              padding: const EdgeInsets.fromLTRB(
+                KcSpacing.pageHorizontal,
+                KcSpacing.xs,
+                KcSpacing.pageHorizontal,
+                KcSpacing.lg * 2,
+              ),
+              sliver: SliverList.separated(
+                itemCount: visible.length,
+                separatorBuilder: (_, _) =>
+                    const SizedBox(height: KcSpacing.sm),
+                itemBuilder: (context, index) {
+                  final stall = visible[index];
+                  return CompactStallCard(
+                    stall: stall,
+                    onTap: () => onOpenStall(stall),
+                  );
+                },
+              ),
+            ),
+        ],
       ),
+    );
+  }
+}
+
+class _CartIconButton extends StatelessWidget {
+  const _CartIconButton({required this.count, required this.onPressed});
+
+  final int count;
+  final VoidCallback onPressed;
+
+  @override
+  Widget build(BuildContext context) {
+    final icon = const Icon(
+      Icons.shopping_cart_outlined,
+      semanticLabel: 'Keranjang',
+    );
+    return IconButton(
+      onPressed: onPressed,
+      tooltip: 'Keranjang',
+      constraints: const BoxConstraints(
+        minWidth: KcSizes.minimumTouchTarget,
+        minHeight: KcSizes.minimumTouchTarget,
+      ),
+      icon: count > 0 ? Badge.count(count: count, child: icon) : icon,
     );
   }
 }

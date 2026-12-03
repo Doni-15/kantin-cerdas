@@ -18,6 +18,12 @@ void registerCustomerCatalogRoutes(
     );
   });
 
+  router.get('/stalls/<id>/photo', (Request request, String id) async {
+    await context.requireActor(request);
+    final stallId = requireCustomerUuid(id);
+    return jpegDownloadResponse(await context.service.readStallPhoto(stallId));
+  });
+
   router.get('/menus/<id>', (Request request, String id) async {
     await context.requireActor(request);
     final menuId = requireCustomerUuid(id);
@@ -27,17 +33,9 @@ void registerCustomerCatalogRoutes(
     );
   });
 
-  router.get('/stalls/<id>/photo', (Request request, String id) async {
-    await context.requireActor(request);
-    final stallId = requireCustomerUuid(id);
-    await context.service.getStallDetail(stallId);
-    return jpegDownloadResponse(await context.service.readStallPhoto(stallId));
-  });
-
   router.get('/menus/<id>/photo', (Request request, String id) async {
     await context.requireActor(request);
     final menuId = requireCustomerUuid(id);
-    await context.service.getMenuDetail(menuId);
     return jpegDownloadResponse(await context.service.readMenuPhoto(menuId));
   });
 }

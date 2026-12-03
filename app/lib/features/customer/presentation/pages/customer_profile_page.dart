@@ -1,191 +1,344 @@
+import 'package:kantin_cerdas/shared/widgets/kc_logout_guard.dart';
 import 'package:flutter/material.dart';
-import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:kantin_cerdas/core/error_presenter.dart';
-import 'package:kantin_cerdas/features/auth/application/auth_controller.dart';
-import 'package:kantin_cerdas/features/auth/application/providers/account_photo_provider.dart';
-import 'package:kantin_cerdas/features/auth/domain/models/auth_account.dart';
-import 'package:kantin_cerdas/features/auth/presentation/pages/account_view.dart';
-import 'package:kantin_cerdas/features/customer/application/customer_order_controller.dart';
-import 'package:kantin_cerdas/features/customer/presentation/pages/customer_owner_application_page.dart';
-import 'package:kantin_cerdas/features/customer/presentation/pages/customer_settings_page.dart';
-import 'package:kantin_cerdas/features/customer/presentation/widgets/customer_formatters.dart';
-import 'package:kantin_cerdas/features/customer/presentation/widgets/customer_profile_owner_application_card.dart';
-import 'package:kantin_cerdas/features/owner/application/owner_providers.dart';
-import 'package:kantin_cerdas/theme/kc_spacing.dart';
-import 'package:kantin_cerdas/widgets/kc_account_header_card.dart';
 
-class CustomerProfilePage extends ConsumerStatefulWidget {
-  const CustomerProfilePage({super.key, required this.account});
+import 'package:kantin_cerdas/features/auth/application/auth_state.dart';
+import 'package:kantin_cerdas/features/customer/application/customer_state.dart';
+import 'package:kantin_cerdas/shared/widgets/kc_confirm_sheet.dart';
+import 'package:kantin_cerdas/shared/widgets/kc_status_text.dart';
+import 'package:kantin_cerdas/theme/kc_theme_exports.dart';
 
-  final AuthAccount account;
+/// UI-CUSTOMER-009 — Profil Customer (STATUS: DRAFT).
+///
+/// Profil ringkas (tanpa statistik belanja), pintu Edit Profil & Pengaturan,
+/// kartu status Pengajuan Pemilik Kantin kontekstual, tombol "Masuk Area Owner"
+/// bila role otoritatif backend adalah Owner, dan logout dengan konfirmasi.
+class CustomerProfilePage extends StatelessWidget {
+  const CustomerProfilePage({
+    super.key,
+    required this.account,
+    required this.onOpenEditProfile,
+    required this.onOpenSettings,
+    required this.onOpenOwnerApplication,
+    required this.onLogout,
+    this.isLoggingOut = false,
+    this.onEnterOwnerArea,
+    this.applicationState,
+    this.isLoadingApplication = false,
+    this.photoProvider,
+    this.applicationError,
+    this.onRetryApplication,
+  });
 
-  @override
-  ConsumerState<CustomerProfilePage> createState() =>
-      _CustomerProfilePageState();
-}
+  final AuthAccountDto account;
+  final VoidCallback onOpenEditProfile;
+  final VoidCallback onOpenSettings;
+  final VoidCallback onOpenOwnerApplication;
+  final VoidCallback onLogout;
+  final bool isLoggingOut;
+  final VoidCallback? onEnterOwnerArea;
+  final OwnerApplicationStateDto? applicationState;
+  final bool isLoadingApplication;
+  final ImageProvider<Object>? photoProvider;
+  final String? applicationError;
+  final VoidCallback? onRetryApplication;
 
-class _CustomerProfilePageState extends ConsumerState<CustomerProfilePage> {
-  var _busyLogout = false;
-
-  Future<void> _logout() async {
-    if (_busyLogout) return;
-    final confirmed = await showCustomerConfirmDialog(
+  Future<void> _confirmLogout(BuildContext context) async {
+    final confirmed = await KcConfirmSheet.show(
       context,
       title: 'Keluar dari akun?',
-      message: 'Sesi pada perangkat ini akan diakhiri.',
+      description:
+          'Kamu perlu masuk kembali untuk mengakses pesanan dan keranjang.',
       confirmLabel: 'Keluar',
+      cancelLabel: 'Batal',
+      isDestructive: true,
     );
-    if (!mounted || !confirmed) return;
-
-    setState(() => _busyLogout = true);
-    try {
-      await ref
-          .read(customerOrderControllerProvider)
-          .clearLocalAttempts(widget.account.id);
-      await ref.read(authControllerProvider.notifier).logout();
-    } catch (error) {
-      if (!mounted) return;
-      showCustomerSnackBar(
-        context,
-        presentAppError(error, fallback: 'Gagal keluar dari akun.'),
-      );
-    } finally {
-      if (mounted) setState(() => _busyLogout = false);
+    if (confirmed == true && context.mounted && !isLoggingOut) {
+      onLogout();
     }
   }
 
-  void _openEditProfile() {
-    Navigator.of(context).push(
-      MaterialPageRoute<void>(
-        builder: (routeContext) => AuthAccountScreen(
-          account: widget.account,
-          onBack: () => Navigator.of(routeContext).pop(),
-          onOpenOwnerArea: widget.account.role == AuthRole.owner
-              ? () {
-                  Navigator.of(routeContext).popUntil((route) => route.isFirst);
-                  ref
-                      .read(
-                        ownerCustomerViewProvider(widget.account.id).notifier,
-                      )
-                      .switchToOwner();
-                }
-              : null,
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final colors = theme.colorScheme;
+    final textTheme = theme.textTheme;
+    final roleLabel = switch (account.role) {
+      KcAccountRole.customer => 'Customer',
+      KcAccountRole.owner => 'Owner',
+      KcAccountRole.admin => 'Admin',
+    };
+
+    return KcLogoutGuard(
+      isLoggingOut: isLoggingOut,
+      child: SafeArea(
+        child: SingleChildScrollView(
+          padding: const EdgeInsets.fromLTRB(
+            KcSpacing.pageHorizontal,
+            KcSpacing.md,
+            KcSpacing.pageHorizontal,
+            KcSpacing.lg * 2,
+          ),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Text(
+                'Profil',
+                style: textTheme.headlineLarge?.copyWith(
+                  color: colors.onSurface,
+                ),
+              ),
+              const SizedBox(height: KcSpacing.md),
+
+              // Identitas akun
+              Card(
+                child: Padding(
+                  padding: const EdgeInsets.all(KcSpacing.md),
+                  child: Row(
+                    children: [
+                      CircleAvatar(
+                        radius: 28,
+                        backgroundColor: colors.surfaceContainer,
+                        backgroundImage: photoProvider,
+                        child: photoProvider == null
+                            ? Icon(
+                                Icons.person_outline_rounded,
+                                color: colors.onSurfaceVariant,
+                                semanticLabel: 'Avatar profil',
+                              )
+                            : null,
+                      ),
+                      const SizedBox(width: KcSpacing.md),
+                      Expanded(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Text(
+                              account.displayName ??
+                                  account.suggestedName ??
+                                  'Pengguna',
+                              style: textTheme.titleMedium?.copyWith(
+                                color: colors.onSurface,
+                              ),
+                            ),
+                            const SizedBox(height: 2),
+                            Text(
+                              account.email,
+                              style: textTheme.bodySmall?.copyWith(
+                                color: colors.onSurfaceVariant,
+                              ),
+                            ),
+                            const SizedBox(height: KcSpacing.xs),
+                            KcStatusText(
+                              label: roleLabel,
+                              tone: KcStatusTone.info,
+                            ),
+                          ],
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+              const SizedBox(height: KcSpacing.md),
+
+              // Kelompok Akun
+              Card(
+                clipBehavior: Clip.antiAlias,
+                child: Column(
+                  children: [
+                    ListTile(
+                      leading: const Icon(Icons.edit_outlined),
+                      title: const Text('Edit Profil'),
+                      trailing: const Icon(Icons.chevron_right_rounded),
+                      onTap: onOpenEditProfile,
+                    ),
+                    const Divider(),
+                    ListTile(
+                      leading: const Icon(Icons.settings_outlined),
+                      title: const Text('Pengaturan'),
+                      trailing: const Icon(Icons.chevron_right_rounded),
+                      onTap: onOpenSettings,
+                    ),
+                  ],
+                ),
+              ),
+              const SizedBox(height: KcSpacing.md),
+
+              // Kelompok Pemilik Kantin (kontekstual dari role & backend)
+              _buildOwnerSection(colors: colors, textTheme: textTheme),
+              const SizedBox(height: KcSpacing.lg),
+
+              // Keluar dengan konfirmasi
+              ConstrainedBox(
+                constraints: const BoxConstraints(
+                  minHeight: KcSizes.minimumTouchTarget,
+                ),
+                child: OutlinedButton.icon(
+                  onPressed: isLoggingOut
+                      ? null
+                      : () => _confirmLogout(context),
+                  icon: isLoggingOut
+                      ? const SizedBox(
+                          width: 18,
+                          height: 18,
+                          child: CircularProgressIndicator(strokeWidth: 2),
+                        )
+                      : const Icon(Icons.logout_rounded),
+                  label: Text(isLoggingOut ? 'Keluar...' : 'Keluar'),
+                ),
+              ),
+            ],
+          ),
         ),
       ),
     );
   }
 
-  void _openSettings() {
-    Navigator.of(context).push(
-      MaterialPageRoute<void>(
-        builder: (_) => CustomerSettingsPage(account: widget.account),
-      ),
-    );
-  }
-
-  void _openOwnerApplication() {
-    Navigator.of(context).push(
-      MaterialPageRoute<void>(
-        builder: (_) => CustomerOwnerApplicationPage(account: widget.account),
-      ),
-    );
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    final account = widget.account;
-    final theme = Theme.of(context);
-    final photo = ref.watch(accountPhotoProvider(account.id));
-    final bytes = photo.asData?.value;
-    final isOwner = account.role == AuthRole.owner;
-
-    return Scaffold(
-      appBar: AppBar(title: const Text('Profil')),
-      body: SafeArea(
-        child: ListView(
-          padding: const EdgeInsets.fromLTRB(
-            KcSpacing.md,
-            KcSpacing.sm,
-            KcSpacing.md,
-            KcSpacing.lg * 2,
-          ),
-          children: [
-            KcAccountHeaderCard(
-              displayName: account.displayName ?? 'Customer',
-              email: account.email,
-              roleLabel: account.role.label,
-              avatarBytes: bytes,
-            ),
-            const SizedBox(height: KcSpacing.md),
-            Card(
-              clipBehavior: Clip.antiAlias,
-              child: Column(
+  Widget _buildOwnerSection({
+    required ColorScheme colors,
+    required TextTheme textTheme,
+  }) {
+    if (account.role == KcAccountRole.owner) {
+      return Card(
+        child: Padding(
+          padding: const EdgeInsets.all(KcSpacing.md),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Row(
+                mainAxisAlignment: MainAxisAlignment.spaceBetween,
                 children: [
-                  ListTile(
-                    leading: const Icon(Icons.person_outline),
-                    title: const Text('Edit Profil'),
-                    subtitle: const Text('Nama, foto profil, dan kredensial'),
-                    trailing: const Icon(Icons.chevron_right),
-                    onTap: _openEditProfile,
-                  ),
-                  const Divider(height: 1),
-                  ListTile(
-                    leading: const Icon(Icons.settings_outlined),
-                    title: const Text('Pengaturan'),
-                    subtitle: const Text('Tema aplikasi & informasi akun'),
-                    trailing: const Icon(Icons.chevron_right),
-                    onTap: _openSettings,
+                  Text('Pemilik Kantin', style: textTheme.titleMedium),
+                  const KcStatusText(
+                    label: 'Disetujui',
+                    tone: KcStatusTone.success,
                   ),
                 ],
               ),
-            ),
-            const SizedBox(height: KcSpacing.md),
-            if (isOwner)
-              Card(
-                child: Padding(
-                  padding: const EdgeInsets.all(KcSpacing.md),
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.stretch,
-                    children: [
-                      Text(
-                        'Pemilik Kantin (Disetujui)',
-                        style: theme.textTheme.titleMedium,
-                      ),
-                      const SizedBox(height: 4),
-                      Text(
-                        'Buka kembali dashboard pengelolaan kantin, menu, dan pesanan Anda.',
-                        style: theme.textTheme.bodySmall?.copyWith(
-                          color: theme.colorScheme.onSurfaceVariant,
-                        ),
-                      ),
-                      const SizedBox(height: KcSpacing.sm),
-                      FilledButton.icon(
-                        onPressed: () {
-                          ref
-                              .read(
-                                ownerCustomerViewProvider(account.id).notifier,
-                              )
-                              .switchToOwner();
-                        },
-                        icon: const Icon(Icons.storefront_outlined),
-                        label: const Text('Masuk Area Owner'),
-                      ),
-                    ],
-                  ),
+              const SizedBox(height: KcSpacing.xs),
+              Text(
+                'Akun kamu memiliki akses Area Owner untuk mengelola kantin dan pesanan.',
+                style: textTheme.bodySmall?.copyWith(
+                  color: colors.onSurfaceVariant,
                 ),
+              ),
+              const SizedBox(height: KcSpacing.sm),
+              ConstrainedBox(
+                constraints: const BoxConstraints(
+                  minHeight: KcSizes.minimumTouchTarget,
+                ),
+                child: FilledButton(
+                  onPressed: onEnterOwnerArea,
+                  child: const Text('Masuk Area Owner'),
+                ),
+              ),
+            ],
+          ),
+        ),
+      );
+    }
+
+    if (isLoadingApplication) {
+      return Card(
+        child: Padding(
+          padding: const EdgeInsets.all(KcSpacing.md),
+          child: Text(
+            'Memuat status pengajuan pemilik kantin...',
+            style: textTheme.bodyMedium?.copyWith(
+              color: colors.onSurfaceVariant,
+            ),
+          ),
+        ),
+      );
+    }
+
+    if (applicationError != null) {
+      return Column(
+        children: [
+          Text(applicationError!),
+          TextButton(
+            onPressed: onRetryApplication,
+            child: const Text('Coba lagi'),
+          ),
+        ],
+      );
+    }
+    final latest = applicationState?.latestApplication;
+    if (latest == null) {
+      return Card(
+        child: Padding(
+          padding: const EdgeInsets.all(KcSpacing.md),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Text('Punya kantin?', style: textTheme.titleMedium),
+              const SizedBox(height: KcSpacing.xs),
+              Text(
+                'Ajukan akunmu menjadi Pemilik Kantin untuk membuka kantin di Kantin Cerdas.',
+                style: textTheme.bodySmall?.copyWith(
+                  color: colors.onSurfaceVariant,
+                ),
+              ),
+              const SizedBox(height: KcSpacing.sm),
+              ConstrainedBox(
+                constraints: const BoxConstraints(
+                  minHeight: KcSizes.minimumTouchTarget,
+                ),
+                child: OutlinedButton(
+                  onPressed: onOpenOwnerApplication,
+                  child: const Text('Ajukan Jadi Pemilik Kantin'),
+                ),
+              ),
+            ],
+          ),
+        ),
+      );
+    }
+
+    return Card(
+      child: Padding(
+        padding: const EdgeInsets.all(KcSpacing.md),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Row(
+              mainAxisAlignment: MainAxisAlignment.spaceBetween,
+              children: [
+                Text('Pengajuan Pemilik Kantin', style: textTheme.titleMedium),
+                KcStatusText(
+                  label: latest.status.label,
+                  tone: latest.status.tone,
+                ),
+              ],
+            ),
+            const SizedBox(height: KcSpacing.xs),
+            if (latest.status == OwnerApplicationStatus.rejected &&
+                latest.rejectionReason != null &&
+                latest.rejectionReason!.isNotEmpty)
+              Text(
+                'Alasan penolakan: ${latest.rejectionReason}',
+                style: textTheme.bodySmall?.copyWith(color: colors.error),
               )
             else
-              CustomerProfileOwnerApplicationCard(
-                accountId: account.id,
-                onOpenForm: _openOwnerApplication,
+              Text(
+                latest.plannedStallName,
+                style: textTheme.bodySmall?.copyWith(
+                  color: colors.onSurfaceVariant,
+                ),
               ),
-            const SizedBox(height: KcSpacing.md),
-            OutlinedButton.icon(
-              onPressed: _busyLogout ? null : _logout,
-              icon: const Icon(Icons.logout),
-              label: _busyLogout
-                  ? const Text('Keluar...')
-                  : const Text('Keluar'),
+            const SizedBox(height: KcSpacing.sm),
+            ConstrainedBox(
+              constraints: const BoxConstraints(
+                minHeight: KcSizes.minimumTouchTarget,
+              ),
+              child: OutlinedButton(
+                onPressed: onOpenOwnerApplication,
+                child: Text(
+                  latest.status == OwnerApplicationStatus.rejected
+                      ? 'Ajukan Kembali'
+                      : 'Lihat Detail Pengajuan',
+                ),
+              ),
             ),
           ],
         ),

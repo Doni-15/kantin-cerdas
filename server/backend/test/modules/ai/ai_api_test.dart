@@ -4,7 +4,6 @@ import 'dart:typed_data';
 
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
-import 'package:kantin_cerdas_backend/src/app/bootstrap.dart';
 import 'package:kantin_cerdas_backend/src/core/config/app_config.dart';
 import 'package:kantin_cerdas_backend/src/core/config/env_config.dart';
 import 'package:kantin_cerdas_backend/src/infrastructure/supabase/supabase_client_factory.dart';
@@ -25,7 +24,9 @@ import 'package:kantin_cerdas_backend/src/modules/owner/domain/owner_store.dart'
 import 'package:shelf/shelf.dart';
 import 'package:test/test.dart';
 
-import '../../config_test.dart' show validEnvironment;
+import '../../support/app_runtime_fixtures.dart';
+import '../../support/valid_environment.dart' show validEnvironment;
+import 'support/fake_ai_http_transport.dart';
 
 const _custId = '11111111-1111-1111-1111-111111111111';
 const _adminId = '22222222-2222-2222-2222-222222222222';
@@ -117,7 +118,7 @@ void main() {
             'AI_PRIVACY_AUDIENCE_VERIFIED': 'true',
             'AI_PROJECT_DAILY_CAP': '50',
             'GEMINI_API_BASE_URL':
-                'https://generativelanguage.example.test/v1beta',
+                'https://generativelanguage.googleapis.com/v1beta',
           }),
         );
         expect(emptyKeyCfg.validateActivation().isValid, isFalse);
@@ -132,7 +133,7 @@ void main() {
             'GEMINI_API_KEY': 'test-only-key',
             'GEMINI_MODEL': 'gemini-2.5-pro',
             'GEMINI_API_BASE_URL':
-                'https://generativelanguage.example.test/v1beta',
+                'https://generativelanguage.googleapis.com/v1beta',
           }),
         );
         expect(paidModelCfg.validateActivation().isValid, isFalse);
@@ -298,7 +299,7 @@ void main() {
       AiProviderConfig enabledTestConfig() => const AiProviderConfig(
         enabled: true,
         apiKey: 'fake-test-secret',
-        baseUrl: 'https://generativelanguage.example.test/v1beta',
+        baseUrl: 'https://generativelanguage.googleapis.com/v1beta',
         model: 'gemini-3.5-flash-lite',
         freeTierVerified: true,
         audiencePrivacyVerified: true,

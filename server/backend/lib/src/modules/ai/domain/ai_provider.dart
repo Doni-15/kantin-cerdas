@@ -13,10 +13,10 @@ enum AiProviderErrorKind {
 
 class AiProviderException implements Exception {
   const AiProviderException(
-      this.kind,
-      this.message, {
-        this.uncertainOutcome = false,
-      });
+    this.kind,
+    this.message, {
+    this.uncertainOutcome = false,
+  });
 
   final AiProviderErrorKind kind;
   final String message;

@@ -165,7 +165,7 @@ class AiProviderConfig {
         isValid: false,
         reasonCode: 'free_tier_unverified',
         message:
-        'Kepatuhan Gemini Free Tier (Rp0 tanpa billing aktif) belum terverifikasi.',
+            'Kepatuhan Gemini Free Tier (Rp0 tanpa billing aktif) belum terverifikasi.',
       );
     }
     if (!audiencePrivacyVerified) {
@@ -173,7 +173,7 @@ class AiProviderConfig {
         isValid: false,
         reasonCode: 'privacy_audience_unverified',
         message:
-        'Verifikasi kelayakan usia audiens dan privasi belum diselesaikan.',
+            'Verifikasi kelayakan usia audiens dan privasi belum diselesaikan.',
       );
     }
     if (model.trim() != approvedFreeTierModel) {
@@ -203,7 +203,7 @@ class AiProviderConfig {
         isValid: false,
         reasonCode: 'invalid_base_url',
         message:
-        'GEMINI_API_BASE_URL tidak valid atau masih memakai domain placeholder.',
+            'GEMINI_API_BASE_URL tidak valid atau masih memakai domain placeholder.',
       );
     }
     return const AiActivationCheck(
@@ -256,12 +256,12 @@ class AiProviderConfig {
   }
 
   static int _readInt(
-      EnvConfig env,
-      String key, {
-        required int defaultValue,
-        required int min,
-        required int max,
-      }) => readEnvInt(
+    EnvConfig env,
+    String key, {
+    required int defaultValue,
+    required int min,
+    required int max,
+  }) => readEnvInt(
     env,
     key,
     defaultValue: defaultValue,

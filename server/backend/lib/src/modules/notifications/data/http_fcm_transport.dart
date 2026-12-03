@@ -88,16 +88,17 @@ class HttpFcmTransport implements FcmTransport {
     }
 
     try {
-      final response = await _httpClient
-          .post(
-            endpoint,
-            headers: {
-              'authorization': 'Bearer $bearer',
-              'content-type': 'application/json; charset=utf-8',
-            },
-            body: jsonEncode(payload.toFcmV1RequestBody()),
-          )
-          .timeout(_config.fcmRequestTimeout);
+      final request = http.Request('POST', endpoint)
+        ..followRedirects = false
+        ..headers.addAll({
+          'authorization': 'Bearer $bearer',
+          'content-type': 'application/json; charset=utf-8',
+        })
+        ..body = jsonEncode(payload.toFcmV1RequestBody());
+      final response = await () async {
+        final streamed = await _httpClient.send(request);
+        return http.Response.fromStream(streamed);
+      }().timeout(_config.fcmRequestTimeout);
 
       return _classifyResponse(response);
     } on TimeoutException {
@@ -125,17 +126,12 @@ class HttpFcmTransport implements FcmTransport {
     if (code == 429 || code >= 500) {
       return FcmSendResult.retryable(fcmErrorCode ?? 'FCM_HTTP_$code');
     }
-    if (code == 404 || fcmErrorCode == 'UNREGISTERED') {
-      return FcmSendResult.failedPermanent(
-        fcmErrorCode ?? 'UNREGISTERED',
-        deactivateDevice: true,
-      );
-    }
-    if (code == 400 &&
-        (fcmErrorCode == 'INVALID_ARGUMENT' ||
-            fcmErrorCode == 'SENDER_ID_MISMATCH')) {
-      return FcmSendResult.failedPermanent(
-        fcmErrorCode!,
+    // A plain NOT_FOUND can be an unknown project. Only a typed FCM error
+    // proves that the registration no longer belongs to this sender.
+    final registrationError = _extractFcmErrorCode(body, typedOnly: true);
+    if (registrationError == 'UNREGISTERED') {
+      return const FcmSendResult.failedPermanent(
+        'UNREGISTERED',
         deactivateDevice: true,
       );
     }
@@ -152,18 +148,24 @@ class HttpFcmTransport implements FcmTransport {
     return null;
   }
 
-  String? _extractFcmErrorCode(Map<String, Object?>? body) {
+  String? _extractFcmErrorCode(
+    Map<String, Object?>? body, {
+    bool typedOnly = false,
+  }) {
     final error = body?['error'];
     if (error is! Map) return null;
     final details = error['details'];
     if (details is List) {
       for (final item in details) {
-        if (item is Map && item['errorCode'] is String) {
+        if (item is Map &&
+            item['@type'] ==
+                'type.googleapis.com/google.firebase.fcm.v1.FcmError' &&
+            item['errorCode'] is String) {
           return item['errorCode'] as String;
         }
       }
     }
-    if (error['status'] is String) {
+    if (!typedOnly && error['status'] is String) {
       return error['status'] as String;
     }
     return null;

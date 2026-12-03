@@ -1,7 +1,10 @@
 import 'package:kantin_cerdas_backend/src/core/auth/auth_guard.dart';
+import 'package:kantin_cerdas_backend/src/core/http/api_response.dart';
+import 'package:kantin_cerdas_backend/src/core/http/http_helpers.dart';
 import 'package:kantin_cerdas_backend/src/modules/auth/domain/auth_gateway.dart';
 import 'package:kantin_cerdas_backend/src/modules/auth/domain/avatar_store.dart';
 import 'package:kantin_cerdas_backend/src/modules/catalog/domain/catalog_store.dart';
+import 'package:kantin_cerdas_backend/src/modules/catalog/presentation/catalog_request_parser.dart';
 import 'package:shelf/shelf.dart';
 
 class CatalogRouteContext {
@@ -15,44 +18,36 @@ class CatalogRouteContext {
   final AvatarStore avatars;
   final CatalogStore store;
 
-  Future<AuthAccount> requireActor(Request request) async {
+  Future<void> requireProfile(Request request) async {
     final actor = await auth.account(requireBearer(request));
-
     if (actor.displayName == null || !await avatars.exists(actor.id)) {
       throw AuthFailure.profileIncomplete;
     }
-
-    return actor;
   }
 
-  Future<({List<Map<String, Object?>> items, String? nextCursor})> readPage({
-    required CatalogCollection collection,
-    required String query,
-    required String? after,
-    required String? stallId,
-    required int limit,
-  }) async {
-    final entries = await store.read(
-      collection,
-      query: query,
-      after: after,
-      stallId: stallId,
-      limit: limit + 1,
+  Future<Response> listCollection(
+    Request request,
+    CatalogCollection collection,
+  ) async {
+    await requireProfile(request);
+    final parsed = parseCatalogListQuery(
+      request,
+      allowStallId: collection == CatalogCollection.menu,
     );
-
-    final hasMore = entries.length > limit;
-
-    final pageEntries = hasMore
-        ? entries.take(limit).toList(growable: false)
-        : entries;
-
-    return (
-    items: List<Map<String, Object?>>.unmodifiable(
-      pageEntries.map((entry) => entry.item),
-    ),
-    nextCursor: hasMore && pageEntries.isNotEmpty
-        ? pageEntries.last.id
-        : null,
+    final rows = await store.read(
+      collection,
+      query: parsed.query,
+      after: parsed.after,
+      stallId: parsed.stallId,
+      limit: parsed.limit + 1,
+    );
+    final items = rows.take(parsed.limit).toList();
+    return ApiResponse.success(
+      data: {
+        'items': items.map((entry) => entry.item).toList(),
+        'next_cursor': rows.length > parsed.limit ? items.last.id : null,
+      },
+      headers: noStoreHeaders,
     );
   }
 }

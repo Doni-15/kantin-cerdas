@@ -1,126 +1,151 @@
-import 'dart:async';
-
 import 'package:flutter/material.dart';
-import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:kantin_cerdas/features/admin/application/admin_providers.dart';
-import 'package:kantin_cerdas/features/admin/presentation/pages/admin_stall_detail_page.dart';
-import 'package:kantin_cerdas/features/admin/presentation/widgets/admin_stall_row.dart';
-import 'package:kantin_cerdas/features/admin/presentation/widgets/admin_state_views.dart';
-import 'package:kantin_cerdas/theme/kc_spacing.dart';
-import 'package:kantin_cerdas/widgets/kc_search_field.dart';
 
-class AdminStallsPage extends ConsumerStatefulWidget {
-  const AdminStallsPage({super.key, required this.accountId});
+import 'package:kantin_cerdas/features/admin/application/admin_state.dart';
+import 'package:kantin_cerdas/shared/widgets/kc_empty_state.dart';
+import 'package:kantin_cerdas/shared/widgets/kc_loading_state.dart';
+import 'package:kantin_cerdas/shared/widgets/kc_search_field.dart';
+import 'package:kantin_cerdas/shared/widgets/kc_status_text.dart';
+import 'package:kantin_cerdas/theme/kc_theme_exports.dart';
 
-  final String accountId;
+/// UI-ADMIN-004 — Daftar Kantin Read-Only (STATUS: DRAFT).
+///
+/// Header `Kantin`, pencarian nama kantin atau pemilik (`KcSearchField`),
+/// serta satu daftar baris read-only. Tidak ada tombol edit, buka/tutup,
+/// publish, hapus, atau lihat transaksi.
+class AdminStallsPage extends StatelessWidget {
+  const AdminStallsPage({
+    super.key,
+    required this.stallsState,
+    required this.onQueryChanged,
+    required this.onOpenStallDetail,
+    this.onRetry,
+  });
 
-  @override
-  ConsumerState<AdminStallsPage> createState() => _AdminStallsPageState();
-}
-
-class _AdminStallsPageState extends ConsumerState<AdminStallsPage> {
-  final _searchCtrl = TextEditingController();
-  Timer? _debounce;
-  var _query = '';
-
-  @override
-  void dispose() {
-    _debounce?.cancel();
-    _searchCtrl.dispose();
-    super.dispose();
-  }
-
-  void _onSearchChanged(String value) {
-    _debounce?.cancel();
-    _debounce = Timer(const Duration(milliseconds: 250), () {
-      if (!mounted) return;
-      setState(() => _query = value.trim());
-    });
-  }
+  final AdminStallsState stallsState;
+  final ValueChanged<String> onQueryChanged;
+  final ValueChanged<AdminStallDto> onOpenStallDetail;
+  final VoidCallback? onRetry;
 
   @override
   Widget build(BuildContext context) {
-    final filter = (accountId: widget.accountId, query: _query);
-    final stallsAsync = ref.watch(adminStallsProvider(filter));
+    final theme = Theme.of(context);
+    final colors = theme.colorScheme;
+    final textTheme = theme.textTheme;
+    final items = stallsState.items;
 
-    return Scaffold(
-      appBar: AppBar(title: const Text('Kantin')),
-      body: SafeArea(
-        child: Column(
-          children: [
-            Padding(
-              padding: const EdgeInsets.fromLTRB(
-                KcSpacing.md,
-                KcSpacing.xs,
-                KcSpacing.md,
-                KcSpacing.xs,
-              ),
-              child: KcSearchField(
-                controller: _searchCtrl,
-                hintText: 'Cari kantin atau pemilik...',
-                onChanged: _onSearchChanged,
-                showClearButton: _searchCtrl.text.isNotEmpty,
-                clearTooltip: 'Hapus pencarian',
-                clearIcon: Icons.close,
-                onClear: () {
-                  _searchCtrl.clear();
-                  _debounce?.cancel();
-                  setState(() => _query = '');
-                },
-              ),
+    return SafeArea(
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Padding(
+            padding: const EdgeInsets.fromLTRB(
+              KcSpacing.pageHorizontal,
+              KcSpacing.md,
+              KcSpacing.pageHorizontal,
+              KcSpacing.xs,
             ),
-            const Divider(height: 1),
-            Expanded(
-              child: stallsAsync.when(
-                loading: () => const Center(child: CircularProgressIndicator()),
-                error: (error, _) => AdminErrorView(
-                  error: error,
-                  fallback: 'Daftar kantin tidak dapat dimuat.',
-                  onRetry: () => ref.invalidate(adminStallsProvider(filter)),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                Text(
+                  'Kantin',
+                  style: textTheme.headlineLarge?.copyWith(
+                    color: colors.onSurface,
+                  ),
                 ),
-                data: (stalls) {
-                  if (stalls.isEmpty) {
-                    return const AdminEmptyView(
-                      icon: Icons.storefront_outlined,
-                      title: 'Kantin tidak ditemukan',
-                      subtitle:
-                          'Belum ada kantin yang sesuai dengan pencarian.',
-                    );
-                  }
-                  return RefreshIndicator(
-                    onRefresh: () async {
-                      ref.invalidate(adminStallsProvider(filter));
-                      await ref.read(adminStallsProvider(filter).future);
-                    },
-                    child: ListView.separated(
-                      padding: const EdgeInsets.symmetric(
-                        vertical: KcSpacing.xs,
-                      ),
-                      itemCount: stalls.length,
-                      separatorBuilder: (_, _) => const Divider(height: 1),
-                      itemBuilder: (context, index) {
-                        final stall = stalls[index];
-                        return AdminStallRow(
-                          accountId: widget.accountId,
-                          stall: stall,
-                          onTap: () => Navigator.of(context).push(
-                            MaterialPageRoute<void>(
-                              builder: (_) => AdminStallDetailPage(
-                                accountId: widget.accountId,
-                                stallId: stall.id,
-                              ),
-                            ),
-                          ),
-                        );
-                      },
-                    ),
-                  );
-                },
-              ),
+                const SizedBox(height: KcSpacing.sm),
+                KcSearchField(
+                  hintText: 'Cari kantin atau pemilik...',
+                  onChanged: onQueryChanged,
+                ),
+              ],
             ),
-          ],
-        ),
+          ),
+          Expanded(
+            child: _buildList(items: items, colors: colors),
+          ),
+        ],
       ),
+    );
+  }
+
+  Widget _buildList({
+    required List<AdminStallDto> items,
+    required ColorScheme colors,
+  }) {
+    if (stallsState.isLoading && items.isEmpty) {
+      return const KcLoadingState(message: 'Memuat daftar kantin...');
+    }
+    if (stallsState.errorMessage != null && items.isEmpty) {
+      return KcEmptyState(
+        icon: Icons.cloud_off_outlined,
+        title: 'Gagal memuat daftar kantin',
+        description: stallsState.errorMessage,
+        actionLabel: onRetry != null ? 'Coba Lagi' : null,
+        onAction: onRetry,
+      );
+    }
+    if (items.isEmpty) {
+      return const KcEmptyState(
+        icon: Icons.storefront_outlined,
+        title: 'Belum ada kantin terdaftar',
+        description:
+            'Kantin yang dibuat oleh Pemilik Kantin akan tampil di sini.',
+      );
+    }
+
+    return ListView(
+      padding: const EdgeInsets.all(KcSpacing.pageHorizontal),
+      children: [
+        Material(
+          color: colors.surfaceContainerLow,
+          clipBehavior: Clip.antiAlias,
+          shape: RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(KcRadius.card),
+            side: BorderSide(color: colors.outlineVariant),
+          ),
+          child: Column(
+            children: [
+              for (var i = 0; i < items.length; i++) ...[
+                if (i > 0) const Divider(),
+                ListTile(
+                  leading: CircleAvatar(
+                    backgroundColor: colors.surfaceContainer,
+                    foregroundColor: colors.onSurfaceVariant,
+                    child: const Icon(Icons.storefront_outlined, size: 20),
+                  ),
+                  title: Text(items[i].name),
+                  subtitle: Text(
+                    items[i].ownerName,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                  ),
+                  trailing: Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      if (!items[i].isListed)
+                        const KcStatusText(
+                          label: 'Belum Diterbitkan',
+                          tone: KcStatusTone.warning,
+                        )
+                      else
+                        KcStatusText(
+                          label: items[i].isOpen ? 'Buka' : 'Tutup',
+                          tone: items[i].isOpen
+                              ? KcStatusTone.success
+                              : KcStatusTone.neutral,
+                        ),
+                      const SizedBox(width: KcSpacing.xs / 2),
+                      const Icon(Icons.chevron_right_rounded),
+                    ],
+                  ),
+                  onTap: () => onOpenStallDetail(items[i]),
+                ),
+              ],
+            ],
+          ),
+        ),
+      ],
     );
   }
 }

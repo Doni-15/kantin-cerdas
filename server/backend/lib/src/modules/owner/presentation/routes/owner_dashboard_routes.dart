@@ -5,14 +5,11 @@ import 'package:shelf/shelf.dart';
 import 'package:shelf_router/shelf_router.dart';
 
 void registerOwnerDashboardRoutes(
-    Router router, {
-      required OwnerRouteContext context,
-    }) {
-  // GET /dashboard
-  // Mengambil ringkasan dashboard milik Owner.
+  Router router, {
+  required OwnerRouteContext context,
+}) {
   router.get('/dashboard', (Request request) async {
     final owner = await context.requireOwner(request);
-
     return ApiResponse.success(
       data: await context.service.getDashboard(owner.id),
       headers: noStoreHeaders,

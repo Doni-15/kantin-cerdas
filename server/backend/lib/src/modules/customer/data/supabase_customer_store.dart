@@ -6,10 +6,10 @@ import 'package:kantin_cerdas_backend/src/modules/customer/domain/customer_error
 import 'package:kantin_cerdas_backend/src/modules/customer/domain/customer_store.dart';
 
 class SupabaseCustomerStore implements CustomerStore {
-  const SupabaseCustomerStore(this._factory, {this.httpClient});
+  const SupabaseCustomerStore(this._factory, {this._httpClient});
 
   final SupabaseClientFactory _factory;
-  final http.Client? httpClient;
+  final http.Client? _httpClient;
 
   @override
   Future<Map<String, Object?>?> getStallDetail(String stallId) =>
@@ -19,9 +19,7 @@ class SupabaseCustomerStore implements CustomerStore {
 
   @override
   Future<Map<String, Object?>?> getMenuDetail(String menuId) =>
-      _rpcNullableObject('kc_customer_get_menu_detail', {
-        'p_menu_id': menuId,
-      });
+      _rpcNullableObject('kc_customer_get_menu_detail', {'p_menu_id': menuId});
 
   @override
   Future<String?> getStallPhotoPath(String stallId) => _rpcNullableText(
@@ -172,54 +170,52 @@ class SupabaseCustomerStore implements CustomerStore {
 
   @override
   Future<Map<String, Object?>> getAdminActiveOrderIndicator(String userId) =>
-      _rpcObject('kc_admin_user_active_order_indicator', {
-        'p_user_id': userId,
-      });
+      _rpcObject('kc_admin_user_active_order_indicator', {'p_user_id': userId});
 
   Future<Map<String, Object?>> _rpcObject(
-    String function,
+    String fn,
     Map<String, Object?> params,
-  ) => runSupabaseRpc(
-    factory: _factory,
-    httpClient: httpClient,
-    fn: function,
-    params: params,
-    decode: (result) => decodeRpcObject(
+  ) => _call(
+    fn,
+    params,
+    (result) => decodeRpcObject(
       result,
       () => const CustomerFailure(CustomerFailureCode.unavailable),
     ),
-    onPostgrestError: mapCustomerPostgrestException,
-    onUnavailable: () => const CustomerFailure(CustomerFailureCode.unavailable),
   );
 
   Future<Map<String, Object?>?> _rpcNullableObject(
-    String function,
+    String fn,
     Map<String, Object?> params,
-  ) => runSupabaseRpc(
-    factory: _factory,
-    httpClient: httpClient,
-    fn: function,
-    params: params,
-    decode: (result) => decodeRpcNullableObject(
+  ) => _call(
+    fn,
+    params,
+    (result) => decodeRpcNullableObject(
       result,
       () => const CustomerFailure(CustomerFailureCode.unavailable),
     ),
-    onPostgrestError: mapCustomerPostgrestException,
-    onUnavailable: () => const CustomerFailure(CustomerFailureCode.unavailable),
   );
 
-  Future<String?> _rpcNullableText(
-    String function,
+  Future<String?> _rpcNullableText(String fn, Map<String, Object?> params) =>
+      _call(
+        fn,
+        params,
+        (result) => decodeRpcNullableText(
+          result,
+          () => const CustomerFailure(CustomerFailureCode.unavailable),
+        ),
+      );
+
+  Future<T> _call<T>(
+    String fn,
     Map<String, Object?> params,
+    T Function(dynamic) decode,
   ) => runSupabaseRpc(
     factory: _factory,
-    httpClient: httpClient,
-    fn: function,
+    httpClient: _httpClient,
+    fn: fn,
     params: params,
-    decode: (result) => decodeRpcNullableText(
-      result,
-      () => const CustomerFailure(CustomerFailureCode.unavailable),
-    ),
+    decode: decode,
     onPostgrestError: mapCustomerPostgrestException,
     onUnavailable: () => const CustomerFailure(CustomerFailureCode.unavailable),
   );

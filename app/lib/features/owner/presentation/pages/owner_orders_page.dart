@@ -1,215 +1,372 @@
 import 'package:flutter/material.dart';
-import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:kantin_cerdas/features/owner/application/owner_providers.dart';
-import 'package:kantin_cerdas/features/owner/domain/owner_models.dart';
-import 'package:kantin_cerdas/features/owner/presentation/pages/owner_order_detail_page.dart';
-import 'package:kantin_cerdas/features/owner/presentation/pages/owner_order_lookup_page.dart';
-import 'package:kantin_cerdas/features/owner/presentation/widgets/owner_order_row_tile.dart';
-import 'package:kantin_cerdas/features/owner/presentation/widgets/owner_state_views.dart';
-import 'package:kantin_cerdas/theme/kc_spacing.dart';
 
-class OwnerOrdersPage extends ConsumerStatefulWidget {
+import 'package:kantin_cerdas/features/owner/application/owner_state.dart';
+import 'package:kantin_cerdas/shared/utils/kc_formatters.dart';
+import 'package:kantin_cerdas/shared/widgets/kc_empty_state.dart';
+import 'package:kantin_cerdas/shared/widgets/kc_loading_state.dart';
+import 'package:kantin_cerdas/shared/widgets/kc_status_text.dart';
+import 'package:kantin_cerdas/theme/kc_theme_exports.dart';
+
+/// UI-OWNER-005 — Daftar Pesanan Owner (STATUS: DRAFT).
+///
+/// Dua tab utama (`Aktif` dan `Riwayat`), pintasan `Cari / Pindai`,
+/// filter status ringkas pada tab `Aktif`, serta daftar baris bersih
+/// (tanpa deretan tombol aksi di tiap baris).
+class OwnerOrdersPage extends StatefulWidget {
   const OwnerOrdersPage({
     super.key,
-    required this.accountId,
-    this.initialStatusFilter,
+    required this.ordersState,
+    required this.onSelectStatusFilter,
+    required this.onOpenOrderDetail,
+    required this.onOpenScan,
+    this.onRefresh,
   });
 
-  final String accountId;
-  final OwnerOrderStatus? initialStatusFilter;
+  final OwnerOrdersState ordersState;
+  final ValueChanged<KcOrderStatus?> onSelectStatusFilter;
+  final ValueChanged<OwnerOrderSummaryDto> onOpenOrderDetail;
+  final VoidCallback onOpenScan;
+  final VoidCallback? onRefresh;
 
   @override
-  ConsumerState<OwnerOrdersPage> createState() => _OwnerOrdersPageState();
+  State<OwnerOrdersPage> createState() => _OwnerOrdersPageState();
 }
 
-class _OwnerOrdersPageState extends ConsumerState<OwnerOrdersPage>
+class _OwnerOrdersPageState extends State<OwnerOrdersPage>
     with SingleTickerProviderStateMixin {
-  late final TabController _tabs = TabController(length: 2, vsync: this)
-    ..addListener(() {
-      if (!_tabs.indexIsChanging && mounted) setState(() {});
-    });
-  OwnerOrderStatus? _activeStatusFilter;
+  late final TabController _tabController;
 
   @override
   void initState() {
     super.initState();
-    _activeStatusFilter = widget.initialStatusFilter;
-  }
-
-  @override
-  void didUpdateWidget(covariant OwnerOrdersPage oldWidget) {
-    super.didUpdateWidget(oldWidget);
-    if (widget.initialStatusFilter != oldWidget.initialStatusFilter) {
-      _activeStatusFilter = widget.initialStatusFilter;
-      if (_activeStatusFilter != null && _tabs.index != 0) {
-        _tabs.animateTo(0);
-      }
-    }
+    _tabController = TabController(length: 2, vsync: this);
   }
 
   @override
   void dispose() {
-    _tabs.dispose();
+    _tabController.dispose();
     super.dispose();
-  }
-
-  Future<void> _openLookup() async {
-    await Navigator.of(context).push(
-      MaterialPageRoute<void>(
-        builder: (_) => OwnerOrderLookupPage(accountId: widget.accountId),
-      ),
-    );
   }
 
   @override
   Widget build(BuildContext context) {
-    final activeOnly = _tabs.index == 0;
-    final query = (
-      accountId: widget.accountId,
-      activeOnly: activeOnly,
-      status: activeOnly ? _activeStatusFilter : null,
-      query: '',
-    );
-    final ordersAsync = ref.watch(ownerOrdersProvider(query));
     final theme = Theme.of(context);
+    final colors = theme.colorScheme;
+    final textTheme = theme.textTheme;
+    final ordersState = widget.ordersState;
 
-    return Scaffold(
-      appBar: AppBar(
-        title: const Text('Pesanan'),
-        actions: [
-          IconButton(
-            tooltip: 'Cari atau pindai pesanan',
-            onPressed: _openLookup,
-            icon: const Icon(Icons.qr_code_scanner_outlined),
+    return SafeArea(
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Padding(
+            padding: const EdgeInsets.fromLTRB(
+              KcSpacing.pageHorizontal,
+              KcSpacing.md,
+              KcSpacing.pageHorizontal,
+              KcSpacing.xs,
+            ),
+            child: Row(
+              children: [
+                Expanded(
+                  child: Text(
+                    'Pesanan',
+                    style: textTheme.headlineLarge?.copyWith(
+                      color: colors.onSurface,
+                    ),
+                  ),
+                ),
+                ConstrainedBox(
+                  constraints: const BoxConstraints(
+                    minHeight: KcSizes.minimumTouchTarget,
+                  ),
+                  child: OutlinedButton.icon(
+                    onPressed: widget.onOpenScan,
+                    icon: const Icon(Icons.qr_code_scanner_rounded, size: 18),
+                    label: const Text('Cari / Pindai'),
+                  ),
+                ),
+              ],
+            ),
+          ),
+          TabBar(
+            controller: _tabController,
+            labelColor: colors.primary,
+            unselectedLabelColor: colors.onSurfaceVariant,
+            indicatorColor: colors.primary,
+            tabs: const [
+              Tab(text: 'Aktif'),
+              Tab(text: 'Riwayat'),
+            ],
+          ),
+          Expanded(
+            child: TabBarView(
+              controller: _tabController,
+              children: [
+                _ActiveOrdersTab(
+                  ordersState: ordersState,
+                  onSelectFilter: widget.onSelectStatusFilter,
+                  onOpenOrderDetail: widget.onOpenOrderDetail,
+                  onRefresh: widget.onRefresh,
+                ),
+                _HistoryOrdersTab(
+                  ordersState: ordersState,
+                  onOpenOrderDetail: widget.onOpenOrderDetail,
+                  onRefresh: widget.onRefresh,
+                ),
+              ],
+            ),
           ),
         ],
-        bottom: TabBar(
-          controller: _tabs,
-          tabs: const [
-            Tab(text: 'Aktif'),
-            Tab(text: 'Riwayat'),
-          ],
-        ),
       ),
-      body: SafeArea(
-        child: Column(
-          children: [
-            if (activeOnly)
-              Padding(
-                padding: const EdgeInsets.fromLTRB(
-                  KcSpacing.md,
-                  KcSpacing.sm,
-                  KcSpacing.md,
-                  0,
+    );
+  }
+}
+
+class _ActiveOrdersTab extends StatelessWidget {
+  const _ActiveOrdersTab({
+    required this.ordersState,
+    required this.onSelectFilter,
+    required this.onOpenOrderDetail,
+    this.onRefresh,
+  });
+
+  final OwnerOrdersState ordersState;
+  final ValueChanged<KcOrderStatus?> onSelectFilter;
+  final ValueChanged<OwnerOrderSummaryDto> onOpenOrderDetail;
+  final VoidCallback? onRefresh;
+
+  static const List<KcOrderStatus?> _filters = <KcOrderStatus?>[
+    null,
+    KcOrderStatus.menungguKonfirmasi,
+    KcOrderStatus.diproses,
+    KcOrderStatus.siapDiambil,
+  ];
+
+  @override
+  Widget build(BuildContext context) {
+    final items = ordersState.filteredActiveOrders;
+
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        SingleChildScrollView(
+          scrollDirection: Axis.horizontal,
+          padding: const EdgeInsets.fromLTRB(
+            KcSpacing.pageHorizontal,
+            KcSpacing.sm,
+            KcSpacing.pageHorizontal,
+            KcSpacing.xs,
+          ),
+          child: Row(
+            children: [
+              for (var i = 0; i < _filters.length; i++) ...[
+                if (i > 0) const SizedBox(width: KcSpacing.xs),
+                ChoiceChip(
+                  label: Text(_filters[i]?.label ?? 'Semua'),
+                  selected: ordersState.statusFilter == _filters[i],
+                  onSelected: (_) => onSelectFilter(_filters[i]),
                 ),
-                child: Row(
-                  children: [
-                    Expanded(
-                      child: DropdownButtonFormField<OwnerOrderStatus?>(
-                        initialValue: _activeStatusFilter,
-                        isExpanded: true,
-                        decoration: const InputDecoration(
-                          labelText: 'Filter status aktif',
-                          isDense: true,
-                        ),
-                        items: const [
-                          DropdownMenuItem<OwnerOrderStatus?>(
-                            value: null,
-                            child: Text('Semua pesanan aktif'),
-                          ),
-                          DropdownMenuItem<OwnerOrderStatus?>(
-                            value: OwnerOrderStatus.menungguKonfirmasi,
-                            child: Text('Menunggu Konfirmasi'),
-                          ),
-                          DropdownMenuItem<OwnerOrderStatus?>(
-                            value: OwnerOrderStatus.diproses,
-                            child: Text('Diproses'),
-                          ),
-                          DropdownMenuItem<OwnerOrderStatus?>(
-                            value: OwnerOrderStatus.siapDiambil,
-                            child: Text('Siap Diambil'),
-                          ),
-                        ],
-                        onChanged: (value) =>
-                            setState(() => _activeStatusFilter = value),
-                      ),
-                    ),
-                    const SizedBox(width: KcSpacing.xs),
-                    IconButton(
-                      tooltip: 'Cari nomor pesanan',
-                      onPressed: _openLookup,
-                      icon: const Icon(Icons.search),
-                    ),
-                  ],
-                ),
-              ),
-            Expanded(
-              child: ordersAsync.when(
-                loading: () =>
-                    const OwnerLoadingView(message: 'Memuat daftar pesanan…'),
-                error: (error, _) => OwnerErrorView(
-                  error: error,
-                  onRetry: () => ref.invalidate(ownerOrdersProvider(query)),
-                ),
-                data: (orders) {
-                  if (orders.isEmpty) {
-                    return OwnerEmptyView(
-                      icon: activeOnly
-                          ? Icons.receipt_long_outlined
-                          : Icons.history_outlined,
-                      title: activeOnly
-                          ? 'Belum ada pesanan aktif'
-                          : 'Belum ada riwayat pesanan',
-                      description: activeOnly
-                          ? 'Pesanan baru dari pelanggan akan muncul di sini.'
-                          : 'Pesanan yang telah selesai atau berakhir akan tercatat di sini.',
-                    );
-                  }
-                  return RefreshIndicator(
-                    onRefresh: () =>
-                        ref.refresh(ownerOrdersProvider(query).future),
-                    child: ListView(
-                      physics: const AlwaysScrollableScrollPhysics(),
-                      padding: const EdgeInsets.all(KcSpacing.md),
+              ],
+            ],
+          ),
+        ),
+        Expanded(
+          child: _OrderListBody(
+            items: items,
+            isLoading:
+                ordersState.isLoadingActive && ordersState.activeOrders.isEmpty,
+            errorMessage: ordersState.activeOrders.isEmpty
+                ? ordersState.errorMessage
+                : null,
+            emptyTitle: ordersState.statusFilter == null
+                ? 'Belum ada pesanan aktif'
+                : 'Tidak ada pesanan ${ordersState.statusFilter!.label}',
+            emptyDescription:
+                'Pesanan masuk yang perlu ditangani akan tampil di sini.',
+            onOpenOrderDetail: onOpenOrderDetail,
+            onRetry: onRefresh,
+          ),
+        ),
+      ],
+    );
+  }
+}
+
+class _HistoryOrdersTab extends StatelessWidget {
+  const _HistoryOrdersTab({
+    required this.ordersState,
+    required this.onOpenOrderDetail,
+    this.onRefresh,
+  });
+
+  final OwnerOrdersState ordersState;
+  final ValueChanged<OwnerOrderSummaryDto> onOpenOrderDetail;
+  final VoidCallback? onRefresh;
+
+  @override
+  Widget build(BuildContext context) {
+    return _OrderListBody(
+      items: ordersState.historyOrders,
+      isLoading:
+          ordersState.isLoadingHistory && ordersState.historyOrders.isEmpty,
+      errorMessage: ordersState.historyOrders.isEmpty
+          ? ordersState.errorMessage
+          : null,
+      emptyTitle: 'Belum ada riwayat pesanan',
+      emptyDescription:
+          'Pesanan yang selesai atau berakhir akan tercatat di sini.',
+      onOpenOrderDetail: onOpenOrderDetail,
+      onRetry: onRefresh,
+    );
+  }
+}
+
+class _OrderListBody extends StatelessWidget {
+  const _OrderListBody({
+    required this.items,
+    required this.isLoading,
+    required this.emptyTitle,
+    required this.emptyDescription,
+    required this.onOpenOrderDetail,
+    this.errorMessage,
+    this.onRetry,
+  });
+
+  final List<OwnerOrderSummaryDto> items;
+  final bool isLoading;
+  final String? errorMessage;
+  final String emptyTitle;
+  final String emptyDescription;
+  final ValueChanged<OwnerOrderSummaryDto> onOpenOrderDetail;
+  final VoidCallback? onRetry;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final colors = theme.colorScheme;
+    final textTheme = theme.textTheme;
+
+    if (isLoading) {
+      return const KcLoadingState(message: 'Memuat daftar pesanan...');
+    }
+    if (errorMessage != null && errorMessage!.trim().isNotEmpty) {
+      return KcEmptyState(
+        icon: Icons.cloud_off_outlined,
+        title: 'Gagal memuat pesanan',
+        description: errorMessage,
+        actionLabel: onRetry != null ? 'Coba Lagi' : null,
+        onAction: onRetry,
+      );
+    }
+    if (items.isEmpty) {
+      return KcEmptyState(
+        icon: Icons.receipt_long_outlined,
+        title: emptyTitle,
+        description: emptyDescription,
+      );
+    }
+
+    return ListView(
+      padding: const EdgeInsets.fromLTRB(
+        KcSpacing.pageHorizontal,
+        KcSpacing.sm,
+        KcSpacing.pageHorizontal,
+        KcSpacing.lg,
+      ),
+      children: [
+        Material(
+          color: colors.surfaceContainerLow,
+          clipBehavior: Clip.antiAlias,
+          shape: RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(KcRadius.card),
+            side: BorderSide(color: colors.outlineVariant),
+          ),
+          child: Column(
+            children: [
+              for (var i = 0; i < items.length; i++) ...[
+                if (i > 0) const Divider(),
+                InkWell(
+                  onTap: () => onOpenOrderDetail(items[i]),
+                  child: Padding(
+                    padding: const EdgeInsets.all(KcSpacing.md),
+                    child: Row(
+                      crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
-                        Card(
-                          clipBehavior: Clip.antiAlias,
+                        Expanded(
                           child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
                             children: [
-                              for (var i = 0; i < orders.length; i++) ...[
-                                if (i > 0) const Divider(height: 1),
-                                OwnerOrderRowTile(
-                                  order: orders[i],
-                                  onTap: () => Navigator.of(context).push(
-                                    MaterialPageRoute<void>(
-                                      builder: (_) => OwnerOrderDetailPage(
-                                        accountId: widget.accountId,
-                                        orderId: orders[i].id,
-                                      ),
+                              Row(
+                                children: [
+                                  Expanded(
+                                    child: Text(
+                                      items[i].customerName,
+                                      maxLines: 1,
+                                      overflow: TextOverflow.ellipsis,
+                                      style: textTheme.titleMedium,
                                     ),
                                   ),
+                                  const SizedBox(width: KcSpacing.xs),
+                                  Text(
+                                    '#${items[i].orderNumber}',
+                                    style: textTheme.labelMedium?.copyWith(
+                                      color: colors.onSurfaceVariant,
+                                    ),
+                                  ),
+                                ],
+                              ),
+                              const SizedBox(height: 2),
+                              Text(
+                                KcFormatters.wibDateTime(items[i].createdAt),
+                                style: textTheme.bodySmall?.copyWith(
+                                  color: colors.onSurfaceVariant,
                                 ),
-                              ],
+                              ),
+                              const SizedBox(height: KcSpacing.xs),
+                              Text(
+                                items[i].itemSummary.isNotEmpty
+                                    ? items[i].itemSummary
+                                    : '${items[i].itemCount} item',
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                                style: textTheme.bodyMedium,
+                              ),
+                              const SizedBox(height: KcSpacing.xs),
+                              Row(
+                                children: [
+                                  Text(
+                                    KcFormatters.idr(items[i].totalAmount),
+                                    style: textTheme.titleSmall?.copyWith(
+                                      color: colors.onSurface,
+                                    ),
+                                  ),
+                                  const SizedBox(width: KcSpacing.sm),
+                                  Flexible(
+                                    child: KcStatusText(
+                                      label: items[i].status.label,
+                                      tone: items[i].status.statusTone,
+                                    ),
+                                  ),
+                                ],
+                              ),
                             ],
                           ),
                         ),
-                        const SizedBox(height: KcSpacing.xs),
-                        Text(
-                          'Ketuk pesanan untuk melihat rincian dan tindakan.',
-                          style: theme.textTheme.bodySmall?.copyWith(
-                            color: theme.colorScheme.onSurfaceVariant,
-                          ),
-                          textAlign: TextAlign.center,
+                        const SizedBox(width: KcSpacing.xs),
+                        Icon(
+                          Icons.chevron_right_rounded,
+                          color: colors.onSurfaceVariant,
                         ),
                       ],
                     ),
-                  );
-                },
-              ),
-            ),
-          ],
+                  ),
+                ),
+              ],
+            ],
+          ),
         ),
-      ),
+      ],
     );
   }
 }
