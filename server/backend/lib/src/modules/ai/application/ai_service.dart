@@ -1,3 +1,6 @@
+import 'package:kantin_cerdas_backend/src/modules/ai/application/ai_intent_parser.dart';
+import 'package:kantin_cerdas_backend/src/modules/ai/application/ai_catalog_prompt_safety.dart';
+import 'package:kantin_cerdas_backend/src/modules/ai/domain/ai_catalog_query.dart';
 import 'package:kantin_cerdas_backend/src/modules/ai/application/ai_circuit_breaker.dart';
 import 'package:kantin_cerdas_backend/src/modules/ai/application/ai_input_guard.dart';
 import 'package:kantin_cerdas_backend/src/modules/ai/application/ai_response_builder.dart';
@@ -79,6 +82,19 @@ class AiService {
       explicitMaxBudget: maxBudget,
       explicitIncludeUnavailable: includeUnavailable,
     );
+    if (analysis.containsSensitiveData) {
+      return (items: <AiMenuRecommendation>[], quota: await _getQuota(customerId));
+    }
+    final intent = parseCatalogIntent(analysis);
+    final store = _store;
+    if (intent != null) {
+      if (store is! AiStructuredCatalogStore) {
+        return (items: <AiMenuRecommendation>[], quota: await _getQuota(customerId));
+      }
+      final selection = intent.clarification == null ? await (store as AiStructuredCatalogStore).selectCatalog(intent) :
+          AiCatalogSelection(items: const [], matchingCount: 0, clarification: intent.clarification);
+      return (items: boundedCatalogCards(selection.items), quota: await _getQuota(customerId));
+    }
     final results = await Future.wait([
       _store.searchCatalog(
         query: analysis.catalogQuery.isNotEmpty
@@ -90,7 +106,7 @@ class AiService {
       _getQuota(customerId),
     ]);
     return (
-      items: results[0] as List<AiMenuRecommendation>,
+      items: boundedCatalogCards(results[0] as List<AiMenuRecommendation>),
       quota: results[1] as AiQuotaSnapshot,
     );
   }
@@ -127,11 +143,18 @@ class AiService {
       );
     }
 
-    final catalogMatches = await _store.searchCatalog(
+    final intent = parseCatalogIntent(analysis);
+    if (intent != null) {
+      return _deterministic(intent, analysis, quotaBefore);
+    }
+    final catalogMatches = analysis.isGeneralCulinaryQuery &&
+            !analysis.isTransactionAttempt
+        ? <AiMenuRecommendation>[]
+        : boundedCatalogCards(await _store.searchCatalog(
       query: analysis.catalogQuery,
       maxPrice: analysis.maxBudget,
       includeUnavailable: analysis.includeUnavailable,
-    );
+    ));
 
     if (analysis.isTransactionAttempt) {
       final reply = buildAiReadOnlyOrderReply(
@@ -203,6 +226,10 @@ class AiService {
     }
 
     final attemptId = reservation.attemptId!;
+    final sentCandidates = analysis.isGeneralCulinaryQuery
+        ? <AiMenuRecommendation>[]
+        : safeProviderCandidates(catalogMatches);
+    final sentIds = sentCandidates.map((item) => item.id).toSet();
     try {
       await _store.finalizeAttempt(
         customerId,
@@ -217,26 +244,41 @@ class AiService {
           isGeneralCulinaryQuery: analysis.isGeneralCulinaryQuery,
           hasAllergenOrNutritionQuery: analysis.isAllergenOrNutritionQuery,
           includeUnavailable: analysis.includeUnavailable,
-          catalogCandidates: catalogMatches,
+          catalogCandidates: sentCandidates,
         ),
       );
 
       final verifiedCards = await _store.verifyMenuCandidates(
-        aiReply.recommendedMenuIds,
+        aiReply.recommendedMenuIds.where(sentIds.contains).toSet().toList(),
         maxPrice: analysis.maxBudget,
         includeUnavailable: analysis.includeUnavailable,
       );
 
-      final finalCards = verifiedCards.isNotEmpty
-          ? verifiedCards
-          : (aiReply.isGeneralCulinary
-                ? const <AiMenuRecommendation>[]
-                : catalogMatches);
-
+      final finalCards = boundedCatalogCards(
+        verifiedCards.where((item) => sentIds.contains(item.id)).toList(),
+      );
+      if (finalCards.isEmpty && !(analysis.isGeneralCulinaryQuery && aiReply.isGeneralCulinary)) {
+        // No model-supplied claims can establish catalog facts.
+        throw const AiProviderException(AiProviderErrorKind.invalidOutput,
+          'Tidak ada rekomendasi provider yang dapat diverifikasi.');
+      }
+      final groundedText = finalCards.isNotEmpty
+          ? buildGroundedRecommendationText(
+              finalCards,
+              aiReply.recommendationReasons,
+              maxBudget: analysis.maxBudget,
+            )
+          : aiReply.replyText;
+      if (finalCards.isEmpty && !isSafeGeneralProviderText(groundedText)) {
+        throw const AiProviderException(
+          AiProviderErrorKind.invalidOutput,
+          'Respons kuliner mengandung informasi sensitif atau instruksi mencurigakan.',
+        );
+      }
       final safeReply = AiInputGuard.enforceFoodSafetyOutput(
-        aiReply.replyText,
-        requireUncertainty:
-            analysis.isAllergenOrNutritionQuery || aiReply.hasUncertaintyNotice,
+        groundedText,
+        requireUncertainty: analysis.isAllergenOrNutritionQuery ||
+            (finalCards.isEmpty && aiReply.hasUncertaintyNotice),
       );
 
       await _store.finalizeAttempt(
@@ -278,7 +320,7 @@ class AiService {
 
       return _fallback(
         analysis: analysis,
-        catalogMatches: catalogMatches,
+        catalogMatches: sentCandidates,
         quota: await _getQuota(customerId),
         status: AiResponseStatus.aiUnavailable,
         fallbackReason: error.kind.name,
@@ -292,11 +334,51 @@ class AiService {
       _circuitBreaker.recordFailure();
       return _fallback(
         analysis: analysis,
-        catalogMatches: catalogMatches,
+        catalogMatches: sentCandidates,
         quota: await _getQuota(customerId),
         status: AiResponseStatus.aiUnavailable,
         fallbackReason: 'unexpected_provider_failure',
       );
+    }
+  }
+
+  Future<AiChatResult> _deterministic(
+    AiCatalogQuery intent, AiInputAnalysis analysis, AiQuotaSnapshot quota,
+  ) async {
+    final store = _store;
+    try {
+      if (store is! AiStructuredCatalogStore) {
+        throw StateError('Structured catalog unavailable');
+      }
+      final selection = intent.clarification == null ? await (store as AiStructuredCatalogStore).selectCatalog(intent) :
+          AiCatalogSelection(items: const [], matchingCount: 0, clarification: intent.clarification);
+      final cards = boundedCatalogCards(selection.items);
+      final scope = switch (intent.category) {
+        'makanan' =>
+          'kategori makanan yang dikenali (Makanan, Makanan Utama, Makanan Berat, Makanan Ringan, Camilan, Makanan Penutup)',
+        null => 'menu',
+        final category => 'kategori $category',
+      };
+      final text = selection.clarification ?? (cards.isEmpty
+          ? 'Tidak ada menu yang dapat ditampilkan sesuai kriteria.'
+          : intent.extreme
+              ? 'Harga ${intent.sort == AiCatalogSort.priceDesc ? 'tertinggi' : 'terendah'} untuk $scope: Rp${cards.first.price}. '
+                '${selection.tieCount > 1 ? 'Ada ${selection.tieCount} menu dengan harga yang sama. ' : ''}'
+                'Menampilkan ${cards.length} dari ${selection.matchingCount} menu yang cocok.'
+              : 'Menampilkan ${cards.length} dari ${selection.matchingCount} menu yang sesuai kriteria ($scope).');
+      return AiChatResult(status: AiResponseStatus.catalogFallback,
+        reply: 'Katalog nyata · Tanpa kuota AI. $text',
+        recommendations: cards, isGeneralCulinary: false, isVerifiedCatalogData: true,
+        hasUncertaintyNotice: false, fallbackUsed: true, fallbackReason: 'deterministic_catalog',
+        quota: quota, providerEnabled: _config.enabled, providerModel: _config.model,
+        appliedMaxBudget: analysis.maxBudget);
+    } catch (_) {
+      return AiChatResult(status: AiResponseStatus.aiUnavailable,
+        reply: 'Pencarian katalog terstruktur belum tersedia. Tidak ada kuota AI yang dipakai.',
+        recommendations: const [], isGeneralCulinary: false, isVerifiedCatalogData: false,
+        hasUncertaintyNotice: false, fallbackUsed: true, fallbackReason: 'structured_catalog_unavailable',
+        quota: quota, providerEnabled: _config.enabled, providerModel: _config.model,
+        appliedMaxBudget: analysis.maxBudget);
     }
   }
 

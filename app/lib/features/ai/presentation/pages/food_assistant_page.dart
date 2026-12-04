@@ -3,7 +3,6 @@ import 'package:flutter/material.dart';
 import 'package:kantin_cerdas/features/ai/application/ai_state.dart';
 import 'package:kantin_cerdas/shared/utils/kc_formatters.dart';
 import 'package:kantin_cerdas/shared/widgets/kc_confirm_sheet.dart';
-import 'package:kantin_cerdas/shared/widgets/kc_loading_state.dart';
 import 'package:kantin_cerdas/shared/widgets/kc_status_text.dart';
 import 'package:kantin_cerdas/theme/kc_theme_exports.dart';
 
@@ -25,6 +24,8 @@ class FoodAssistantPage extends StatefulWidget {
     required this.onOpenMenuDetail,
     this.onSearchCatalogFallback,
     this.onClearHistory,
+    this.onSendWithAdmission,
+    this.onFallbackWithAdmission,
   });
 
   final AiAssistantState aiState;
@@ -32,6 +33,8 @@ class FoodAssistantPage extends StatefulWidget {
   final ValueChanged<AiMenuRecommendationDto> onOpenMenuDetail;
   final Future<bool> Function(String query)? onSearchCatalogFallback;
   final VoidCallback? onClearHistory;
+  final Future<bool> Function(String,VoidCallback)? onSendWithAdmission;
+  final Future<bool> Function(String,VoidCallback)? onFallbackWithAdmission;
 
   static const List<String> quickSuggestions = <String>[
     'Rekomendasi makan siang di bawah Rp15.000',
@@ -48,6 +51,9 @@ class _FoodAssistantPageState extends State<FoodAssistantPage> {
   final _inputController = TextEditingController();
   final _scrollController = ScrollController();
   bool _isConfirmingClear = false;
+  bool _submitting = false;
+  String? _failedDraft;
+  bool _failedCatalog = false;
 
   @override
   void dispose() {
@@ -56,34 +62,59 @@ class _FoodAssistantPageState extends State<FoodAssistantPage> {
     super.dispose();
   }
 
-  Future<void> _submit([String? presetText]) async {
-    if (widget.aiState.isSending) return;
-    final text = (presetText ?? _inputController.text).trim();
-    if (text.isEmpty) return;
+  Future<void> _submit([String? presetText]) => _dispatch(presetText:presetText);
+  Future<void> _submitCatalogFallback() => _dispatch(catalog:true);
 
-    final sent = await widget.onSendMessage(text);
-    if (!mounted) return;
-    if (sent && presetText == null) {
-      _inputController.clear();
+  Future<void> _dispatch({String? presetText,bool catalog=false}) async {
+    if (_submitting || widget.aiState.isSending) return;
+    final text=(presetText??_inputController.text).trim();
+    if (!catalog && text.isEmpty) return;
+    final legacy=catalog?widget.onSearchCatalogFallback:widget.onSendMessage;
+    final withAdmission=catalog?widget.onFallbackWithAdmission:widget.onSendWithAdmission;
+    if(legacy==null && withAdmission==null)return;
+    final original=_inputController.text;
+    var accepted=false;
+    setState(()=>_submitting=true);
+    void admit() {
+      if(!mounted || accepted)return;
+      accepted=true;
+      if(presetText==null && _inputController.text==original) _inputController.clear();
+      _scrollToBottom();
     }
+    var sent=false;
+    try {
+      sent=withAdmission!=null?await withAdmission(text,admit):await legacy!(text);
+    } catch (_) {
+      sent=false;
+    }
+    if(!mounted)return;
+    if(sent && !accepted) admit();
+    if(!sent && accepted && presetText==null && _inputController.text.isEmpty) {
+      _inputController.text=original;
+    }
+    setState((){
+      _submitting=false;
+      _failedDraft=sent?null:text;
+      _failedCatalog=catalog;
+    });
     _scrollToBottom();
   }
 
-  Future<void> _submitCatalogFallback() async {
-    final fallback = widget.onSearchCatalogFallback;
-    if (fallback == null || widget.aiState.isSending) return;
-    final query = _inputController.text.trim();
-    final sent = await fallback(query);
-    if (!mounted) return;
-    if (sent) {
-      _inputController.clear();
+  Future<void> _retryFailed() async {
+    final text=_failedDraft;
+    if(text==null || _submitting || widget.aiState.isSending)return;
+    if(!_failedCatalog) {
+      final confirmed=await KcConfirmSheet.show(context,title:'Kirim ulang pertanyaan?',
+        description:'Permintaan sebelumnya mungkin sudah diproses. Mengirim ulang dapat memakai kuota AI lagi.',
+        confirmLabel:'Kirim ulang',cancelLabel:'Batal');
+      if(confirmed!=true || !mounted)return;
     }
-    _scrollToBottom();
+    await _dispatch(presetText:_inputController.text.trim()==text?null:text,catalog:_failedCatalog);
   }
 
   Future<void> _confirmClearHistory() async {
     final clear = widget.onClearHistory;
-    if (clear == null || widget.aiState.isSending || _isConfirmingClear) return;
+    if (clear == null || _submitting || widget.aiState.isSending || _isConfirmingClear) return;
     _isConfirmingClear = true;
     try {
       final confirmed = await KcConfirmSheet.show(
@@ -96,6 +127,7 @@ class _FoodAssistantPageState extends State<FoodAssistantPage> {
         isDestructive: true,
       );
       if (confirmed == true && mounted && !widget.aiState.isSending) {
+        setState(()=>_failedDraft=null);
         clear();
       }
     } finally {
@@ -127,49 +159,36 @@ class _FoodAssistantPageState extends State<FoodAssistantPage> {
       resizeToAvoidBottomInset: true,
       appBar: AppBar(
         titleSpacing: 0,
-        title: Row(
-          children: [
-            Icon(
-              Icons.smart_toy_rounded,
-              color: colors.primary,
-              semanticLabel: 'Food Assistant',
-            ),
-            const SizedBox(width: KcSpacing.xs),
-            Expanded(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  Text('Food Assistant', style: textTheme.titleMedium),
-                  Text(
-                    'Asisten rekomendasi menu kantin',
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: textTheme.bodySmall?.copyWith(
-                      color: colors.onSurfaceVariant,
-                    ),
+        toolbarHeight: MediaQuery.textScalerOf(context).scale(16) > 21 ? 88 : 56,
+        title: LayoutBuilder(
+          builder: (context, constraints) {
+            final showSubtitle = constraints.maxWidth >= 210 &&
+                MediaQuery.textScalerOf(context).scale(16) <= 19;
+            return Row(
+              children: [
+                Icon(Icons.smart_toy_rounded, color: colors.primary, size: 24),
+                const SizedBox(width: KcSpacing.xs),
+                Expanded(
+                  child: Column(
+                    mainAxisSize: MainAxisSize.min,
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text('Food Assistant', style: textTheme.titleMedium,
+                        maxLines: 2, overflow: TextOverflow.ellipsis),
+                      if (showSubtitle)
+                        Text('Katalog & AI', style: textTheme.bodySmall,
+                          maxLines: 1, overflow: TextOverflow.ellipsis),
+                    ],
                   ),
-                ],
-              ),
-            ),
-            if (quota != null) ...[
-              const SizedBox(width: KcSpacing.xs),
-              Padding(
-                padding: const EdgeInsets.only(right: KcSpacing.xs),
-                child: KcStatusText(
-                  label: '${quota.remainingToday}/${quota.dailyLimit} · WIB',
-                  tone: quota.isExhausted
-                      ? KcStatusTone.warning
-                      : KcStatusTone.info,
                 ),
-              ),
-            ],
-          ],
+              ],
+            );
+          },
         ),
         actions: [
           if (widget.onClearHistory != null && state.messages.isNotEmpty)
             IconButton(
-              onPressed: state.isSending ? null : _confirmClearHistory,
+              onPressed: state.isSending || _submitting ? null : _confirmClearHistory,
               tooltip: 'Hapus riwayat chat',
               constraints: const BoxConstraints(
                 minWidth: KcSizes.minimumTouchTarget,
@@ -186,11 +205,21 @@ class _FoodAssistantPageState extends State<FoodAssistantPage> {
         top: false,
         child: Column(
           children: [
+            if (quota != null) Padding(
+              padding:const EdgeInsets.symmetric(horizontal:KcSpacing.sm,vertical:KcSpacing.xs),
+              child:Wrap(spacing:KcSpacing.xs,runSpacing:4,crossAxisAlignment:WrapCrossAlignment.center,children:[
+                Text('Sisa kuota AI',style:textTheme.bodySmall),
+                Tooltip(message:'Reset ${quota.resetSchedule}',child:KcStatusText(
+                  label:'${quota.remainingToday}/${quota.dailyLimit} · WIB',
+                  tone:quota.isExhausted?KcStatusTone.warning:KcStatusTone.info)),
+                Text('Reset ${quota.resetSchedule}',style:textTheme.bodySmall),
+              ]),
+            ),
             if (state.isFallbackModeActive)
               _FallbackBanner(
                 quota: quota,
                 reasonMessage: state.statusSnapshot?.reasonMessage,
-                isSending: state.isSending,
+                isSending: state.isSending || _submitting,
                 onSearchCatalog: widget.onSearchCatalogFallback != null
                     ? _submitCatalogFallback
                     : null,
@@ -216,7 +245,7 @@ class _FoodAssistantPageState extends State<FoodAssistantPage> {
                             in FoodAssistantPage.quickSuggestions)
                           ActionChip(
                             label: Text(suggestion),
-                            onPressed: state.isSending
+                            onPressed: state.isSending || _submitting
                                 ? null
                                 : () => _submit(suggestion),
                           ),
@@ -230,13 +259,17 @@ class _FoodAssistantPageState extends State<FoodAssistantPage> {
                       ),
                       const SizedBox(height: KcSpacing.sm),
                     ],
-                  if (state.isSending)
-                    const Padding(
-                      padding: EdgeInsets.symmetric(vertical: KcSpacing.sm),
-                      child: KcLoadingState(
-                        message: 'Menyiapkan jawaban dari katalog...',
-                      ),
-                    ),
+                  if (state.isSending || _submitting)
+                    const Align(alignment:Alignment.centerLeft,child:Padding(
+                      padding:EdgeInsets.symmetric(vertical:KcSpacing.xs),
+                      child:Row(mainAxisSize:MainAxisSize.min,children:[
+                        SizedBox(width:16,height:16,child:CircularProgressIndicator(strokeWidth:2)),
+                        SizedBox(width:8),Text('Menyiapkan jawaban...'),
+                      ]),
+                    )),
+                  if (_failedDraft != null && !_submitting && !state.isSending)
+                    Align(alignment:Alignment.centerLeft,child:TextButton(
+                      onPressed:_retryFailed,child:Text(_failedCatalog?'Coba lagi pencarian':'Coba lagi · mungkin memakai kuota'))),
                   if (state.errorMessage != null &&
                       state.errorMessage!.trim().isNotEmpty) ...[
                     const SizedBox(height: KcSpacing.xs),
@@ -259,7 +292,7 @@ class _FoodAssistantPageState extends State<FoodAssistantPage> {
             ),
             _ComposerBar(
               controller: _inputController,
-              isSending: state.isSending,
+              isSending: state.isSending || _submitting,
               onSend: _submit,
             ),
           ],
@@ -368,8 +401,10 @@ class _ChatBubble extends StatelessWidget {
                   ),
                   const SizedBox(height: KcSpacing.xs),
                 ] else if (!isUser && message.fallbackUsed) ...[
-                  const KcStatusText(
-                    label: 'Catalog Fallback · Katalog Nyata',
+                  KcStatusText(
+                    label: message.fallbackReason == 'deterministic_catalog'
+                        ? 'Katalog nyata · Tanpa kuota AI'
+                        : 'Catalog Fallback · Katalog Nyata',
                     tone: KcStatusTone.neutral,
                   ),
                   const SizedBox(height: KcSpacing.xs),
@@ -418,7 +453,7 @@ class _RecommendationCard extends StatelessWidget {
 
     return Card(
       child: Padding(
-        padding: const EdgeInsets.all(KcSpacing.md),
+        padding: const EdgeInsets.all(KcSpacing.sm),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
@@ -429,17 +464,8 @@ class _RecommendationCard extends StatelessWidget {
               ),
             ),
             const SizedBox(height: 2),
-            Row(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Expanded(child: Text(item.name, style: textTheme.titleMedium)),
-                const SizedBox(width: KcSpacing.xs),
-                Text(
-                  KcFormatters.idr(item.price),
-                  style: textTheme.titleSmall?.copyWith(color: colors.primary),
-                ),
-              ],
-            ),
+            Text(item.name,style:textTheme.titleSmall),
+            Text(KcFormatters.idr(item.price),style:textTheme.titleSmall?.copyWith(color:colors.primary)),
             const SizedBox(height: KcSpacing.xs),
             Align(
               alignment: Alignment.centerLeft,
@@ -458,7 +484,7 @@ class _RecommendationCard extends StatelessWidget {
                 constraints: const BoxConstraints(
                   minHeight: KcSizes.minimumTouchTarget,
                 ),
-                child: OutlinedButton(
+                child: TextButton(
                   onPressed: onOpenMenuDetail,
                   child: const Text('Lihat Detail'),
                 ),
@@ -502,7 +528,7 @@ class _ComposerBar extends StatelessWidget {
           Expanded(
             child: TextField(
               controller: controller,
-              enabled: !isSending,
+              enabled: true,
               minLines: 1,
               maxLines: 3,
               textInputAction: TextInputAction.send,

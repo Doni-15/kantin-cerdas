@@ -1,3 +1,5 @@
+import 'dart:convert';
+
 import 'package:kantin_cerdas_backend/src/modules/ai/application/ai_input_guard.dart';
 import 'package:kantin_cerdas_backend/src/modules/ai/domain/ai_models.dart';
 import 'package:kantin_cerdas_backend/src/modules/ai/domain/ai_provider_config.dart';
@@ -107,4 +109,49 @@ String _buildCatalogFallbackCopy({
     summary.write(' yang siap dipesan. Ketuk "Lihat Detail" untuk memesan.');
   }
   return summary.toString();
+}
+
+/// Keep a ranked prefix, never truncate JSON or silently skip higher ranks.
+/// Conservative payload budget leaves room for response metadata and reply.
+List<AiMenuRecommendation> boundedCatalogCards(List<AiMenuRecommendation> items) {
+  final result = <AiMenuRecommendation>[];
+  var bytes = 2;
+  for (final item in items.take(50)) {
+    final size = utf8.encode(jsonEncode(item.toJson())).length + 1;
+    if (bytes + size > 56 * 1024) break;
+    bytes += size;
+    result.add(item);
+  }
+  return result;
+}
+
+/// Render only provider-selected reasons that can be verified from current DB
+/// cards. No model prose, prices, identities or availability claims are copied.
+String buildGroundedRecommendationText(
+  List<AiMenuRecommendation> cards,
+  Map<String, List<String>> reasons, {
+  required int? maxBudget,
+}) {
+  final buffer = StringBuffer(
+    'Berikut ${cards.length} menu dari katalog terverifikasi. Harga dan status mengikuti kartu menu.',
+  );
+  for (final (index, card) in cards.indexed) {
+    final verified = <String>[];
+    for (final code in (reasons[card.id] ?? const <String>[]).take(4).toSet()) {
+      switch (code) {
+        case 'within_budget' when maxBudget != null && card.price <= maxBudget:
+          verified.add('sesuai batas anggaran');
+        case 'available_now' when card.isOrderable:
+          verified.add('tercatat dapat dipesan saat verifikasi');
+        case 'lower_price' when cards.any((other) => other.price > card.price):
+          verified.add('lebih murah daripada pilihan lain yang ditampilkan');
+        case 'compare_options' when cards.length > 1:
+          verified.add('dapat dibandingkan dengan pilihan lain');
+      }
+    }
+    if (verified.isNotEmpty) {
+      buffer.write('\nPilihan ${index + 1}: ${verified.join('; ')}.');
+    }
+  }
+  return buffer.toString();
 }

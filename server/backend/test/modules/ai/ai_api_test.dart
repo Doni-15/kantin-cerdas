@@ -1,3 +1,4 @@
+import 'package:kantin_cerdas_backend/src/modules/ai/domain/ai_catalog_query.dart';
 import 'dart:async';
 import 'dart:convert';
 import 'dart:typed_data';
@@ -310,6 +311,25 @@ void main() {
         circuitBreakerCooldown: Duration(minutes: 5),
         requestTimeout: Duration(milliseconds: 200),
       );
+
+      test('deterministic price queries never invoke enabled provider', () async {
+        final transport = FakeAiHttpTransport((_, _, _) => throw StateError('Provider must not be called'));
+        final cfg = enabledTestConfig();
+        final app = buildApp(aiConfig: cfg, aiProvider: GeminiAiProvider(config: cfg, transport: transport));
+        for (final (message, expected) in [
+          ('makanan paling mahal', 25000),
+          ('makanan termurah', 18000),
+          ('ayam di bawah 20000', 18000),
+        ]) {
+          final data = await _data(await _send(app, 'POST', '/ai/chat',
+            bearer: 'tok-cust', body: {'message': message}));
+          expect(data['fallback_reason'], 'deterministic_catalog');
+          expect((data['recommendations'] as List).first['price'], expected);
+          expect((data['quota'] as Map)['used_today'], 0);
+        }
+        expect(transport.recordedRequests, isEmpty);
+        expect(aiStore.reserveCallsCount, 0);
+      });
 
       test(
         'drops hallucinated IDs, keeps DB prices, blocks PII, blocks unverified safety claims',
@@ -695,7 +715,7 @@ class _FakeAvatarStore implements AvatarStore {
   dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
 }
 
-class _FakeAiStore implements AiStore {
+class _FakeAiStore implements AiStore, AiStructuredCatalogStore {
   final Map<(String, String), int> _userCounts = {};
   final Map<String, int> _projectCounts = {};
   final Map<
@@ -940,6 +960,23 @@ class _FakeAiStore implements AiStore {
         .take(limit)
         .map((r) => r.toModel())
         .toList();
+  }
+
+  @override
+  Future<AiCatalogSelection> selectCatalog(AiCatalogQuery q) async {
+    final all = _rows.where((r) => !r.isArchived &&
+        (q.includeUnavailable || r.isOrderable) &&
+        (q.maxPrice == null || r.price <= q.maxPrice!) &&
+        (q.category == null || r.category.toLowerCase().startsWith(q.category!)) &&
+        (q.stallName == null || r.stallName.toLowerCase() == q.stallName) &&
+        (q.keyword.isEmpty || '${r.name} ${r.category} ${r.description}'.toLowerCase().contains(q.keyword)))
+      .map((r) => r.toModel()).toList();
+    all.sort((a,b) {
+      final v = a.price.compareTo(b.price);
+      return v == 0 ? a.id.compareTo(b.id) : q.sort == AiCatalogSort.priceAsc ? v : -v;
+    });
+    return AiCatalogSelection(items: all.take(q.limit).toList(),
+      matchingCount: all.length, tieCount: all.isEmpty ? 0 : all.where((r) => r.price == all.first.price).length);
   }
 
   @override

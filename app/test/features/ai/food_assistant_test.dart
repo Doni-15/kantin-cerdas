@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -184,6 +185,31 @@ void main() {
   });
 
   group('UI-AI-001 FoodAssistantPage', () {
+    testWidgets('FIX-004 header remains readable at narrow widths and large text', (tester) async {
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.resetDevicePixelRatio);
+      addTearDown(tester.view.resetPhysicalSize);
+      for (final width in [320.0, 360.0, 412.0]) {
+        tester.view.physicalSize = Size(width, 800);
+        await tester.pumpWidget(MaterialApp(
+          theme: KcTheme.light,
+          builder: (context, child) => MediaQuery(
+            data: MediaQuery.of(context).copyWith(textScaler: const TextScaler.linear(2)),
+            child: child!,
+          ),
+          home: FoodAssistantPage(
+            aiState: const AiAssistantState(),
+            onSendMessage: (_) async => true,
+            onOpenMenuDetail: (_) {},
+          ),
+        ));
+        await tester.pump();
+        expect(find.byIcon(Icons.smart_toy_rounded), findsOneWidget);
+        expect(find.text('Food Assistant'), findsOneWidget);
+        expect(tester.takeException(), isNull);
+      }
+    });
+
     testWidgets(
       'tanpa kuota hardcoded 10/10 bila null, kartu katalog hanya punya Lihat Detail tanpa tambah keranjang',
       (tester) async {
@@ -283,6 +309,28 @@ void main() {
       await tester.pumpAndSettle();
 
       expect(find.text('Menu pedas di bawah 20k'), findsOneWidget);
+    });
+    testWidgets('accepted composer clears immediately and failure preserves newer draft', (tester) async {
+      final result=Completer<bool>();
+      var calls=0;
+      await tester.pumpWidget(_wrap(FoodAssistantPage(
+        aiState:const AiAssistantState(),
+        onSendMessage:(_) async=>false,
+        onSendWithAdmission:(text,accepted){
+          calls++;accepted();return result.future;
+        },
+        onOpenMenuDetail:(_){},
+      )));
+      await tester.enterText(find.byType(TextField),'first message');
+      await tester.tap(find.byTooltip('Kirim pertanyaan'));
+      await tester.pump();
+      expect(tester.widget<TextField>(find.byType(TextField)).controller!.text,isEmpty);
+      await tester.enterText(find.byType(TextField),'new draft');
+      expect(calls,1);
+      result.complete(false);
+      await tester.pumpAndSettle();
+      expect(tester.widget<TextField>(find.byType(TextField)).controller!.text,'new draft');
+      expect(find.textContaining('Coba lagi'),findsOneWidget);
     });
   });
 }

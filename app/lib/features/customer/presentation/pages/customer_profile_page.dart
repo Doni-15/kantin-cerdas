@@ -121,7 +121,7 @@ class CustomerProfilePage extends StatelessWidget {
                               ),
                             ),
                             const SizedBox(height: 2),
-                            Text(
+                            SelectableText(
                               account.email,
                               style: textTheme.bodySmall?.copyWith(
                                 color: colors.onSurfaceVariant,

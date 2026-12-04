@@ -1,5 +1,3 @@
-import 'dart:async';
-
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
@@ -71,20 +69,20 @@ class AppOrderNotificationWiring {
       return;
     }
 
+    final refreshes = <Future<void>>[];
     if (account.role == KcAccountRole.customer ||
         account.role == KcAccountRole.owner) {
       final customerOrders = ref.read(
         customerOrdersControllerProvider.notifier,
       );
-      unawaited(customerOrders.loadActive());
-      unawaited(customerOrders.loadHistory());
+      refreshes.add(customerOrders.loadActive());
+      refreshes.add(customerOrders.loadHistory());
     }
     if (account.role == KcAccountRole.owner) {
-      unawaited(
-        ref.read(ownerDashboardControllerProvider.notifier).loadDashboard(),
-      );
-      unawaited(ref.read(ownerOrdersControllerProvider.notifier).loadOrders());
+      refreshes.add(ref.read(ownerDashboardControllerProvider.notifier).loadDashboard());
+      refreshes.add(ref.read(ownerOrdersControllerProvider.notifier).loadOrders());
     }
+    await Future.wait(refreshes);
   }
 
   void _showForegroundBanner(

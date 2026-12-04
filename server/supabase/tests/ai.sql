@@ -180,3 +180,5 @@ end;
 $$;
 
 rollback;
+
+\ir ai_catalog_intent.sql

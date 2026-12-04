@@ -153,7 +153,10 @@ void main() {
     test(
       'AiService preserves catalog fallback when Gemini transport receives a redirect response',
       () async {
+        var redirectCalls = 0;
         final redirectClient = MockClient((req) async {
+          redirectCalls++;
+          expect(req.url.host, 'generativelanguage.googleapis.com');
           expect(req.followRedirects, isFalse);
           return http.Response(
             '',
@@ -183,9 +186,11 @@ void main() {
 
         final result = await service.chat(
           '11111111-1111-1111-1111-111111111111',
-          message: 'Cari nasi goreng di bawah 20000',
+          message:
+              'Cari nasi goreng yang cocok untuk makan siang di bawah 20000',
         );
 
+        expect(redirectCalls, 1);
         expect(result.status, AiResponseStatus.aiUnavailable);
         expect(result.fallbackUsed, isTrue);
         expect(result.fallbackReason, 'serverError');

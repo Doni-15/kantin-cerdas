@@ -50,12 +50,15 @@ class AiProviderReply {
     required this.recommendedMenuIds,
     required this.isGeneralCulinary,
     required this.hasUncertaintyNotice,
+    this.recommendationReasons = const {},
   });
 
   final String replyText;
   final List<String> recommendedMenuIds;
   final bool isGeneralCulinary;
   final bool hasUncertaintyNotice;
+  /// Model-selected reasons. The service independently verifies all predicates.
+  final Map<String, List<String>> recommendationReasons;
 }
 
 abstract class AiProvider {
