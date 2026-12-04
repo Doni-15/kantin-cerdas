@@ -205,7 +205,12 @@ class HttpCustomerRepository implements CustomerRepository {
         deduplicate: true,
       ),
     );
-    return CustomerStallDetailDto.fromJson(data);
+    final detail = CustomerStallDetailDto.fromJson(data);
+    if (detail.stall.id != stallId ||
+        detail.menus.any((menu) => menu.stallId.isNotEmpty && menu.stallId != stallId)) {
+      throw KcApiException.invalidResponse();
+    }
+    return detail;
   }
 
   @override

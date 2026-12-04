@@ -47,7 +47,7 @@ class AiInputGuard {
     final sensitive = _hasSensitiveData(normalized);
     final txAttempt = _isTransactionAttempt(lower);
     final allergenOrNutrition = _isAllergenOrNutritionQuery(lower);
-    final generalCulinary = _isGeneralCulinaryQuery(lower);
+    final generalCulinary = !sensitive && !txAttempt && _isGeneralCulinaryQuery(lower, effectiveBudget);
     final includeUnavailable =
         explicitIncludeUnavailable == true || _requestsUnavailableInfo(lower);
 
@@ -75,9 +75,7 @@ class AiInputGuard {
         RegExp(
           r'\b(pasti aman|dijamin aman|bebas alergen|100% bebas|bebas kacang|bebas gluten|pasti halal|terbukti alergi aman)\b',
           caseSensitive: false,
-        ).hasMatch(lower) &&
-        !lower.contains('tidak dapat menjamin') &&
-        !lower.contains('belum tersedia terverifikasi');
+        ).hasMatch(lower);
 
     if (unsafeGuarantee) {
       safeText =
@@ -104,10 +102,15 @@ class AiInputGuard {
       final base = int.tryParse(rawDigits);
       if (base == null || base <= 0) continue;
       final suffix = (match.group(3) ?? '').toLowerCase();
-      final value = (suffix == 'rb' || suffix == 'ribu' || suffix == 'k')
+      var value = (suffix == 'rb' || suffix == 'ribu' || suffix == 'k')
           ? base * 1000
           : base;
       if (value >= 1000 && value <= 100000000) {
+        final operator = (match.group(1) ?? '').trim();
+        if (operator == 'di bawah' || operator == 'dibawah' ||
+            operator == 'under' || operator == '<') {
+          value -= 1;
+        }
         if (lowest == null || value < lowest) lowest = value;
       }
     }
@@ -119,6 +122,10 @@ class AiInputGuard {
     if (_phonePattern.hasMatch(text)) return true;
     if (_longDigitPattern.hasMatch(text)) return true;
     if (_secretKeywordPattern.hasMatch(text)) return true;
+    if (RegExp(r'\b(nama saya|alamat saya|nim saya|saya (alergi|menderita|didiagnosis)|riwayat medis)\b',
+        caseSensitive: false).hasMatch(text)) {
+      return true;
+    }
     return false;
   }
 
@@ -130,8 +137,13 @@ class AiInputGuard {
     return _foodSafetyPattern.hasMatch(lower);
   }
 
-  static bool _isGeneralCulinaryQuery(String lower) {
-    return _generalCulinaryPattern.hasMatch(lower);
+  static bool _isGeneralCulinaryQuery(String lower, int? budget) {
+    // Explicit catalog context wins over overlapping knowledge words.
+    if (budget != null || _catalogContextPattern.hasMatch(lower)) {
+      return false;
+    }
+    return _generalCulinaryPattern.hasMatch(lower) ||
+        _knowledgeQuestionPattern.hasMatch(lower);
   }
 
   static bool _requestsUnavailableInfo(String lower) {
@@ -150,7 +162,7 @@ class AiInputGuard {
 }
 
 final _budgetPattern = RegExp(
-  r'(rp\.?\s*|maks(?:imal)?\s*|max\s*|budget\s*|anggaran\s*|dibawah\s*|di bawah\s*|under\s*|<=?\s*)(\d[\d.,]*)\s*(rb|ribu|k)?\b',
+  r'(rp\.?\s*|maks(?:imal)?\s*|max\s*|budget\s*|anggaran\s*|dibawah\s*|di bawah\s*|under\s*|<=?\s*)(?:rp\.?\s*)?(\d[\d.,]*)\s*(rb|ribu|k)?\b',
   caseSensitive: false,
 );
 
@@ -176,6 +188,16 @@ final _foodSafetyPattern = RegExp(
 
 final _generalCulinaryPattern = RegExp(
   r'\b(resep|cara membuat|cara masak|tips masak|bumbu|ide masakan|ide makanan|pengetahuan kuliner|memasak)\b',
+  caseSensitive: false,
+);
+
+// Limited knowledge question forms, not a food-name taxonomy.
+final _knowledgeQuestionPattern = RegExp(
+  r'^(?:apa (?:itu|perbedaan|beda|arti)|apakah perbedaan|(?:dari mana|darimana) asal|mengapa|kenapa)\s+\S',
+  caseSensitive: false,
+);
+final _catalogContextPattern = RegExp(
+  r'\b(kantin|katalog|tersedia|stok|harga|termahal|termurah|paling mahal|paling murah)\b',
   caseSensitive: false,
 );
 

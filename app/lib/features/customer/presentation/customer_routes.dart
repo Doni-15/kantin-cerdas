@@ -1,6 +1,12 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import 'package:kantin_cerdas/core/network/kc_api_exception.dart';
+import 'package:kantin_cerdas/features/auth/application/auth_controller.dart';
+import 'package:kantin_cerdas/core/router/kc_role_router.dart';
+import 'package:kantin_cerdas/core/config/app_config.dart';
+import 'package:kantin_cerdas/features/customer/application/customer_stall_detail_cache.dart';
+import 'package:kantin_cerdas/features/customer/presentation/stall_detail_loader.dart';
 import 'package:kantin_cerdas/features/customer/application/customer_controllers.dart';
 import 'package:kantin_cerdas/features/customer/application/customer_media.dart';
 import 'package:kantin_cerdas/features/customer/application/customer_state.dart';
@@ -10,7 +16,10 @@ import 'package:kantin_cerdas/features/customer/presentation/pages/stall_detail_
 import 'package:kantin_cerdas/shared/widgets/kc_async_route_loader.dart';
 
 MaterialPageRoute<void> customerStallDetailRoute({
-  required Future<CustomerStallDetailDto> Function() load,
+  required String stallId,
+  required Future<StallSnapshot> Function(bool force) load,
+  required StallSnapshot? Function() peek,
+  required bool Function() isCurrent,
   required Future<void> Function() onOpenCart,
   required ValueChanged<String> onOpenMenuDetail,
   required Future<void> Function(
@@ -21,10 +30,22 @@ MaterialPageRoute<void> customerStallDetailRoute({
   )
   adjustMenu,
 }) => MaterialPageRoute<void>(
-  builder: (_) => KcAsyncRouteLoader<CustomerStallDetailDto>(
-    load: load,
-    loadingMessage: 'Memuat detail kantin...',
-    builder: (ctx, detail, reload) => Consumer(
+  builder: (_) => Consumer(builder: (_, ref, _) {
+    ref.watch(authControllerProvider.select((s)=>(s.account?.id,s.account?.role,s.isLoggingOut)));
+    ref.watch(kcOwnerInCustomerModeProvider);
+    ref.watch(kcAppConfigProvider);
+    if (!isCurrent()) return const Scaffold(body:Center(child:Text('Sesi telah berubah.')));
+    return StallDetailLoader(
+    key: ValueKey(stallId), peek:peek, isCurrent:isCurrent,
+    load:(force) async {
+      final snapshot=await load(force);
+      final detail=snapshot.detail;
+      if(detail.stall.id!=stallId || detail.menus.any((m)=>m.stallId.isNotEmpty && m.stallId!=stallId)) {
+        throw KcApiException.invalidResponse();
+      }
+      return snapshot;
+    },
+    builder: (ctx, detail, reload, refreshing, error) => Consumer(
       builder: (innerCtx, ref, _) {
         ref.listen<CustomerCartState>(customerCartControllerProvider, (
           prev,
@@ -42,6 +63,7 @@ MaterialPageRoute<void> customerStallDetailRoute({
 
         final cartState = ref.watch(customerCartControllerProvider);
         return StallDetailPage(
+          key: ValueKey(detail.stall.id),
           detail: detail,
           stallPhotoProvider: detail.stall.hasPhoto
               ? ref
@@ -63,10 +85,13 @@ MaterialPageRoute<void> customerStallDetailRoute({
           onDecrementMenu: (menu) =>
               adjustMenu(innerCtx, detail.stall, menu, -1),
           onRetry: reload,
+          isLoading: refreshing,
+          errorMessage: error,
         );
       },
     ),
-  ),
+  );
+  }),
 );
 
 MaterialPageRoute<void> customerMenuDetailRoute({

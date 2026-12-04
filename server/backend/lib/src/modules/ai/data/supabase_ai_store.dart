@@ -2,11 +2,12 @@ import 'package:http/http.dart' as http;
 import 'package:kantin_cerdas_backend/src/infrastructure/supabase/supabase_client_factory.dart';
 import 'package:kantin_cerdas_backend/src/infrastructure/supabase/supabase_rpc_helper.dart';
 import 'package:kantin_cerdas_backend/src/modules/ai/domain/ai_errors.dart';
+import 'package:kantin_cerdas_backend/src/modules/ai/domain/ai_catalog_query.dart';
 import 'package:kantin_cerdas_backend/src/modules/ai/domain/ai_models.dart';
 import 'package:kantin_cerdas_backend/src/modules/ai/domain/ai_store.dart';
 import 'package:supabase/supabase.dart';
 
-class SupabaseAiStore implements AiStore {
+class SupabaseAiStore implements AiStore, AiStructuredCatalogStore {
   const SupabaseAiStore(this._factory, {this._httpClient});
 
   final SupabaseClientFactory _factory;
@@ -75,6 +76,26 @@ class SupabaseAiStore implements AiStore {
       'p_limit': limit,
     });
     return _decodeRecommendations(map['items']);
+  }
+
+  @override
+  Future<AiCatalogSelection> selectCatalog(AiCatalogQuery query) async {
+    final map = await _rpcObject('kc_ai_select_catalog', {
+      'p_query': query.keyword,
+      'p_category': query.category,
+      'p_stall_name': query.stallName,
+      'p_max_price': query.maxPrice,
+      'p_sort': query.sort.name,
+      'p_limit': query.limit,
+      'p_extreme': query.extreme,
+      'p_include_unavailable': query.includeUnavailable,
+    });
+    return AiCatalogSelection(
+      items: _decodeRecommendations(map['items']),
+      matchingCount: (map['matching_count'] as num).toInt(),
+      tieCount: (map['tie_count'] as num).toInt(),
+      clarification: map['clarification'] as String?,
+    );
   }
 
   @override

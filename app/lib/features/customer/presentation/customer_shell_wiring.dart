@@ -3,9 +3,14 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import 'package:kantin_cerdas/core/config/app_config.dart';
+import 'package:kantin_cerdas/core/network/kc_api_exception.dart';
+import 'package:kantin_cerdas/core/router/kc_role_router.dart';
+import 'package:kantin_cerdas/core/session/kc_session_epoch.dart';
 import 'package:kantin_cerdas/features/auth/application/auth_controller.dart';
 import 'package:kantin_cerdas/features/auth/application/auth_state.dart';
 import 'package:kantin_cerdas/features/customer/application/customer_controllers.dart';
+import 'package:kantin_cerdas/features/customer/application/customer_stall_detail_cache.dart';
 import 'package:kantin_cerdas/features/customer/application/customer_state.dart';
 import 'package:kantin_cerdas/features/customer/data/repositories/customer_repository.dart';
 import 'package:kantin_cerdas/features/customer/presentation/cart_route.dart';
@@ -44,12 +49,36 @@ class CustomerShellWiring {
 
   void pushStallDetail(CatalogStallDto stall) {
     final ref = readRef();
+    final account = ref.read(authControllerProvider).account;
+    final epoch = ref.read(kcSessionEpochProvider);
+    final generation = epoch.current;
+    final origin = ref.read(kcAppConfigProvider).apiBaseUrl;
+    final customerMode = ref.read(kcOwnerInCustomerModeProvider);
+    if (account == null || !epoch.isValid(generation, expectedAccountId: account.id)) return;
+    bool isCurrent() {
+      if (!isMounted() || !epoch.isValid(generation, expectedAccountId: account.id)) return false;
+      final auth = ref.read(authControllerProvider);
+      final current = auth.account;
+      return !auth.isLoggingOut && current?.id == account.id && current?.role == account.role &&
+          ref.read(kcOwnerInCustomerModeProvider) == customerMode &&
+          ref.read(kcAppConfigProvider).apiBaseUrl == origin;
+    }
+    final cache = ref.read(customerStallDetailCacheProvider);
+    final cacheKey = (origin:origin,account:account.id,role:'${account.role.name}:$customerMode',
+      epoch:generation,stallId:stall.id);
     unawaited(ref.read(customerCartControllerProvider.notifier).ensureLoaded());
     readNavigator()?.push<void>(
       customerStallDetailRoute(
-        load: () => ref
-            .read(customerRepositoryProvider)
-            .getStallDetail(bearerToken: _bearer, stallId: stall.id),
+        stallId: stall.id,
+        isCurrent: isCurrent,
+        peek: () => isCurrent() ? cache.peek(cacheKey) : null,
+        load: (force) => cache.load(cacheKey, () async {
+          if (!isCurrent()) throw KcApiException.invalidResponse();
+          final result = await ref.read(customerRepositoryProvider)
+              .getStallDetail(bearerToken: _bearer, stallId: stall.id);
+          if (!isCurrent()) throw KcApiException.invalidResponse();
+          return result;
+        },isCurrent:isCurrent,force:force),
         onOpenCart: pushCart,
         onOpenMenuDetail: pushMenuDetailById,
         adjustMenu: (context, s, m, delta) =>

@@ -93,6 +93,21 @@ AiProviderReply parseGeminiStructuredResponse(String rawBody) {
     }
   }
 
+  // Unknown reason codes and arbitrary text are never rendered. Bound both axes.
+  final reasons = <String, List<String>>{};
+  final rawReasons = structured['recommendation_reasons'];
+  if (rawReasons is Map) {
+    for (final entry in rawReasons.entries.take(16)) {
+      final key = entry.key;
+      final value = entry.value;
+      if (key is String && _uuidPattern.hasMatch(key) && value is List) {
+        reasons[key] = value.whereType<String>().where((code) =>
+            const {'within_budget', 'available_now', 'lower_price', 'compare_options'}
+                .contains(code)).take(4).toSet().toList();
+      }
+    }
+  }
+
   return AiProviderReply(
     replyText: summaryText.length > 2000
         ? summaryText.substring(0, 2000)
@@ -100,6 +115,7 @@ AiProviderReply parseGeminiStructuredResponse(String rawBody) {
     recommendedMenuIds: recommendedIds,
     isGeneralCulinary: structured['is_general_culinary'] == true,
     hasUncertaintyNotice: structured['has_uncertainty_notice'] == true,
+    recommendationReasons: reasons,
   );
 }
 

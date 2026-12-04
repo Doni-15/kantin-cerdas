@@ -33,6 +33,7 @@ class EditProfileSettingsPage extends StatefulWidget {
     this.onRequestPasswordReset,
     this.onChangeEmail,
     this.onChangePassword,
+    this.onDiscardDraft,
   });
 
   final AuthAccountDto account;
@@ -50,6 +51,7 @@ class EditProfileSettingsPage extends StatefulWidget {
   final VoidCallback? onRequestPasswordReset;
   final KcChangeCredential? onChangeEmail;
   final KcChangeCredential? onChangePassword;
+  final VoidCallback? onDiscardDraft;
 
   @override
   State<EditProfileSettingsPage> createState() =>
@@ -59,7 +61,11 @@ class EditProfileSettingsPage extends StatefulWidget {
 class _EditProfileSettingsPageState extends State<EditProfileSettingsPage> {
   final _formKey = GlobalKey<FormState>();
   late final TextEditingController _nameController;
-  late ProfileSettingsSection _section;
+  bool _allowExit = false;
+  bool _confirmingExit = false;
+  bool _saveRequested = false;
+  bool _saved = false;
+  bool get _dirty => _hasNameChanged || widget.hasPendingPhoto;
   bool _isConfirmingPhoto = false;
 
   String get _initialName =>
@@ -70,10 +76,9 @@ class _EditProfileSettingsPageState extends State<EditProfileSettingsPage> {
   @override
   void initState() {
     super.initState();
-    _section = widget.initialSection;
     _nameController = TextEditingController(text: _initialName)
       ..addListener(() {
-        if (mounted) setState(() {});
+        if (mounted) setState(() {_saved=false;});
       });
   }
 
@@ -81,6 +86,30 @@ class _EditProfileSettingsPageState extends State<EditProfileSettingsPage> {
   void dispose() {
     _nameController.dispose();
     super.dispose();
+  }
+
+  @override
+  void didUpdateWidget(covariant EditProfileSettingsPage oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (_saveRequested && oldWidget.isSaving && !widget.isSaving) {
+      _saveRequested=false;
+      _saved = widget.errorMessage == null && !_dirty;
+    }
+  }
+
+  Future<void> _confirmDiscard() async {
+    if (_confirmingExit || widget.isSaving || widget.isLoggingOut || !_dirty) return;
+    _confirmingExit=true;
+    try {
+      final confirmed=await KcConfirmSheet.show(context,title:'Buang perubahan profil?',
+        description:'Nama dan foto yang belum disimpan akan dibuang.',
+        confirmLabel:'Buang perubahan',cancelLabel:'Tetap di sini',isDestructive:true);
+      if(confirmed!=true || !mounted)return;
+      widget.onDiscardDraft?.call();
+      setState(()=>_allowExit=true);
+      await WidgetsBinding.instance.endOfFrame;
+      if(mounted) Navigator.of(context).pop();
+    } finally {_confirmingExit=false;}
   }
 
   Future<void> _handleChangePhoto() async {
@@ -109,6 +138,8 @@ class _EditProfileSettingsPageState extends State<EditProfileSettingsPage> {
   void _handleSave() {
     if (widget.isSaving || !(_hasNameChanged || widget.hasPendingPhoto)) return;
     if (!(_formKey.currentState?.validate() ?? false)) return;
+    if (widget.onSaveName == null) return;
+    setState((){_saveRequested=true;_saved=false;});
     widget.onSaveName?.call(_nameController.text.trim());
   }
 
@@ -117,11 +148,16 @@ class _EditProfileSettingsPageState extends State<EditProfileSettingsPage> {
     final theme = Theme.of(context);
     final colors = theme.colorScheme;
     final textTheme = theme.textTheme;
-    final isEdit = _section == ProfileSettingsSection.editProfile;
+    final isEdit = widget.initialSection == ProfileSettingsSection.editProfile;
 
     return KcLogoutGuard(
       isLoggingOut: widget.isLoggingOut,
-      child: Scaffold(
+      child: PopScope<void>(
+        canPop: !isEdit || (!widget.isSaving && (!_dirty || _allowExit)),
+        onPopInvokedWithResult: (didPop, _) {
+          if(!didPop && isEdit) _confirmDiscard();
+        },
+        child: Scaffold(
         backgroundColor: colors.surface,
         appBar: AppBar(title: Text(isEdit ? 'Edit Profil' : 'Pengaturan')),
         body: SafeArea(
@@ -131,22 +167,6 @@ class _EditProfileSettingsPageState extends State<EditProfileSettingsPage> {
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
-                SegmentedButton<ProfileSettingsSection>(
-                  segments: const [
-                    ButtonSegment(
-                      value: ProfileSettingsSection.editProfile,
-                      label: Text('Edit Profil'),
-                    ),
-                    ButtonSegment(
-                      value: ProfileSettingsSection.settings,
-                      label: Text('Pengaturan'),
-                    ),
-                  ],
-                  selected: {_section},
-                  onSelectionChanged: (values) =>
-                      setState(() => _section = values.first),
-                ),
-                const SizedBox(height: KcSpacing.lg),
                 if (isEdit)
                   _buildEditProfile(colors: colors, textTheme: textTheme)
                 else
@@ -155,6 +175,7 @@ class _EditProfileSettingsPageState extends State<EditProfileSettingsPage> {
             ),
           ),
         ),
+      ),
       ),
     );
   }
@@ -206,12 +227,11 @@ class _EditProfileSettingsPageState extends State<EditProfileSettingsPage> {
                 (v ?? '').trim().isEmpty ? 'Nama lengkap wajib diisi.' : null,
           ),
           const SizedBox(height: KcSpacing.md),
-          KcFormField(
-            label: 'Email',
-            initialValue: widget.account.email,
-            enabled: false,
-            readOnly: true,
-          ),
+          Text('Email',style:textTheme.labelMedium),
+          const SizedBox(height:KcSpacing.xs),
+          SelectableText(widget.account.email,style:textTheme.bodyMedium),
+          const SizedBox(height:KcSpacing.xs),
+          Text('Email login dikelola melalui Pengaturan.',style:textTheme.bodySmall),
           if (widget.errorMessage != null &&
               widget.errorMessage!.trim().isNotEmpty) ...[
             const SizedBox(height: KcSpacing.md),
@@ -230,11 +250,15 @@ class _EditProfileSettingsPageState extends State<EditProfileSettingsPage> {
             ),
           ],
           const SizedBox(height: KcSpacing.lg),
+          if (_saved) Text('Perubahan telah disimpan.',style:textTheme.bodyMedium),
+          if (!_dirty && !_saved) Text('Belum ada perubahan.',style:textTheme.bodySmall),
+          if (_nameController.text.trim().isEmpty) Text('Nama lengkap wajib diisi.',style:textTheme.bodySmall?.copyWith(color:colors.error)),
+          const SizedBox(height:KcSpacing.xs),
           KcPrimaryButton(
             label: 'Simpan Perubahan',
             loadingLabel: 'Menyimpan...',
             isLoading: widget.isSaving,
-            onPressed: (_hasNameChanged || widget.hasPendingPhoto)
+            onPressed: _dirty && _nameController.text.trim().isNotEmpty && widget.onSaveName!=null
                 ? _handleSave
                 : null,
           ),
@@ -296,7 +320,7 @@ class _EditProfileSettingsPageState extends State<EditProfileSettingsPage> {
               children: [
                 if (widget.account.canManageCredentials) ...[
                   Text(
-                    'Akun ini menggunakan email dan password.',
+                    'Ubah password atau email login dengan password saat ini.',
                     style: textTheme.bodyMedium,
                   ),
                   const SizedBox(height: KcSpacing.sm),
@@ -305,6 +329,9 @@ class _EditProfileSettingsPageState extends State<EditProfileSettingsPage> {
                     onChangePassword: widget.onChangePassword,
                     isDisabled: widget.isLoggingOut,
                   ),
+                  const SizedBox(height:KcSpacing.sm),
+                  Text('Lupa password? Pemulihan melalui email akan mengakhiri sesi perangkat ini.',
+                    style:textTheme.bodySmall?.copyWith(color:colors.onSurfaceVariant)),
                   ConstrainedBox(
                     constraints: const BoxConstraints(
                       minHeight: KcSizes.minimumTouchTarget,

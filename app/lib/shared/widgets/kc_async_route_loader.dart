@@ -12,11 +12,13 @@ class KcAsyncRouteLoader<T> extends ConsumerStatefulWidget {
   const KcAsyncRouteLoader({
     super.key,
     required this.load,
+    this.resourceIdentity,
     required this.loadingMessage,
     required this.builder,
   });
 
   final Future<T> Function() load;
+  final Object? resourceIdentity;
   final String loadingMessage;
   final Widget Function(BuildContext context, T data, VoidCallback reload)
   builder;
@@ -36,6 +38,18 @@ class _KcAsyncRouteLoaderState<T> extends ConsumerState<KcAsyncRouteLoader<T>> {
   void initState() {
     super.initState();
     unawaited(_fetch());
+  }
+
+  @override
+  void didUpdateWidget(covariant KcAsyncRouteLoader<T> oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.resourceIdentity != widget.resourceIdentity) {
+      _fetchSeq++;
+      _data = null;
+      _error = null;
+      _loading = true;
+      unawaited(_fetch());
+    }
   }
 
   Future<void> _fetch() async {

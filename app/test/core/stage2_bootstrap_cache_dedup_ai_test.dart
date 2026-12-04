@@ -462,6 +462,9 @@ void main() {
               kcHttpTransportProvider.overrideWithValue(transport),
               kcSessionStorageProvider.overrideWithValue(sessionStorage),
               kcAiChatStorageProvider.overrideWithValue(chatStorage),
+              aiStatusClockProvider.overrideWithValue(
+                () => DateTime.utc(2026, 11, 28, 8),
+              ),
               kcSseClientProvider.overrideWithValue(_IdleSseClient()),
               notificationsRepositoryProvider.overrideWithValue(
                 _NoopNotificationsRepo(),

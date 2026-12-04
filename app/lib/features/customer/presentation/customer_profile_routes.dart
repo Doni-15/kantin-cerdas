@@ -38,14 +38,20 @@ void pushCustomerEditProfileSettings({
   required VoidCallback onRequestPasswordReset,
 }) {
   final auth = ref.read(authControllerProvider.notifier);
-  auth.discardProfileDraft();
+  final epoch=ref.read(kcSessionEpochProvider);
+  final generation=epoch.current;
+  bool current()=>isMounted() && epoch.isValid(generation,expectedAccountId:account.id);
+
   readNavigator()?.push<void>(
     MaterialPageRoute<void>(
       builder: (_) => Consumer(
         builder: (ctx, ref, _) {
           final themeMode = ref.watch(kcThemeModeProvider);
           final authState = ref.watch(authControllerProvider);
-          final currentAccount = authState.account ?? account;
+          final currentAccount = authState.account;
+          if(!current() || currentAccount==null || currentAccount.id!=account.id) {
+            return const Scaffold(body:Center(child:Text('Sesi telah berubah.')));
+          }
           return EditProfileSettingsPage(
             account: currentAccount,
             themeMode: themeMode,
@@ -60,8 +66,9 @@ void pushCustomerEditProfileSettings({
                 authState.pendingPhotoBytes == null,
             isSaving: authState.isUploadingPhoto || authState.isPickingPhoto,
             errorMessage: authState.errorMessage,
-            onChangePhotoPressed: auth.pickProfilePhoto,
-            onSaveName: auth.saveEditedProfile,
+            onChangePhotoPressed: () { if(current()) auth.pickProfilePhoto(); },
+            onSaveName: (name) { if(current()) auth.saveEditedProfile(name); },
+            onDiscardDraft: () { if(current()) auth.discardProfileDraft(); },
             onChangeEmail: _scopedCredentialChange(
               ref: ref,
               isMounted: isMounted,

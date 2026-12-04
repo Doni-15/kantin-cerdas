@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import 'package:kantin_cerdas/core/network/kc_api_exception.dart';
@@ -6,12 +8,23 @@ import 'package:kantin_cerdas/features/auth/application/auth_session_access.dart
 import 'package:kantin_cerdas/features/customer/application/customer_state.dart';
 import 'package:kantin_cerdas/features/customer/data/repositories/customer_repository.dart';
 
+class _OrdersFlight {
+  _OrdersFlight(this.token);
+  String token;
+  bool trailing=false;
+  final completion=Completer<void>();
+}
+
 class CustomerOrdersController extends Notifier<CustomerOrdersState> {
   DateTime? _activeLoadedAt;
   DateTime? _historyLoadedAt;
+  final _flights=<({int epoch,String scope}),_OrdersFlight>{};
+  int _generation=0;
 
   @override
   CustomerOrdersState build() {
+    _generation++;
+    _flights.clear();
     _activeLoadedAt = null;
     _historyLoadedAt = null;
     return const CustomerOrdersState();
@@ -30,7 +43,7 @@ class CustomerOrdersController extends Notifier<CustomerOrdersState> {
         DateTime.now().difference(loadedAt) < staleAfter) {
       return;
     }
-    await loadActive(bearerToken: bearerToken);
+    await _refresh('active',bearerToken:bearerToken,authoritative:false);
   }
 
   Future<void> ensureHistoryLoaded({
@@ -44,68 +57,68 @@ class CustomerOrdersController extends Notifier<CustomerOrdersState> {
         DateTime.now().difference(loadedAt) < staleAfter) {
       return;
     }
-    await loadHistory(bearerToken: bearerToken);
+    await _refresh('history',bearerToken:bearerToken,authoritative:false);
   }
 
-  Future<void> loadActive({String? bearerToken}) async {
-    final epoch = ref.read(kcSessionEpochProvider);
-    if (epoch.isTerminating) return;
-    final token = bearerToken ?? readAuthBearer(ref);
-    if (token == null || token.isEmpty) return;
-    final capturedEpoch = epoch.current;
-    state = state.copyWith(isLoadingActive: true, errorMessage: null);
-    try {
-      final res = await _repo.listOrders(bearerToken: token, scope: 'active');
-      if (!isAuthEpochActive(ref, capturedEpoch)) return;
-      _activeLoadedAt = DateTime.now();
-      state = state.copyWith(
-        activeOrders: res.items,
-        isLoadingActive: false,
-        hasLoadedActive: true,
-      );
-    } on KcApiException catch (error) {
-      if (!isAuthEpochActive(ref, capturedEpoch)) return;
-      state = state.copyWith(
-        isLoadingActive: false,
-        errorMessage: error.safeUserMessage,
-      );
-    } catch (_) {
-      if (!isAuthEpochActive(ref, capturedEpoch)) return;
-      state = state.copyWith(
-        isLoadingActive: false,
-        errorMessage: 'Gagal memuat pesanan aktif. Coba lagi.',
-      );
+  Future<void> loadActive({String? bearerToken}) =>
+      _refresh('active',bearerToken:bearerToken,authoritative:true);
+  Future<void> loadHistory({String? bearerToken}) =>
+      _refresh('history',bearerToken:bearerToken,authoritative:true);
+
+  Future<void> _refresh(String scope,{String? bearerToken,required bool authoritative}) {
+    final epoch=ref.read(kcSessionEpochProvider);
+    final token=bearerToken??readAuthBearer(ref);
+    if(epoch.isTerminating || token==null || token.isEmpty)return Future.value();
+    final key=(epoch:epoch.current,scope:scope);
+    final pending=_flights[key];
+    if(pending!=null) {
+      if(authoritative) {
+        pending.trailing=true;
+        pending.token=token;
+      }
+      return pending.completion.future;
     }
+    final flight=_OrdersFlight(token);
+    _flights[key]=flight;
+    final generation=_generation;
+    unawaited(_drain(key,flight,generation));
+    return flight.completion.future;
   }
 
-  Future<void> loadHistory({String? bearerToken}) async {
-    final epoch = ref.read(kcSessionEpochProvider);
-    if (epoch.isTerminating) return;
-    final token = bearerToken ?? readAuthBearer(ref);
-    if (token == null || token.isEmpty) return;
-    final capturedEpoch = epoch.current;
-    state = state.copyWith(isLoadingHistory: true, errorMessage: null);
+  Future<void> _drain(({int epoch,String scope}) key,_OrdersFlight flight,int generation) async {
+    bool current()=>_generation==generation && isAuthEpochActive(ref,key.epoch);
     try {
-      final res = await _repo.listOrders(bearerToken: token, scope: 'history');
-      if (!isAuthEpochActive(ref, capturedEpoch)) return;
-      _historyLoadedAt = DateTime.now();
-      state = state.copyWith(
-        historyOrders: res.items,
-        isLoadingHistory: false,
-        hasLoadedHistory: true,
-      );
-    } on KcApiException catch (error) {
-      if (!isAuthEpochActive(ref, capturedEpoch)) return;
-      state = state.copyWith(
-        isLoadingHistory: false,
-        errorMessage: error.safeUserMessage,
-      );
-    } catch (_) {
-      if (!isAuthEpochActive(ref, capturedEpoch)) return;
-      state = state.copyWith(
-        isLoadingHistory: false,
-        errorMessage: 'Gagal memuat riwayat pesanan. Coba lagi.',
-      );
+      do {
+        flight.trailing=false;
+        if(!current())return;
+        final active=key.scope=='active';
+        state=active?state.copyWith(isLoadingActive:true,errorMessage:null)
+            :state.copyWith(isLoadingHistory:true,errorMessage:null);
+        try {
+          final res=await _repo.listOrders(bearerToken:flight.token,scope:key.scope);
+          if(!current())return;
+          if(active) {
+            _activeLoadedAt=DateTime.now();
+            state=state.copyWith(activeOrders:res.items,isLoadingActive:false,hasLoadedActive:true);
+          } else {
+            _historyLoadedAt=DateTime.now();
+            state=state.copyWith(historyOrders:res.items,isLoadingHistory:false,hasLoadedHistory:true);
+          }
+        } catch(error) {
+          if(!current())return;
+          final message=error is KcApiException?error.safeUserMessage:'Gagal memuat pesanan. Coba lagi.';
+          if(active) {
+            _activeLoadedAt=null;
+            state=state.copyWith(isLoadingActive:false,errorMessage:message);
+          } else {
+            _historyLoadedAt=null;
+            state=state.copyWith(isLoadingHistory:false,errorMessage:message);
+          }
+        }
+      } while(flight.trailing && current());
+    } finally {
+      if(identical(_flights[key],flight))_flights.remove(key);
+      if(!flight.completion.isCompleted)flight.completion.complete();
     }
   }
 

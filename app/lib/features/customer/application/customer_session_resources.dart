@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import 'package:kantin_cerdas/features/customer/application/customer_controllers.dart';
+import 'package:kantin_cerdas/features/customer/application/customer_stall_detail_cache.dart';
 import 'package:kantin_cerdas/features/customer/application/customer_media.dart';
 
 void preloadCustomerSessionResources(WidgetRef ref, {bool includeCart = true}) {
@@ -13,6 +14,7 @@ void preloadCustomerSessionResources(WidgetRef ref, {bool includeCart = true}) {
 }
 
 void resetCustomerSessionResources(WidgetRef ref) {
+  ref.invalidate(customerStallDetailCacheProvider);
   ref.invalidate(customerHomeControllerProvider);
   ref.invalidate(customerCartControllerProvider);
   ref.invalidate(customerCheckoutControllerProvider);

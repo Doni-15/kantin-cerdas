@@ -59,6 +59,13 @@ Future<void> _tapVisible(WidgetTester tester, Finder finder) async {
 }
 
 void main() {
+  testWidgets('Customer settings has one destination without segmented navigation', (tester) async {
+    await tester.pumpWidget(_settings(role:KcAccountRole.customer));
+    expect(find.byType(SegmentedButton<ProfileSettingsSection>),findsNothing);
+    expect(find.text('Pengaturan'),findsOneWidget);
+    expect(find.textContaining('Lupa password?'),findsOneWidget);
+  });
+
   testWidgets('Email baru meminta password dan menunggu penerimaan server', (
     tester,
   ) async {

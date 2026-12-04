@@ -143,6 +143,9 @@ class _StallDetailPageState extends State<StallDetailPage> {
       appBar: AppBar(
         title: Text(detail?.stall.name ?? 'Detail Kantin'),
         actions: [
+          if (widget.onRetry != null) IconButton(
+            onPressed: widget.isLoading ? null : widget.onRetry,
+            tooltip: 'Perbarui', icon: const Icon(Icons.refresh)),
           IconButton(
             onPressed: widget.onOpenCart,
             tooltip: 'Keranjang',
@@ -236,6 +239,12 @@ class _StallDetailPageState extends State<StallDetailPage> {
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
+                if (widget.isLoading) const LinearProgressIndicator(),
+                if (widget.errorMessage != null) Padding(
+                  padding: const EdgeInsets.only(bottom: 8),
+                  child: Text('Data terakhir · ${widget.errorMessage}',
+                    style: textTheme.bodySmall?.copyWith(color: colors.error)),
+                ),
                 // Baris atas: foto 56x56 kiri + lokasi & (status + Lihat jadwal) kanan
                 Row(
                   crossAxisAlignment: CrossAxisAlignment.center,
