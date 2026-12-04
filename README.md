@@ -5,7 +5,7 @@
   <p>Pesan makanan, pantau status pesanan, lalu ambil dan bayar tunai di stan.</p>
   <p>
     <a href="https://github.com/Doni-15/kantin-cerdas/actions/workflows/ci.yml"><img src="https://github.com/Doni-15/kantin-cerdas/actions/workflows/ci.yml/badge.svg?branch=main" alt="Continuous Integration" /></a>
-    <img src="https://img.shields.io/badge/Release-v2.0.0-2563EB" alt="Release v2.0.0" />
+    <img src="https://img.shields.io/badge/Release-v2.0.1-2563EB" alt="Release v2.0.1" />
     <img src="https://img.shields.io/badge/Platform-Android-3DDC84?logo=android&logoColor=white" alt="Android" />
   </p>
   <p><a href="#fitur">Fitur</a> · <a href="#arsitektur">Arsitektur</a> · <a href="#menjalankan-proyek">Instalasi</a> · <a href="#pengujian">Pengujian</a> · <a href="#dokumentasi">Dokumentasi</a></p>
@@ -229,7 +229,7 @@ Jika kredensial terekspos, segera rotasi atau cabut kredensial tersebut dan bers
 
 ## Pengembangan dan Kontribusi
 
-Branch `main` merupakan jalur integrasi utama, sedangkan [`KantinCerdasv2.0.0`](https://github.com/Doni-15/kantin-cerdas/tree/KantinCerdasv2.0.0) merupakan branch referensi versi 2.0.0. Versi paket Flutter pada `pubspec.yaml` masih `1.0.0+1`; penamaan branch release tidak otomatis mengubah versi APK.
+Branch `main` merupakan jalur integrasi utama, sedangkan [`KantinCerdasv2.0.1`](https://github.com/Doni-15/kantin-cerdas/tree/KantinCerdasv2.0.1) merupakan branch perbaikan versi 2.0.1. Versi paket Flutter adalah `2.0.1+5` dan versi backend adalah `2.0.1`. Versi ini telah lulus local QA dan menunggu verifikasi deployment serta perangkat Android.
 
 Gunakan branch terpisah untuk setiap perubahan, pertahankan batas tanggung jawab modul, tambahkan pengujian yang relevan, dan ajukan Pull Request setelah pemeriksaan lokal selesai. Hindari perubahan langsung pada `main` serta penulisan ulang riwayat bersama.
 
