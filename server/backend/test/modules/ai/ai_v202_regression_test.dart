@@ -126,28 +126,48 @@ void main() {
       },
     );
 
+    test('catalog safety is local even with an enabled provider', () async {
+      final h = AiHarness(
+        respond: (_, _, _) => throw StateError('Must not call provider'),
+      );
+      final result = await h.chat('Apakah fixture aman alergi kacang?');
+      expect(result.status, AiResponseStatus.catalogFallback);
+      expect(result.fallbackReason, 'catalog_food_safety');
+      expect(result.recommendations, isNotEmpty);
+      expect(result.reply, contains('kontaminasi silang'));
+      expect(result.reply, contains('bukan rekomendasi'));
+      expectSafetyNotice(result);
+      final bounded = await h.chat(
+        'Rekomendasi fixture aman alergi kacang maksimal Rp15.000',
+      );
+      expect(bounded.fallbackReason, 'catalog_food_safety');
+      expect(bounded.appliedMaxBudget, 15000);
+      expect(bounded.recommendations, isNotEmpty);
+      expect(
+        bounded.recommendations.every((m) => m.price <= 15000 && m.isOrderable),
+        isTrue,
+      );
+      expectSafetyNotice(bounded);
+      expect(h.store.reserveCalls, 0);
+      expect(h.store.statuses, isEmpty);
+      expect(h.transport.recordedRequests, isEmpty);
+      expect(bounded.quota.usedToday, 0);
+    });
+
     test(
-      'provider success and uncertain fallback enforce notice without double reservation',
+      'general safety education timeout still counts once and is safe',
       () async {
-        final success = AiHarness();
-        final accepted = await success.chat(
-          'Apakah fixture aman alergi kacang?',
-        );
-        expect(accepted.status, AiResponseStatus.aiResponse);
-        expectSafetyNotice(accepted);
-        expect(success.store.reserveCalls, 1);
-        final timeout = AiHarness(
+        final h = AiHarness(
           respond: (_, _, _) => throw TimeoutException('synthetic'),
         );
-        final fallback = await timeout.chat(
-          'Apakah fixture aman alergi kacang?',
-        );
-        expect(fallback.status, AiResponseStatus.aiUnavailable);
-        expect(fallback.fallbackReason, 'timeout');
-        expect(fallback.recommendations, isNotEmpty);
-        expectSafetyNotice(fallback);
-        expect(timeout.store.reserveCalls, 1);
-        expect(timeout.transport.recordedRequests, hasLength(1));
+        final result = await h.chat('Apa itu alergen?');
+        expect(result.status, AiResponseStatus.aiUnavailable);
+        expect(result.fallbackReason, 'timeout');
+        expect(result.recommendations, isEmpty);
+        expectSafetyNotice(result);
+        expect(h.store.reserveCalls, 1);
+        expect(h.transport.recordedRequests, hasLength(1));
+        expect(h.store.statuses, ['dispatched', 'uncertain']);
       },
     );
 
@@ -224,6 +244,72 @@ void main() {
           expect(store.reserveCalls, 0);
           expect(h.transport.recordedRequests, isEmpty);
         }
+      },
+    );
+  });
+
+  group('Hotfix3 live recommendation quality', () {
+    test('fast-food candidate pool resists cheap beverage dominance', () async {
+      final h = AiHarness(
+        respond: (_, _, body) {
+          final cards = userContext(body)['catalog_candidates'] as List;
+          return fakeGeminiReply([
+            for (final card in cards.take(5)) (card as Map)['id'] as String,
+          ]);
+        },
+      );
+      // Simulate a real catalog in which many cheap drinks precede main meals.
+      for (var i = 2; i < 22; i++) {
+        final old = h.store.rows[i].menu;
+        h.store.rows[i] = FixtureRow(
+          AiMenuRecommendation.fromJson({
+            ...old.toJson(),
+            'category': 'Minuman',
+            'price': 3000,
+          }),
+        );
+      }
+      final intent = classify('Menu hemat cepat saji');
+      expect(intent.kind, AiIntentKind.recommendation);
+      expect(intent.query!.category, 'makanan');
+      expect(intent.query!.keyword, isEmpty);
+      final r = await h.chat('Menu hemat cepat saji maksimal Rp15.000');
+      expect(r.status, AiResponseStatus.aiResponse);
+      expect(r.recommendations, hasLength(5));
+      expect(
+        r.recommendations.every((m) => m.category == 'Makanan Berat'),
+        isTrue,
+      );
+      expect(
+        r.recommendations.every((m) => m.price <= 15000 && m.isOrderable),
+        isTrue,
+      );
+      final context = userContext(h.transport.recordedRequests.single.body);
+      final cards = context['catalog_candidates'] as List;
+      expect(cards.length, inInclusiveRange(5, 16));
+      expect(cards.every((c) => (c as Map)['category'] != 'Minuman'), isTrue);
+      expect(r.reply, isNot(contains('menit')));
+      expect(h.store.reserveCalls, 1);
+
+      final drinks = await h.chat('Minuman hemat cepat saji maksimal Rp15.000');
+      expect(drinks.status, AiResponseStatus.aiResponse);
+      expect(drinks.recommendations, isNotEmpty);
+      expect(
+        drinks.recommendations.every((m) => m.category == 'Minuman'),
+        isTrue,
+      );
+      expect(h.store.reserveCalls, 2);
+    });
+
+    test(
+      'named menu and explicit categories are not replaced by fast-food inference',
+      () {
+        final named = classify('Menu "Teh Hangat" cepat saji');
+        expect(named.query!.exactName, 'teh hangat');
+        expect(named.query!.category, isNull);
+        expect(classify('Camilan cepat saji').query!.category, 'camilan');
+        expect(classify('Minuman cepat saji').query!.category, 'minuman');
+        expect(classify('Menu hemat').query!.category, isNull);
       },
     );
   });

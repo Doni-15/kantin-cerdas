@@ -95,7 +95,8 @@ Future<AiCatalogSelection> retrieveRecommendationPool(
       query.category != 'makanan' ||
       query.exactName != null ||
       !(preferences.contains('meal_context') ||
-          preferences.contains('satiety')) ||
+          preferences.contains('satiety') ||
+          preferences.contains('convenience')) ||
       store is! AiStructuredCatalogStore) {
     return primary;
   }

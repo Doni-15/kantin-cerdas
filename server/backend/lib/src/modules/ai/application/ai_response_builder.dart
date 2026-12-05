@@ -93,6 +93,13 @@ String _buildCatalogFallbackCopy({
   List<String> preferences = const [],
   int? requestedCount,
 }) {
+  if (fallbackReason == 'catalog_food_safety') {
+    return 'Keamanan dan kandungan menu ini belum dapat dipastikan dari katalog. '
+        'Konfirmasi bahan, alergen, dan risiko kontaminasi silang kepada pemilik kantin. '
+        'Jika keamanan terkait alergi tidak dapat dipastikan, hindari mengonsumsi menu tersebut. '
+        'Kartu yang ditampilkan hanya cocok dengan filter katalog, bukan rekomendasi yang telah dinyatakan aman. '
+        'Jawaban ini tidak menggunakan kuota AI.';
+  }
   if (fallbackReason == 'catalog_no_match') {
     return 'Belum ada menu yang memenuhi kriteria'
         '${analysis.maxBudget == null ? '' : ' dengan batas ${formatIdr(analysis.maxBudget!)}'}. '

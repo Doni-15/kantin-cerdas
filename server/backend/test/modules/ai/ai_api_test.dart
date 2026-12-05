@@ -312,24 +312,39 @@ void main() {
         requestTimeout: Duration(milliseconds: 200),
       );
 
-      test('deterministic price queries never invoke enabled provider', () async {
-        final transport = FakeAiHttpTransport((_, _, _) => throw StateError('Provider must not be called'));
-        final cfg = enabledTestConfig();
-        final app = buildApp(aiConfig: cfg, aiProvider: GeminiAiProvider(config: cfg, transport: transport));
-        for (final (message, expected) in [
-          ('makanan paling mahal', 25000),
-          ('makanan termurah', 18000),
-          ('ayam di bawah 20000', 18000),
-        ]) {
-          final data = await _data(await _send(app, 'POST', '/ai/chat',
-            bearer: 'tok-cust', body: {'message': message}));
-          expect(data['fallback_reason'], 'deterministic_catalog');
-          expect((data['recommendations'] as List).first['price'], expected);
-          expect((data['quota'] as Map)['used_today'], 0);
-        }
-        expect(transport.recordedRequests, isEmpty);
-        expect(aiStore.reserveCallsCount, 0);
-      });
+      test(
+        'deterministic price queries never invoke enabled provider',
+        () async {
+          final transport = FakeAiHttpTransport(
+            (_, _, _) => throw StateError('Provider must not be called'),
+          );
+          final cfg = enabledTestConfig();
+          final app = buildApp(
+            aiConfig: cfg,
+            aiProvider: GeminiAiProvider(config: cfg, transport: transport),
+          );
+          for (final (message, expected) in [
+            ('makanan paling mahal', 25000),
+            ('makanan termurah', 18000),
+            ('ayam di bawah 20000', 18000),
+          ]) {
+            final data = await _data(
+              await _send(
+                app,
+                'POST',
+                '/ai/chat',
+                bearer: 'tok-cust',
+                body: {'message': message},
+              ),
+            );
+            expect(data['fallback_reason'], 'deterministic_catalog');
+            expect((data['recommendations'] as List).first['price'], expected);
+            expect((data['quota'] as Map)['used_today'], 0);
+          }
+          expect(transport.recordedRequests, isEmpty);
+          expect(aiStore.reserveCallsCount, 0);
+        },
+      );
 
       test(
         'drops hallucinated IDs, keeps DB prices, blocks PII, blocks unverified safety claims',
@@ -390,20 +405,19 @@ void main() {
           );
           expect(fakeTransport.recordedRequests, isEmpty);
 
-          // Valid request reaches fakeTransport once, verifies IDs/prices from DB, strips unsafe safety guarantee!
+          // Ordinary recommendation still checks provider grounding, including
+          // hallucinated IDs, authoritative prices and discarded unsafe prose.
           final res = await _send(
             app,
             'POST',
             '/ai/chat',
             bearer: 'tok-cust',
-            body: {
-              'message': 'Rekomendasi ayam pedas max 20000 aman alergi kacang?',
-            },
+            body: {'message': 'Rekomendasi ayam pedas max 20000'},
           );
           expect(res.statusCode, 200);
           final data = await _data(res);
           expect(data['status'], 'ai_response');
-          expect(data['has_uncertainty_notice'], isTrue);
+          expect(data['has_uncertainty_notice'], isFalse);
           expect(
             (data['reply'] as String).toLowerCase(),
             isNot(contains('pasti aman')),
@@ -418,6 +432,34 @@ void main() {
           ); // DB authoritative price preserved
           expect((data['quota'] as Map)['used_today'], 1);
           expect(fakeTransport.recordedRequests.length, 1);
+
+          // The catalog-specific safety request now bypasses external AI.
+          final safety = await _data(
+            await _send(
+              app,
+              'POST',
+              '/ai/chat',
+              bearer: 'tok-cust',
+              body: {
+                'message':
+                    'Rekomendasi ayam pedas max 20000 aman alergi kacang?',
+              },
+            ),
+          );
+          expect(safety['status'], 'catalog_fallback');
+          expect(safety['fallback_reason'], 'catalog_food_safety');
+          expect(safety['has_uncertainty_notice'], isTrue);
+          expect(safety['reply'], contains('belum tersedia terverifikasi'));
+          expect(safety['reply'], contains('bukan rekomendasi'));
+          expect(safety['reply'], isNot(contains('pasti aman')));
+          final safetyCards = (safety['recommendations'] as List)
+              .cast<Map<String, dynamic>>();
+          expect(safetyCards, hasLength(1));
+          expect(safetyCards.single['id'], _menuOrderableId);
+          expect(safetyCards.single['price'], 18000);
+          expect((safety['quota'] as Map)['used_today'], 1);
+          expect(aiStore.reserveCallsCount, 1);
+          expect(fakeTransport.recordedRequests, hasLength(1));
         },
       );
 
@@ -964,19 +1006,38 @@ class _FakeAiStore implements AiStore, AiStructuredCatalogStore {
 
   @override
   Future<AiCatalogSelection> selectCatalog(AiCatalogQuery q) async {
-    final all = _rows.where((r) => !r.isArchived &&
-        (q.includeUnavailable || r.isOrderable) &&
-        (q.maxPrice == null || r.price <= q.maxPrice!) &&
-        (q.category == null || r.category.toLowerCase().startsWith(q.category!)) &&
-        (q.stallName == null || r.stallName.toLowerCase() == q.stallName) &&
-        (q.keyword.isEmpty || '${r.name} ${r.category} ${r.description}'.toLowerCase().contains(q.keyword)))
-      .map((r) => r.toModel()).toList();
-    all.sort((a,b) {
+    final all = _rows
+        .where(
+          (r) =>
+              !r.isArchived &&
+              (q.includeUnavailable || r.isOrderable) &&
+              (q.maxPrice == null || r.price <= q.maxPrice!) &&
+              (q.category == null ||
+                  r.category.toLowerCase().startsWith(q.category!)) &&
+              (q.stallName == null ||
+                  r.stallName.toLowerCase() == q.stallName) &&
+              (q.keyword.isEmpty ||
+                  '${r.name} ${r.category} ${r.description}'
+                      .toLowerCase()
+                      .contains(q.keyword)),
+        )
+        .map((r) => r.toModel())
+        .toList();
+    all.sort((a, b) {
       final v = a.price.compareTo(b.price);
-      return v == 0 ? a.id.compareTo(b.id) : q.sort == AiCatalogSort.priceAsc ? v : -v;
+      return v == 0
+          ? a.id.compareTo(b.id)
+          : q.sort == AiCatalogSort.priceAsc
+          ? v
+          : -v;
     });
-    return AiCatalogSelection(items: all.take(q.limit).toList(),
-      matchingCount: all.length, tieCount: all.isEmpty ? 0 : all.where((r) => r.price == all.first.price).length);
+    return AiCatalogSelection(
+      items: all.take(q.limit).toList(),
+      matchingCount: all.length,
+      tieCount: all.isEmpty
+          ? 0
+          : all.where((r) => r.price == all.first.price).length,
+    );
   }
 
   @override
