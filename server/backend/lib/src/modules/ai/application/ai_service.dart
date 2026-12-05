@@ -742,19 +742,27 @@ class AiService {
       if (finalCards.isNotEmpty && resolved != null) {
         final plan = aiReply.explanation;
         final allowedSafe = safeProviderCandidates(finalCards, strict: true);
-        if (plan == null ||
-            allowedSafe.length != finalCards.length ||
-            !validateGroundedExplanation(
-              plan,
-              finalCards,
-              maxBudget: analysis.maxBudget,
-              preferences: intent.preferences,
-              category: query?.category,
-            )) {
+        if (plan == null) {
           throw const AiProviderException(
             AiProviderErrorKind.invalidOutput,
             'Penjelasan tidak dapat diverifikasi.',
-            diagnosticCode: 'response_ungrounded_explanation',
+            diagnosticCode: 'response_g2_missing_explanation',
+          );
+        }
+        final failure = allowedSafe.length != finalCards.length
+            ? 'response_g2_unsafe_label'
+            : groundedExplanationFailure(
+                plan,
+                finalCards,
+                maxBudget: analysis.maxBudget,
+                preferences: intent.preferences,
+                category: query?.category,
+              );
+        if (failure != null) {
+          throw AiProviderException(
+            AiProviderErrorKind.invalidOutput,
+            'Penjelasan tidak dapat diverifikasi.',
+            diagnosticCode: failure,
           );
         }
         groundedText = renderGroundedExplanation(

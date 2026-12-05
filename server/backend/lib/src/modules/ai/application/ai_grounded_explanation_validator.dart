@@ -8,19 +8,38 @@ bool validateGroundedExplanation(
   required int? maxBudget,
   required List<String> preferences,
   required String? category,
+}) =>
+    groundedExplanationFailure(
+      plan,
+      cards,
+      maxBudget: maxBudget,
+      preferences: preferences,
+      category: category,
+    ) ==
+    null;
+
+/// Fixed diagnostic codes only; never echo model output or user data.
+String? groundedExplanationFailure(
+  AiGroundedExplanation plan,
+  List<AiMenuRecommendation> cards, {
+  required int? maxBudget,
+  required List<String> preferences,
+  required String? category,
 }) {
   if (plan.clauses.isEmpty || plan.clauses.length > 8 || cards.isEmpty) {
-    return false;
+    return 'response_g2_shape';
   }
   final evidence = {for (final card in cards) card.id.toLowerCase(): card};
   final seen = <String>{};
   var factualCount = 0;
   for (final c in plan.clauses) {
-    if (c.refs.any((r) => !evidence.containsKey(r))) return false;
+    if (c.refs.any((r) => !evidence.containsKey(r))) {
+      return 'response_g2_unknown_ref';
+    }
     if (!seen.add(
       '${c.act.name}:${c.relation?.name}:${c.refs.join(',')}:${c.slot?.name}',
     )) {
-      return false;
+      return 'response_g2_duplicate_clause';
     }
     final r = [for (final id in c.refs) evidence[id]!];
     if (c.act == AiExplanationAct.askNext) {
@@ -32,11 +51,13 @@ bool validateGroundedExplanation(
           (c.slot == AiQuestionSlot.budget && maxBudget != null) ||
           (c.slot == AiQuestionSlot.category && category != null) ||
           c != plan.clauses.last) {
-        return false;
+        return 'response_g2_ask_next';
       }
       continue;
     }
-    if (c.slot != null || c.relation == null) return false;
+    if (c.slot != null || c.relation == null) {
+      return 'response_g2_missing_relation';
+    }
     if (c.act == AiExplanationAct.qualify) {
       if (c.refs.isNotEmpty ||
           c.basis != null ||
@@ -49,7 +70,7 @@ bool validateGroundedExplanation(
                   preferences.contains('meal_context'),
             _ => false,
           }) {
-        return false;
+        return 'response_g2_qualifier';
       }
       continue;
     }
@@ -61,10 +82,10 @@ bool validateGroundedExplanation(
             AiExplanationRelation.lowerPrice,
             AiExplanationRelation.budgetRemaining,
           }.contains(c.relation)) {
-        return false;
+        return 'response_g2_conditional_basis';
       }
     } else if (c.basis != null) {
-      return false;
+      return 'response_g2_unexpected_basis';
     }
     final rel = c.relation!;
     final comparative = const {
@@ -74,10 +95,12 @@ bool validateGroundedExplanation(
       AiExplanationRelation.sameCategory,
       AiExplanationRelation.differentStall,
     }.contains(rel);
-    if (comparative != (c.act == AiExplanationAct.compare)) return false;
+    if (comparative != (c.act == AiExplanationAct.compare)) {
+      return 'response_g2_comparison_act';
+    }
     if (c.act == AiExplanationAct.orient &&
         rel != AiExplanationRelation.compareOptions) {
-      return false;
+      return 'response_g2_orientation';
     }
     final valid = switch (rel) {
       AiExplanationRelation.withinBudget =>
@@ -105,8 +128,8 @@ bool validateGroundedExplanation(
         r.length == 2 && r[0].stall.id != r[1].stall.id,
       _ => false,
     };
-    if (!valid) return false;
+    if (!valid) return 'response_g2_false_predicate';
     if (rel != AiExplanationRelation.compareOptions) factualCount++;
   }
-  return factualCount > 0;
+  return factualCount > 0 ? null : 'response_g2_no_factual_clause';
 }
