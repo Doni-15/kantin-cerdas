@@ -80,15 +80,18 @@ class SupabaseAiStore implements AiStore, AiStructuredCatalogStore {
 
   @override
   Future<AiCatalogSelection> selectCatalog(AiCatalogQuery query) async {
-    final map = await _rpcObject('kc_ai_select_catalog', {
+    final map = await _rpcObject('kc_ai_select_catalog_v2', {
       'p_query': query.keyword,
       'p_category': query.category,
       'p_stall_name': query.stallName,
+      'p_min_price': query.minPrice,
       'p_max_price': query.maxPrice,
+      'p_exclude_terms': query.excludeTerms.isEmpty ? null : query.excludeTerms,
       'p_sort': query.sort.name,
       'p_limit': query.limit,
       'p_extreme': query.extreme,
-      'p_include_unavailable': query.includeUnavailable,
+      'p_availability_mode': query.availabilityMode.wireValue,
+      'p_diversity_mode': query.diversityMode.wireValue,
     });
     return AiCatalogSelection(
       items: _decodeRecommendations(map['items']),

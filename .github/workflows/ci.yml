@@ -143,7 +143,7 @@ jobs:
             echo "Applying migration: $f"
             psql -h 127.0.0.1 -U postgres -d postgres -v ON_ERROR_STOP=1 -f "$f" >/dev/null
           done
-          for suite in auth.sql owner.sql catalog_compat.sql customer.sql admin.sql ai.sql realtime_push.sql; do
+          for suite in auth.sql owner.sql catalog_compat.sql customer.sql admin.sql ai.sql ai_catalog_select_v2.sql realtime_push.sql fcm_session_bindings.sql; do
             path="server/supabase/tests/$suite"
             if [ ! -f "$path" ]; then
               echo "ERROR: Required SQL test suite missing: $path"
@@ -152,6 +152,17 @@ jobs:
             echo "Running SQL suite: $suite"
             psql -h 127.0.0.1 -U postgres -d postgres -v ON_ERROR_STOP=1 -f "$path" >/dev/null
           done
+          if [ "$(psql -h 127.0.0.1 -U postgres -d postgres -tAc "select exists(select 1 from pg_available_extensions where name = 'pgtap')")" = "t" ]; then
+            echo "Running pgTAP suite: qa_pgtap.sql"
+            pgtap_out=$(psql -h 127.0.0.1 -U postgres -d postgres -v ON_ERROR_STOP=1 -tA -f server/supabase/tests/qa_pgtap.sql)
+            echo "$pgtap_out"
+            if echo "$pgtap_out" | grep -qE '^not ok'; then
+              echo "ERROR: pgTAP assertions failed!"
+              exit 1
+            fi
+          else
+            echo "INFO: pgTAP extension not available in postgres:16 service container; privilege assertions already enforced by ai_catalog_intent.sql (via ai.sql) and ai_catalog_select_v2.sql."
+          fi
   flutter:
     name: Flutter Analyze & Tests
     runs-on: ubuntu-latest

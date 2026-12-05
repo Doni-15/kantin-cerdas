@@ -3,6 +3,7 @@
 // placeholder maupun menambahkan API key langsung di file ini.
 
 import 'dart:async';
+import 'dart:convert';
 import 'dart:io';
 
 import 'package:http/http.dart' as http;
@@ -124,6 +125,20 @@ class GeminiAiProvider implements AiProvider {
       );
     }
 
+    if (response.statusCode == 400 ||
+        response.statusCode == 404 ||
+        response.statusCode == 422) {
+      final safeReason = _extractSafeProviderStatus(response.body);
+      _logger(
+        'ai.gemini.client_error status=${response.statusCode} reason=$safeReason model=${_config.model}',
+      );
+      throw AiProviderException(
+        AiProviderErrorKind.invalidRequest,
+        'Permintaan ke layanan Gemini ditolak (HTTP ${response.statusCode}).',
+        diagnosticCode: 'provider_http_${response.statusCode}',
+      );
+    }
+
     if (response.statusCode < 200 || response.statusCode >= 300) {
       _logger(
         'ai.gemini.server_error status=${response.statusCode} model=${_config.model}',
@@ -146,5 +161,25 @@ class GeminiAiProvider implements AiProvider {
 
   static void _defaultSafeLogger(String message) {
     stderr.writeln('${DateTime.now().toIso8601String()} WARN $message');
+  }
+
+  /// Extracts only a bounded uppercase ASCII error status code (e.g.
+  /// INVALID_ARGUMENT / NOT_FOUND) without logging raw provider messages/PII.
+  static String _extractSafeProviderStatus(String body) {
+    try {
+      final decoded = jsonDecode(body);
+      if (decoded is Map) {
+        final err = decoded['error'];
+        if (err is Map && err['status'] is String) {
+          final status = (err['status'] as String).trim();
+          if (RegExp(r'^[A-Z0-9_]{1,40}$').hasMatch(status)) {
+            return status;
+          }
+        }
+      }
+    } catch (_) {
+      // Ignore unparseable error payloads.
+    }
+    return 'UNKNOWN';
   }
 }

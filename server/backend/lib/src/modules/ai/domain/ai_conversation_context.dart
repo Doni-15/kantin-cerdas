@@ -1,8 +1,13 @@
 import 'dart:convert';
 
+import 'package:kantin_cerdas_backend/src/modules/ai/domain/ai_catalog_query.dart';
+
 const aiContextMaxBytes = 4096;
 const aiContextMaxReferences = 50;
+const aiContextMaxExcludeTerms = 6;
 const aiContextIdle = Duration(minutes: 30);
+const aiContextSupportedVersions = [1, 2];
+const aiContextPreferredVersion = 2;
 
 enum AiContextMode { list, recommendation, reference }
 
@@ -30,19 +35,29 @@ final _uuid = RegExp(
 );
 
 /// Client-carried advisory state, not evidence of authorization or delivery.
+/// Supports strict schema v1 (legacy clients) and strict schema v2 (negotiated).
 final class AiConversationContext {
-  const AiConversationContext(this.state);
+  const AiConversationContext(this.state, {this.version = 1})
+    : assert(version == 1 || version == 2);
+
   final AiSemanticState? state;
-  Map<String, Object?> toJson() => {'v': 1, 'state': state?.toJson()};
+  final int version;
+
+  Map<String, Object?> toJson() => {
+    'v': version,
+    'state': state?.toJson(version: version),
+  };
+
   factory AiConversationContext.fromJson(Object? value) {
     final envelope = _object(value, {'v', 'state'});
-    if (envelope['v'] is! int ||
-        envelope['v'] != 1 ||
+    final version = envelope['v'];
+    if (version is! int ||
+        (version != 1 && version != 2) ||
         utf8.encode(jsonEncode(envelope)).length > aiContextMaxBytes) {
       throw const FormatException('Invalid context envelope');
     }
     final raw = envelope['state'];
-    if (raw == null) return const AiConversationContext(null);
+    if (raw == null) return AiConversationContext(null, version: version);
     if (raw is! Map<String, Object?>) {
       throw const FormatException('Invalid state');
     }
@@ -59,6 +74,7 @@ final class AiConversationContext {
           pending: pending,
           topicHint: _text(data['topic_hint'], 200, 1200, nonempty: true),
         ),
+        version: version,
       );
     }
     if (raw['topic'] != 'catalog') throw const FormatException('Invalid topic');
@@ -82,7 +98,7 @@ final class AiConversationContext {
         safetyScope: safety,
         pending: pending,
         mode: _enum(data['mode'], AiContextMode.values),
-        filters: AiContextFilters.fromJson(data['filters']),
+        filters: AiContextFilters.fromJson(data['filters'], version: version),
         preferences: _strings(
           data['preferences'],
           aiContextPreferences.length,
@@ -92,6 +108,7 @@ final class AiConversationContext {
         presented: presented,
         focus: focus,
       ),
+      version: version,
     );
   }
 }
@@ -105,7 +122,7 @@ sealed class AiSemanticState {
   final int lastActiveAtMs;
   final bool safetyScope;
   final AiContextPending pending;
-  Map<String, Object?> toJson();
+  Map<String, Object?> toJson({int version = 1});
   bool isActiveAt(DateTime now) {
     final age = now.millisecondsSinceEpoch - lastActiveAtMs;
     return age >= 0 && age < aiContextIdle.inMilliseconds;
@@ -121,7 +138,7 @@ final class AiCulinaryContext extends AiSemanticState {
   });
   final String topicHint;
   @override
-  Map<String, Object?> toJson() => {
+  Map<String, Object?> toJson({int version = 1}) => {
     'topic': 'culinary',
     'last_active_at_ms': lastActiveAtMs,
     'safety_scope': safetyScope,
@@ -148,13 +165,13 @@ final class AiCatalogContext extends AiSemanticState {
   final int presented;
   final int? focus;
   @override
-  Map<String, Object?> toJson() => {
+  Map<String, Object?> toJson({int version = 1}) => {
     'topic': 'catalog',
     'last_active_at_ms': lastActiveAtMs,
     'safety_scope': safetyScope,
     'pending': pending.name,
     'mode': mode.name,
-    'filters': filters.toJson(),
+    'filters': filters.toJson(version: version),
     'preferences': preferences,
     'refs': refs,
     'presented': presented,
@@ -168,39 +185,94 @@ final class AiContextFilters {
     this.category,
     this.stallName,
     this.exactName,
+    this.minPrice,
     this.maxPrice,
+    this.excludeTerms = const [],
     this.descending = false,
     this.extreme = false,
-    this.includeUnavailable = false,
+    bool includeUnavailable = false,
+    AiAvailabilityMode? availabilityMode,
     this.requestedCount,
-  });
+  }) : availabilityMode =
+           availabilityMode ??
+           (includeUnavailable
+               ? AiAvailabilityMode.includeUnavailable
+               : AiAvailabilityMode.orderableOnly);
+
   final String keyword;
   final String? category, stallName, exactName;
-  final int? maxPrice, requestedCount;
-  final bool descending, extreme, includeUnavailable;
-  Map<String, Object?> toJson() => {
-    'keyword': keyword,
-    'category': category,
-    'stall_name': stallName,
-    'exact_name': exactName,
-    'max_price': maxPrice,
-    'sort': descending ? 'price_desc' : 'price_asc',
-    'extreme': extreme,
-    'include_unavailable': includeUnavailable,
-    'requested_count': requestedCount,
-  };
-  factory AiContextFilters.fromJson(Object? value) {
-    final m = _object(value, {
-      'keyword',
-      'category',
-      'stall_name',
-      'exact_name',
-      'max_price',
-      'sort',
-      'extreme',
-      'include_unavailable',
-      'requested_count',
-    });
+  final int? minPrice, maxPrice, requestedCount;
+  final List<String> excludeTerms;
+  final bool descending, extreme;
+  final AiAvailabilityMode availabilityMode;
+
+  bool get includeUnavailable =>
+      availabilityMode != AiAvailabilityMode.orderableOnly;
+
+  /// Hard constraints that cannot be faithfully represented in strict v1.
+  /// If a v1 client produces these constraints, backend MUST fail closed to
+  /// `state: null` rather than silently stripping them.
+  bool get hasV2OnlyConstraints =>
+      minPrice != null ||
+      excludeTerms.isNotEmpty ||
+      availabilityMode == AiAvailabilityMode.unavailableOnly;
+
+  Map<String, Object?> toJson({int version = 1}) {
+    if (version == 2) {
+      return {
+        'keyword': keyword,
+        'category': category,
+        'stall_name': stallName,
+        'exact_name': exactName,
+        'min_price': minPrice,
+        'max_price': maxPrice,
+        'exclude_terms': excludeTerms,
+        'sort': descending ? 'price_desc' : 'price_asc',
+        'extreme': extreme,
+        'availability_mode': availabilityMode.wireValue,
+        'requested_count': requestedCount,
+      };
+    }
+    return {
+      'keyword': keyword,
+      'category': category,
+      'stall_name': stallName,
+      'exact_name': exactName,
+      'max_price': maxPrice,
+      'sort': descending ? 'price_desc' : 'price_asc',
+      'extreme': extreme,
+      'include_unavailable': includeUnavailable,
+      'requested_count': requestedCount,
+    };
+  }
+
+  factory AiContextFilters.fromJson(Object? value, {int version = 1}) {
+    final expectedKeys = version == 2
+        ? const {
+            'keyword',
+            'category',
+            'stall_name',
+            'exact_name',
+            'min_price',
+            'max_price',
+            'exclude_terms',
+            'sort',
+            'extreme',
+            'availability_mode',
+            'requested_count',
+          }
+        : const {
+            'keyword',
+            'category',
+            'stall_name',
+            'exact_name',
+            'max_price',
+            'sort',
+            'extreme',
+            'include_unavailable',
+            'requested_count',
+          };
+    final m = _object(value, expectedKeys);
     final category = m['category'];
     if (category != null &&
         (category is! String || !aiContextCategories.contains(category))) {
@@ -209,6 +281,34 @@ final class AiContextFilters {
     final sort = m['sort'];
     if (sort != 'price_asc' && sort != 'price_desc') {
       throw const FormatException('Invalid sort');
+    }
+    final maxPrice = m['max_price'] == null
+        ? null
+        : _integer(m['max_price'], 0, 100000000);
+    int? minPrice;
+    List<String> excludeTerms = const [];
+    AiAvailabilityMode availabilityMode;
+    if (version == 2) {
+      minPrice = m['min_price'] == null
+          ? null
+          : _integer(m['min_price'], 0, 100000000);
+      if (minPrice != null && maxPrice != null && minPrice > maxPrice) {
+        throw const FormatException('Invalid price range');
+      }
+      excludeTerms = _strings(
+        m['exclude_terms'],
+        aiContextMaxExcludeTerms,
+        _isValidExcludeTerm,
+      );
+      final parsedMode = AiAvailabilityMode.tryFromWire(m['availability_mode']);
+      if (parsedMode == null) {
+        throw const FormatException('Invalid availability_mode');
+      }
+      availabilityMode = parsedMode;
+    } else {
+      availabilityMode = _boolean(m['include_unavailable'])
+          ? AiAvailabilityMode.includeUnavailable
+          : AiAvailabilityMode.orderableOnly;
     }
     return AiContextFilters(
       keyword: _text(m['keyword'], 500, 500),
@@ -219,17 +319,29 @@ final class AiContextFilters {
       exactName: m['exact_name'] == null
           ? null
           : _text(m['exact_name'], 120, 500, nonempty: true),
-      maxPrice: m['max_price'] == null
-          ? null
-          : _integer(m['max_price'], 0, 100000000),
+      minPrice: minPrice,
+      maxPrice: maxPrice,
+      excludeTerms: excludeTerms,
       descending: sort == 'price_desc',
       extreme: _boolean(m['extreme']),
-      includeUnavailable: _boolean(m['include_unavailable']),
+      availabilityMode: availabilityMode,
       requestedCount: m['requested_count'] == null
           ? null
           : _integer(m['requested_count'], 1, 50),
     );
   }
+}
+
+bool _isValidExcludeTerm(String term) {
+  final trimmed = term.trim();
+  if (trimmed.length < 2 || trimmed.length > 60 || trimmed != term) {
+    return false;
+  }
+  if (term != term.toLowerCase()) return false;
+  if (!RegExp(r'^[a-z0-9](?:[a-z0-9\s-]*[a-z0-9])?$').hasMatch(term)) {
+    return false;
+  }
+  return utf8.encode(jsonEncode(term)).length - 2 <= 120;
 }
 
 Map<String, Object?> _object(Object? value, Set<String> keys) {

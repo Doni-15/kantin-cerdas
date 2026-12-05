@@ -3,12 +3,29 @@ import 'dart:convert';
 enum AiConversationTopic { catalog, culinary }
 
 /// An untrusted, bounded wire snapshot. Never persisted or treated as facts.
+/// Supports strict schema v1 (default/legacy) and negotiated strict schema v2.
 final class AiConversationContextDto {
-  AiConversationContextDto._(this._wire, this.topic, this.refs, this.presented);
-  factory AiConversationContextDto.empty() =>
-      AiConversationContextDto._({'v': 1, 'state': null}, null, const [], 0);
+  AiConversationContextDto._(
+    this._wire,
+    this.version,
+    this.topic,
+    this.refs,
+    this.presented,
+  );
+
+  factory AiConversationContextDto.empty({int version = 1}) {
+    final safeVersion = version == 2 ? 2 : 1;
+    return AiConversationContextDto._(
+      {'v': safeVersion, 'state': null},
+      safeVersion,
+      null,
+      const [],
+      0,
+    );
+  }
 
   final Map<String, Object?> _wire;
+  final int version;
   final AiConversationTopic? topic;
   final List<String> refs;
   final int presented;
@@ -16,20 +33,75 @@ final class AiConversationContextDto {
   Map<String, Object?> toJson() =>
       Map<String, Object?>.from(jsonDecode(jsonEncode(_wire)) as Map);
 
+  bool get hasV2OnlyConstraints {
+    if (version != 2 || topic != AiConversationTopic.catalog) return false;
+    final state = _wire['state'];
+    if (state is! Map) return false;
+    final filters = state['filters'];
+    if (filters is! Map) return false;
+    final exclude = filters['exclude_terms'];
+    return filters['min_price'] != null ||
+        (exclude is List && exclude.isNotEmpty) ||
+        filters['availability_mode'] == 'unavailable_only';
+  }
+
+  /// Safely converts this envelope to strict v1 when possible.
+  /// Returns `null` (fail closed) if v2-only hard constraints would be lost.
+  AiConversationContextDto? downgradeToV1() {
+    if (version == 1) return this;
+    if (topic == null) return AiConversationContextDto.empty(version: 1);
+    if (hasV2OnlyConstraints) return null;
+    final wire = toJson();
+    wire['v'] = 1;
+    if (topic == AiConversationTopic.catalog) {
+      final state = wire['state'] as Map<String, Object?>;
+      final filters = Map<String, Object?>.from(state['filters'] as Map);
+      final availability = filters.remove('availability_mode');
+      filters.remove('min_price');
+      filters.remove('exclude_terms');
+      filters['include_unavailable'] = availability == 'include_unavailable';
+      state['filters'] = filters;
+    }
+    return tryFromJson(wire);
+  }
+
+  /// Safely upgrades a strict v1 envelope to strict v2 after capability confirmation.
+  AiConversationContextDto? upgradeToV2() {
+    if (version == 2) return this;
+    if (topic == null) return AiConversationContextDto.empty(version: 2);
+    final wire = toJson();
+    wire['v'] = 2;
+    if (topic == AiConversationTopic.catalog) {
+      final state = wire['state'] as Map<String, Object?>;
+      final filters = Map<String, Object?>.from(state['filters'] as Map);
+      final includeUnavailable = filters.remove('include_unavailable') == true;
+      filters['min_price'] = null;
+      filters['exclude_terms'] = <String>[];
+      filters['availability_mode'] = includeUnavailable
+          ? 'include_unavailable'
+          : 'orderable_only';
+      state['filters'] = filters;
+    }
+    return tryFromJson(wire);
+  }
+
   static AiConversationContextDto? tryFromJson(Object? raw) {
     try {
       if (raw is! Map ||
           !_keys(raw, {'v', 'state'}) ||
           raw['v'] is! int ||
-          raw['v'] != 1 ||
+          (raw['v'] != 1 && raw['v'] != 2) ||
           utf8.encode(jsonEncode(raw)).length > 4096) {
         return null;
       }
+      final version = raw['v'] as int;
       final wire = Map<String, Object?>.from(
         jsonDecode(jsonEncode(raw)) as Map,
       );
       final state = wire['state'];
-      if (state == null) return AiConversationContextDto.empty();
+      if (state == null) {
+        return AiConversationContextDto.empty(version: version);
+      }
       if (state is! Map ||
           state['last_active_at_ms'] is! int ||
           (state['last_active_at_ms'] as int) < 0 ||
@@ -48,6 +120,7 @@ final class AiConversationContextDto {
         }
         return AiConversationContextDto._(
           wire,
+          version,
           AiConversationTopic.culinary,
           const [],
           0,
@@ -103,7 +176,37 @@ final class AiConversationContextDto {
             }.contains(p),
           ) ||
           filters is! Map ||
-          !_keys(filters, {
+          !_validFilters(filters, version: version)) {
+        return null;
+      }
+      return AiConversationContextDto._(
+        wire,
+        version,
+        AiConversationTopic.catalog,
+        List<String>.unmodifiable(refs.cast<String>()),
+        presented,
+      );
+    } catch (_) {
+      return null;
+    }
+  }
+
+  static bool _validFilters(Map filters, {required int version}) {
+    final expectedKeys = version == 2
+        ? const {
+            'keyword',
+            'category',
+            'stall_name',
+            'exact_name',
+            'min_price',
+            'max_price',
+            'exclude_terms',
+            'sort',
+            'extreme',
+            'availability_mode',
+            'requested_count',
+          }
+        : const {
             'keyword',
             'category',
             'stall_name',
@@ -113,37 +216,60 @@ final class AiConversationContextDto {
             'extreme',
             'include_unavailable',
             'requested_count',
-          }) ||
-          filters['keyword'] is! String ||
-          (filters['keyword'] as String).length > 500 ||
-          !const {
-            null,
-            'makanan',
-            'makanan utama',
-            'makanan berat',
-            'makanan ringan',
-            'makanan penutup',
-            'camilan',
-            'minuman',
-          }.contains(filters['category']) ||
-          !const {'price_asc', 'price_desc'}.contains(filters['sort']) ||
-          filters['extreme'] is! bool ||
-          filters['include_unavailable'] is! bool ||
-          !_optionalText(filters['stall_name']) ||
-          !_optionalText(filters['exact_name']) ||
-          !_optionalInt(filters['max_price'], 0, 100000000) ||
-          !_optionalInt(filters['requested_count'], 1, 50)) {
-        return null;
-      }
-      return AiConversationContextDto._(
-        wire,
-        AiConversationTopic.catalog,
-        List<String>.unmodifiable(refs.cast<String>()),
-        presented,
-      );
-    } catch (_) {
-      return null;
+          };
+    if (!_keys(filters, expectedKeys) ||
+        filters['keyword'] is! String ||
+        (filters['keyword'] as String).length > 500 ||
+        !const {
+          null,
+          'makanan',
+          'makanan utama',
+          'makanan berat',
+          'makanan ringan',
+          'makanan penutup',
+          'camilan',
+          'minuman',
+        }.contains(filters['category']) ||
+        !const {'price_asc', 'price_desc'}.contains(filters['sort']) ||
+        filters['extreme'] is! bool ||
+        !_optionalText(filters['stall_name']) ||
+        !_optionalText(filters['exact_name']) ||
+        !_optionalInt(filters['max_price'], 0, 100000000) ||
+        !_optionalInt(filters['requested_count'], 1, 50)) {
+      return false;
     }
+    if (version == 1) {
+      return filters['include_unavailable'] is bool;
+    }
+    if (!_optionalInt(filters['min_price'], 0, 100000000)) return false;
+    final minPrice = filters['min_price'] as int?;
+    final maxPrice = filters['max_price'] as int?;
+    if (minPrice != null && maxPrice != null && minPrice > maxPrice) {
+      return false;
+    }
+    if (!const {
+      'orderable_only',
+      'include_unavailable',
+      'unavailable_only',
+    }.contains(filters['availability_mode'])) {
+      return false;
+    }
+    final excludes = filters['exclude_terms'];
+    if (excludes is! List ||
+        excludes.length > 6 ||
+        excludes.toSet().length != excludes.length ||
+        excludes.any(
+          (t) =>
+              t is! String ||
+              t != t.trim() ||
+              t != t.toLowerCase() ||
+              t.length < 2 ||
+              t.length > 60 ||
+              !RegExp(r'^[a-z0-9](?:[a-z0-9\s-]*[a-z0-9])?$').hasMatch(t),
+        )) {
+      return false;
+    }
+    return true;
   }
 
   AiConversationContextDto disclose(int count) {

@@ -1,3 +1,4 @@
+import 'package:kantin_cerdas_backend/src/modules/ai/application/ai_catalog_prompt_safety.dart';
 import 'package:kantin_cerdas_backend/src/modules/ai/domain/ai_grounded_explanation.dart';
 import 'dart:convert';
 import 'package:kantin_cerdas_backend/src/modules/ai/domain/ai_catalog_query.dart';
@@ -258,61 +259,187 @@ String buildGroundedRecommendationText(
   return buffer.toString();
 }
 
-/// Realize validated clauses; model selects discourse, database supplies facts.
+String _formatBlockSuffix(String rawBlock) {
+  final safe = safeProviderBlock(rawBlock);
+  if (safe == null) return '';
+  return RegExp(r'^blok\b', caseSensitive: false).hasMatch(safe)
+      ? ' ($safe)'
+      : ' (Blok $safe)';
+}
+
+String _formatPriceScopePhrase({
+  int? minPrice,
+  int? maxBudget,
+  bool strictMaxBudget = false,
+}) {
+  if (minPrice != null && maxBudget != null) {
+    return ' di kisaran ${formatIdr(minPrice)} sampai ${formatIdr(maxBudget)}';
+  }
+  if (maxBudget != null) {
+    return strictMaxBudget
+        ? ' di bawah ${formatIdr(maxBudget + 1)}'
+        : ' maksimal ${formatIdr(maxBudget)}';
+  }
+  if (minPrice != null) {
+    return ' mulai ${formatIdr(minPrice)}';
+  }
+  return '';
+}
+
+/// Compositional Indonesian realizer for G2-Lite validated discourse metadata.
+/// Model selects discourse focus; PostgreSQL supplies 100% of catalog facts.
+/// Never translates angles into unverified subjective claims (taste/satiety/
+/// portion/guaranteed serving time).
 String renderGroundedExplanation(
   AiGroundedExplanation plan,
   List<AiMenuRecommendation> cards, {
+  int? minPrice,
   required int? maxBudget,
+  bool strictMaxBudget = false,
 }) {
-  final byId = {for (final card in cards) card.id.toLowerCase(): card};
-  final sentences = <String>[];
-  for (final c in plan.clauses) {
-    final r = [for (final id in c.refs) byId[id]!];
-    final sentence = c.act == AiExplanationAct.askNext
-        ? c.slot == AiQuestionSlot.budget
-              ? 'Berapa batas anggaranmu?'
-              : 'Kamu lebih memilih makanan atau minuman?'
-        : switch (c.relation!) {
-            AiExplanationRelation.withinBudget =>
-              c.act == AiExplanationAct.recommendIf
-                  ? 'Kalau prioritasmu hemat, ${r.single.name} masuk batas anggaranmu.'
-                  : '${r.single.name} masih sesuai anggaran ${formatIdr(maxBudget!)}.',
-            AiExplanationRelation.availableNow =>
-              '${r.single.name} tercatat dapat dipesan saat pengecekan.',
-            AiExplanationRelation.lowerPrice =>
-              '${r.single.name} lebih murah daripada pilihan lain yang ditampilkan.',
-            AiExplanationRelation.compareOptions =>
-              'Kamu bisa mempertimbangkan beberapa pilihan berikut.',
-            AiExplanationRelation.cheaperThan =>
-              '${r[0].name} lebih murah daripada ${r[1].name}.',
-            AiExplanationRelation.equalPrice =>
-              '${r[0].name} dan ${r[1].name} punya harga yang sama.',
-            AiExplanationRelation.priceDifference =>
-              'Selisih harga ${r[0].name} dan ${r[1].name} adalah ${formatIdr((r[0].price - r[1].price).abs())}.',
-            AiExplanationRelation.budgetRemaining =>
-              'Jika memilih ${r.single.name}, sisa anggaran untuk satu menu adalah ${formatIdr(maxBudget! - r.single.price)}.',
-            AiExplanationRelation.sameCategory =>
-              '${r[0].name} dan ${r[1].name} tercatat dalam kategori yang sama.',
-            AiExplanationRelation.differentStall =>
-              '${r[0].name} dan ${r[1].name} tercatat di kantin yang berbeda menurut katalog.',
-            AiExplanationRelation.unknownTastePortion =>
-              'Rasa dan porsi belum bisa dipastikan dari katalog; tanyakan langsung kepada pemilik kantin.',
-            AiExplanationRelation.unknownPreparationTime =>
-              'Waktu penyajian belum bisa dipastikan dari data menu.',
-          };
-    final connector =
-        sentences.isEmpty ||
-            c.act == AiExplanationAct.recommendIf ||
-            c.act == AiExplanationAct.askNext
-        ? ''
-        : switch (c.link) {
-            AiDiscourseLink.sedangkan => 'Sebagai pembanding, ',
-            AiDiscourseLink.namun => 'Namun, ',
-            AiDiscourseLink.selainItu => 'Selain itu, ',
-            AiDiscourseLink.jadi => 'Jadi, ',
-            _ => '',
-          };
-    sentences.add('$connector$sentence');
+  if (cards.isEmpty) {
+    return 'Belum ada pilihan terverifikasi yang dapat ditampilkan.';
   }
+  final scopePhrase = _formatPriceScopePhrase(
+    minPrice: minPrice,
+    maxBudget: maxBudget,
+    strictMaxBudget: strictMaxBudget,
+  );
+  final sentences = <String>[];
+
+  if (cards.length == 1) {
+    final c = cards.single;
+    final block = _formatBlockSuffix(c.stall.block);
+    final statusText = c.isOrderable
+        ? 'dan tercatat dapat dipesan saat ini'
+        : 'yang saat ini ${c.availabilityLabel.toLowerCase()}';
+    final lead = plan.selectionRationale == AiG2SelectionRationale.budgetMatch
+        ? 'Untuk pilihan yang sesuai anggaran$scopePhrase, kamu bisa mempertimbangkan '
+        : 'Pilihan yang cocok$scopePhrase adalah ';
+    sentences.add(
+      '$lead${c.name} seharga ${formatIdr(c.price)} dari ${c.stall.name}$block '
+      'kategori ${c.category}, $statusText.',
+    );
+    if (maxBudget != null && c.price <= maxBudget) {
+      final remaining = maxBudget - c.price;
+      if (remaining > 0) {
+        sentences.add(
+          'Jika memilih menu ini, masih ada sisa anggaran ${formatIdr(remaining)}.',
+        );
+      }
+    }
+    if (plan.comparisonFocus == AiG2ComparisonFocus.waitEstimate &&
+        c.stall.waitMinutes > 0) {
+      sentences.add(
+        'Menurut catatan katalog, estimasi antrean stan sekitar ${c.stall.waitMinutes} menit (dapat berubah tergantung kondisi kantin).',
+      );
+    }
+  } else {
+    final intro = switch (plan.selectionRationale) {
+      AiG2SelectionRationale.budgetMatch =>
+        'Berikut ${cards.length} pilihan terverifikasi yang sesuai kriteria$scopePhrase:',
+      AiG2SelectionRationale.categoryVariety =>
+        'Berikut ${cards.length} pilihan dari beberapa kategori berbeda$scopePhrase yang bisa kamu pertimbangkan:',
+      AiG2SelectionRationale.stallVariety =>
+        'Berikut ${cards.length} pilihan dari beberapa kantin berbeda$scopePhrase:',
+      AiG2SelectionRationale.comparisonPick =>
+        'Kamu bisa membandingkan ${cards.length} pilihan terverifikasi berikut$scopePhrase:',
+      _ =>
+        'Berikut ${cards.length} pilihan terverifikasi$scopePhrase yang tersedia:',
+    };
+
+    final itemSummaries = <String>[];
+    for (var i = 0; i < cards.length; i++) {
+      final c = cards[i];
+      final block = _formatBlockSuffix(c.stall.block);
+      final availability = c.isOrderable
+          ? 'dapat dipesan'
+          : c.availabilityLabel.toLowerCase();
+      final prefix = i == 0
+          ? ''
+          : i == cards.length - 1
+          ? 'serta '
+          : 'sedangkan ';
+      itemSummaries.add(
+        '$prefix${c.name} (${formatIdr(c.price)}, ${c.category} di ${c.stall.name}$block, $availability)',
+      );
+    }
+    sentences.add('$intro ${itemSummaries.join('; ')}.');
+
+    switch (plan.comparisonFocus) {
+      case AiG2ComparisonFocus.price:
+        final sorted = List<AiMenuRecommendation>.of(cards)
+          ..sort((a, b) => a.price.compareTo(b.price));
+        final cheapest = sorted.first;
+        final priciest = sorted.last;
+        final diff = priciest.price - cheapest.price;
+        if (diff == 0) {
+          sentences.add(
+            'Seluruh pilihan tersebut memiliki harga yang sama yaitu ${formatIdr(cheapest.price)}.',
+          );
+        } else {
+          sentences.add(
+            'Untuk perbandingan harga, opsi paling hemat adalah ${cheapest.name} (${formatIdr(cheapest.price)}), lebih rendah ${formatIdr(diff)} dibanding ${priciest.name}.',
+          );
+        }
+      case AiG2ComparisonFocus.category:
+        final cats = cards.map((c) => c.category).toSet().toList();
+        sentences.add(
+          cats.length > 1
+              ? 'Pilihan ini mencakup kategori ${cats.join(', ')}.'
+              : 'Semua pilihan tersebut berada pada kategori ${cats.single}.',
+        );
+      case AiG2ComparisonFocus.stall:
+        final stalls = cards.map((c) => c.stall.name).toSet().toList();
+        sentences.add(
+          'Menu berasal dari ${stalls.length} kantin berbeda (${stalls.join(', ')}).',
+        );
+      case AiG2ComparisonFocus.waitEstimate:
+        final withWait = cards.where((c) => c.stall.waitMinutes > 0).toList();
+        if (withWait.isNotEmpty) {
+          withWait.sort(
+            (a, b) => a.stall.waitMinutes.compareTo(b.stall.waitMinutes),
+          );
+          final fastest = withWait.first;
+          final slowest = withWait.last;
+          sentences.add(
+            fastest.stall.waitMinutes == slowest.stall.waitMinutes
+                ? 'Estimasi antrean stan pada katalog tercatat sekitar ${fastest.stall.waitMinutes} menit (bersifat perkiraan dan dapat berubah).'
+                : 'Estimasi antrean stan di katalog berkisar ${fastest.stall.waitMinutes}–${slowest.stall.waitMinutes} menit (bersifat perkiraan dan dapat berubah).',
+          );
+        }
+      case AiG2ComparisonFocus.none:
+        break;
+    }
+  }
+
+  final hasTasteOrPortion =
+      plan.qualifiers.contains(AiG2Qualifier.tasteUnverified) ||
+      plan.qualifiers.contains(AiG2Qualifier.portionUnverified);
+  if (hasTasteOrPortion) {
+    sentences.add(
+      'Catatan: detail rasa dan porsi tidak tercatat di katalog sehingga bisa dikonfirmasi langsung ke penjual.',
+    );
+  }
+  if (plan.qualifiers.contains(AiG2Qualifier.prepTimeEstimateOnly) &&
+      plan.comparisonFocus != AiG2ComparisonFocus.waitEstimate) {
+    sentences.add(
+      'Estimasi waktu tunggu pada katalog merupakan perkiraan stan dan dapat berubah.',
+    );
+  }
+
+  switch (plan.followUpSlot) {
+    case AiG2FollowUpSlot.budget:
+      sentences.add(
+        'Kalau punya batas anggaran tertentu, beri tahu saja agar pilihannya bisa dipersempit.',
+      );
+    case AiG2FollowUpSlot.category:
+      sentences.add('Mau difokuskan ke makanan utama, camilan, atau minuman?');
+    case AiG2FollowUpSlot.stall:
+      sentences.add('Ada kantin tertentu yang sedang kamu incar?');
+    case AiG2FollowUpSlot.none:
+      break;
+  }
+
   return sentences.join(' ');
 }

@@ -113,7 +113,9 @@ AiProviderReply parseGeminiStructuredResponse(String rawBody) {
   }
   final recommendedIds = <String>{};
   for (final raw in rawIds) {
-    if (raw is! String || !_uuidPattern.hasMatch(raw)) continue;
+    if (raw is! String || !_uuidPattern.hasMatch(raw)) {
+      _invalid('response_invalid_menu_id');
+    }
     recommendedIds.add(raw.toLowerCase());
   }
   // Reasons are optional, limited and validated again by the service.
@@ -148,6 +150,8 @@ AiProviderReply parseGeminiStructuredResponse(String rawBody) {
       structured['explanation'] != null) {
     try {
       explanation = AiGroundedExplanation.fromJson(structured['explanation']);
+    } on AiG2UnsafeMetadataException {
+      _invalid('response_g2_unsafe_metadata');
     } on FormatException {
       _invalid('response_explanation_shape');
     }
