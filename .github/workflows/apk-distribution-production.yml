@@ -18,7 +18,7 @@ concurrency:
 
 env:
   FLUTTER_VERSION: '3.44.9'
-  BUILD_NAME: '2.0.1'
+  BUILD_NAME: '2.0.2'
   BUILD_NUMBER: ${{ inputs.build_number }}
 
 jobs:

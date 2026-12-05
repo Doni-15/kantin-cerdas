@@ -78,7 +78,7 @@ class AppConfig {
     );
 
     final locale = readEnvString(env, 'APP_LOCALE', defaultValue: 'id_ID');
-    final version = readEnvString(env, 'APP_VERSION', defaultValue: '2.0.1');
+    final version = readEnvString(env, 'APP_VERSION', defaultValue: '2.0.2');
 
     if (!RegExp(r'^[a-z]{2}_[A-Z]{2}$').hasMatch(locale)) {
       throw FormatException('APP_LOCALE tidak valid: $locale');

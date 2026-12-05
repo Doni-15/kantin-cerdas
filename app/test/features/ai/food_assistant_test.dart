@@ -185,30 +185,183 @@ void main() {
   });
 
   group('UI-AI-001 FoodAssistantPage', () {
-    testWidgets('FIX-004 header remains readable at narrow widths and large text', (tester) async {
+    Future<void> exerciseProgressiveReveal(
+      WidgetTester tester,
+      Size size,
+    ) async {
       tester.view.devicePixelRatio = 1;
+      tester.view.physicalSize = size;
       addTearDown(tester.view.resetDevicePixelRatio);
       addTearDown(tester.view.resetPhysicalSize);
-      for (final width in [320.0, 360.0, 412.0]) {
-        tester.view.physicalSize = Size(width, 800);
-        await tester.pumpWidget(MaterialApp(
-          theme: KcTheme.light,
-          builder: (context, child) => MediaQuery(
-            data: MediaQuery.of(context).copyWith(textScaler: const TextScaler.linear(2)),
-            child: child!,
-          ),
-          home: FoodAssistantPage(
-            aiState: const AiAssistantState(),
-            onSendMessage: (_) async => true,
-            onOpenMenuDetail: (_) {},
-          ),
-        ));
-        await tester.pump();
-        expect(find.byIcon(Icons.smart_toy_rounded), findsOneWidget);
-        expect(find.text('Food Assistant'), findsOneWidget);
-        expect(tester.takeException(), isNull);
+      var sends = 0;
+      var catalogSearches = 0;
+      Future<void> tapVisibleButton(String label, {bool first = false}) async {
+        final matches = find.widgetWithText(TextButton, label);
+        final target = first ? matches.first : matches;
+        expect(target, findsOneWidget);
+        // Scroll the actual button (not its Text child) to the center, then
+        // pump the viewport before checking hit testing and tapping.
+        await Scrollable.ensureVisible(
+          tester.element(target),
+          alignment: 0.5,
+          duration: Duration.zero,
+        );
+        await tester.pumpAndSettle();
+        expect(target.hitTestable(), findsOneWidget);
+        await tester.tap(target);
+        await tester.pumpAndSettle();
       }
-    });
+
+      String? opened;
+      await tester.pumpWidget(
+        _wrap(
+          FoodAssistantPage(
+            aiState: AiAssistantState(
+              messages: [
+                AiChatMessage(
+                  id: 'many',
+                  sender: AiMessageSender.assistant,
+                  text: 'Menampilkan 12 dari 211 menu yang cocok.',
+                  createdAt: DateTime.utc(2026, 12, 4),
+                  recommendations: [
+                    for (var i = 0; i < 12; i++)
+                      _sampleRecommendation(id: 'menu-$i'),
+                  ],
+                  fallbackUsed: true,
+                  fallbackReason: 'deterministic_catalog',
+                ),
+              ],
+            ),
+            onSendMessage: (_) async {
+              sends++;
+              return true;
+            },
+            onSearchCatalogFallback: (_) async {
+              catalogSearches++;
+              return true;
+            },
+            onOpenMenuDetail: (item) => opened = item.id,
+          ),
+        ),
+      );
+      expect(find.text('5 dari 12 kartu'), findsOneWidget);
+      expect(find.text('Lihat Detail'), findsNWidgets(5));
+      expect(
+        find.text('Menampilkan 12 dari 211 menu yang cocok.'),
+        findsOneWidget,
+      );
+      await tapVisibleButton('Lihat lainnya');
+      expect(find.text('10 dari 12 kartu'), findsOneWidget);
+      expect(find.text('Lihat Detail'), findsNWidgets(10));
+      await tapVisibleButton('Lihat lainnya');
+      expect(find.text('12 dari 12 kartu'), findsOneWidget);
+      expect(find.text('Lihat Detail'), findsNWidgets(12));
+      await tapVisibleButton('Lihat Detail', first: true);
+      expect(opened, 'menu-0');
+      await tapVisibleButton('Ringkas');
+      expect(find.text('5 dari 12 kartu'), findsOneWidget);
+      expect(find.text('Lihat Detail'), findsNWidgets(5));
+      expect(sends, 0);
+      expect(catalogSearches, 0);
+      expect(tester.takeException(), isNull);
+    }
+
+    testWidgets(
+      'v2.0.2 progressive reveal shows counts, preserves detail action and never resends',
+      (tester) async {
+        await exerciseProgressiveReveal(tester, const Size(390, 844));
+      },
+    );
+
+    testWidgets(
+      'HOTFIX-004 progressive reveal hit tests and collapses on narrow viewport',
+      (tester) async {
+        await exerciseProgressiveReveal(tester, const Size(320, 740));
+      },
+    );
+
+    testWidgets(
+      'v2.0.2 narrow large-text recommendation layout and legacy diagnostics',
+      (tester) async {
+        tester.view.devicePixelRatio = 1;
+        tester.view.physicalSize = const Size(320, 1000);
+        addTearDown(tester.view.resetDevicePixelRatio);
+        addTearDown(tester.view.resetPhysicalSize);
+        final old = _sampleRecommendation();
+        final long = AiMenuRecommendationDto.fromJson({
+          ...old.toJson(),
+          'name':
+              'Nasi goreng dengan nama menu yang sangat panjang untuk pengujian',
+        });
+        for (final theme in [KcTheme.light, KcTheme.dark]) {
+          await tester.pumpWidget(
+            MaterialApp(
+              theme: theme,
+              builder: (context, child) => MediaQuery(
+                data: MediaQuery.of(
+                  context,
+                ).copyWith(textScaler: const TextScaler.linear(2)),
+                child: child!,
+              ),
+              home: FoodAssistantPage(
+                aiState: AiAssistantState(
+                  messages: [
+                    AiChatMessage(
+                      id: 'one',
+                      sender: AiMessageSender.assistant,
+                      text: 'AI sementara tidak tersedia (invalidOutput).',
+                      createdAt: DateTime.utc(2026, 12, 4),
+                      recommendations: [long],
+                      fallbackUsed: true,
+                      fallbackReason: 'invalidOutput',
+                    ),
+                  ],
+                ),
+                onSendMessage: (_) async => true,
+                onOpenMenuDetail: (_) {},
+              ),
+            ),
+          );
+          await tester.pump();
+          expect(find.textContaining('invalidOutput'), findsNothing);
+          expect(find.text(long.name), findsOneWidget);
+          expect(find.text('Lihat Detail'), findsOneWidget);
+          expect(tester.takeException(), isNull);
+        }
+      },
+    );
+
+    testWidgets(
+      'FIX-004 header remains readable at narrow widths and large text',
+      (tester) async {
+        tester.view.devicePixelRatio = 1;
+        addTearDown(tester.view.resetDevicePixelRatio);
+        addTearDown(tester.view.resetPhysicalSize);
+        for (final width in [320.0, 360.0, 412.0]) {
+          tester.view.physicalSize = Size(width, 800);
+          await tester.pumpWidget(
+            MaterialApp(
+              theme: KcTheme.light,
+              builder: (context, child) => MediaQuery(
+                data: MediaQuery.of(
+                  context,
+                ).copyWith(textScaler: const TextScaler.linear(2)),
+                child: child!,
+              ),
+              home: FoodAssistantPage(
+                aiState: const AiAssistantState(),
+                onSendMessage: (_) async => true,
+                onOpenMenuDetail: (_) {},
+              ),
+            ),
+          );
+          await tester.pump();
+          expect(find.byIcon(Icons.smart_toy_rounded), findsOneWidget);
+          expect(find.text('Food Assistant'), findsOneWidget);
+          expect(tester.takeException(), isNull);
+        }
+      },
+    );
 
     testWidgets(
       'tanpa kuota hardcoded 10/10 bila null, kartu katalog hanya punya Lihat Detail tanpa tambah keranjang',
@@ -310,27 +463,42 @@ void main() {
 
       expect(find.text('Menu pedas di bawah 20k'), findsOneWidget);
     });
-    testWidgets('accepted composer clears immediately and failure preserves newer draft', (tester) async {
-      final result=Completer<bool>();
-      var calls=0;
-      await tester.pumpWidget(_wrap(FoodAssistantPage(
-        aiState:const AiAssistantState(),
-        onSendMessage:(_) async=>false,
-        onSendWithAdmission:(text,accepted){
-          calls++;accepted();return result.future;
-        },
-        onOpenMenuDetail:(_){},
-      )));
-      await tester.enterText(find.byType(TextField),'first message');
-      await tester.tap(find.byTooltip('Kirim pertanyaan'));
-      await tester.pump();
-      expect(tester.widget<TextField>(find.byType(TextField)).controller!.text,isEmpty);
-      await tester.enterText(find.byType(TextField),'new draft');
-      expect(calls,1);
-      result.complete(false);
-      await tester.pumpAndSettle();
-      expect(tester.widget<TextField>(find.byType(TextField)).controller!.text,'new draft');
-      expect(find.textContaining('Coba lagi'),findsOneWidget);
-    });
+    testWidgets(
+      'accepted composer clears immediately and failure preserves newer draft',
+      (tester) async {
+        final result = Completer<bool>();
+        var calls = 0;
+        await tester.pumpWidget(
+          _wrap(
+            FoodAssistantPage(
+              aiState: const AiAssistantState(),
+              onSendMessage: (_) async => false,
+              onSendWithAdmission: (text, accepted) {
+                calls++;
+                accepted();
+                return result.future;
+              },
+              onOpenMenuDetail: (_) {},
+            ),
+          ),
+        );
+        await tester.enterText(find.byType(TextField), 'first message');
+        await tester.tap(find.byTooltip('Kirim pertanyaan'));
+        await tester.pump();
+        expect(
+          tester.widget<TextField>(find.byType(TextField)).controller!.text,
+          isEmpty,
+        );
+        await tester.enterText(find.byType(TextField), 'new draft');
+        expect(calls, 1);
+        result.complete(false);
+        await tester.pumpAndSettle();
+        expect(
+          tester.widget<TextField>(find.byType(TextField)).controller!.text,
+          'new draft',
+        );
+        expect(find.textContaining('Coba lagi'), findsOneWidget);
+      },
+    );
   });
 }

@@ -1,5 +1,8 @@
 import 'dart:convert';
 import 'package:http/http.dart' as http;
+import 'package:kantin_cerdas_backend/src/modules/ai/domain/ai_provider.dart';
+import 'package:kantin_cerdas_backend/src/modules/ai/data/gemini_response_parser.dart'
+    show geminiResponseMaxBytes;
 
 class AiHttpResponse {
   const AiHttpResponse({required this.statusCode, required this.body});
@@ -35,8 +38,34 @@ class IoAiHttpTransport implements AiHttpTransport {
       ..body = jsonEncode(body);
     final response = await () async {
       final streamed = await _client.send(request);
-      return http.Response.fromStream(streamed);
+      // Stop buffering at the response bound; no raw response is logged.
+      final bytes = <int>[];
+      await for (final chunk in streamed.stream) {
+        if (streamed.statusCode < 200 || streamed.statusCode >= 300) {
+          // Non-success bodies are not consumed as provider content.
+          break;
+        }
+        if (bytes.length + chunk.length > geminiResponseMaxBytes) {
+          throw const AiProviderException(
+            AiProviderErrorKind.invalidOutput,
+            'Respons AI terlalu besar.',
+            diagnosticCode: 'response_too_large',
+          );
+        }
+        bytes.addAll(chunk);
+      }
+      final String body;
+      try {
+        body = utf8.decode(bytes);
+      } on FormatException {
+        throw const AiProviderException(
+          AiProviderErrorKind.invalidOutput,
+          'Format respons AI tidak valid.',
+          diagnosticCode: 'response_utf8',
+        );
+      }
+      return AiHttpResponse(statusCode: streamed.statusCode, body: body);
     }().timeout(timeout);
-    return AiHttpResponse(statusCode: response.statusCode, body: response.body);
+    return response;
   }
 }
