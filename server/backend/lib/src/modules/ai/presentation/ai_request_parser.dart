@@ -1,3 +1,4 @@
+import 'package:kantin_cerdas_backend/src/modules/ai/domain/ai_conversation_context.dart';
 import 'dart:convert';
 
 import 'package:kantin_cerdas_backend/src/modules/ai/domain/ai_errors.dart';
@@ -96,4 +97,16 @@ bool? readAiOptionalBool(Object? raw) {
     AiFailureCode.invalidInput,
     'Nilai boolean tidak valid.',
   );
+}
+
+AiConversationContext? readAiConversationContext(Map<String, Object?> body) {
+  if (!body.containsKey('conversation_context')) return null;
+  try {
+    return AiConversationContext.fromJson(body['conversation_context']);
+  } on FormatException {
+    throw const AiFailure(
+      AiFailureCode.invalidInput,
+      'Konteks percakapan tidak valid.',
+    );
+  }
 }

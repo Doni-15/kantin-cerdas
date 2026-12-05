@@ -1,3 +1,4 @@
+import 'package:kantin_cerdas_backend/src/modules/ai/domain/ai_grounded_explanation.dart';
 import 'package:kantin_cerdas_backend/src/modules/ai/domain/ai_provider_config.dart';
 import 'package:kantin_cerdas_backend/src/modules/ai/domain/ai_models.dart';
 
@@ -40,9 +41,13 @@ class AiProviderRequest {
     this.maxBudget,
     this.maxRecommendations = 5,
     this.preferences = const [],
+    this.conversationEnabled = false,
+    this.culinaryTopicHint,
   });
 
   final String sanitizedPrompt;
+  final bool conversationEnabled;
+  final String? culinaryTopicHint;
   final int? maxBudget;
   final int maxRecommendations;
   final List<String> preferences;
@@ -59,9 +64,13 @@ class AiProviderReply {
     required this.isGeneralCulinary,
     required this.hasUncertaintyNotice,
     this.recommendationReasons = const {},
+    this.explanation,
+    this.topicHint,
   });
 
   final String replyText;
+  final AiGroundedExplanation? explanation;
+  final String? topicHint;
   final List<String> recommendedMenuIds;
   final bool isGeneralCulinary;
   final bool hasUncertaintyNotice;

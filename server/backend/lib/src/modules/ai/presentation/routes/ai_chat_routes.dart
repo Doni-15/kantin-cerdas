@@ -13,11 +13,13 @@ void registerAiChatRoutes(Router router, {required AiRouteContext context}) {
     final message = readAiMessageText(body);
     final maxBudget = readAiOptionalBudget(body['max_budget']);
     final includeUnavailable = readAiOptionalBool(body['include_unavailable']);
+    final conversationContext = readAiConversationContext(body);
     final result = await context.service.chat(
       actor.id,
       message: message,
       maxBudget: maxBudget,
       includeUnavailable: includeUnavailable,
+      conversationContext: conversationContext,
     );
     return ApiResponse.success(data: result.toJson(), headers: noStoreHeaders);
   });

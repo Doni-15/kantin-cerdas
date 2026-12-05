@@ -1,3 +1,8 @@
+import 'package:kantin_cerdas_backend/src/modules/ai/application/ai_grounded_explanation_validator.dart';
+import 'package:kantin_cerdas_backend/src/modules/ai/application/ai_catalog_rpc_budget.dart';
+import 'package:kantin_cerdas_backend/src/modules/ai/application/ai_context_policy.dart';
+import 'package:kantin_cerdas_backend/src/modules/ai/application/ai_context_resolver.dart';
+import 'package:kantin_cerdas_backend/src/modules/ai/domain/ai_conversation_context.dart';
 import 'package:kantin_cerdas_backend/src/modules/ai/application/ai_catalog_retrieval.dart';
 import 'package:kantin_cerdas_backend/src/modules/ai/application/ai_intent_parser.dart';
 import 'package:kantin_cerdas_backend/src/modules/ai/application/ai_catalog_prompt_safety.dart';
@@ -105,14 +110,261 @@ class AiService {
     required String message,
     int? maxBudget,
     bool? includeUnavailable,
+    AiConversationContext? conversationContext,
   }) async {
-    final analysis = AiInputGuard.analyze(
+    final budget = AiCatalogRpcBudget();
+    if (conversationContext == null) {
+      return _chatSingleTurn(
+        customerId,
+        message: message,
+        maxBudget: maxBudget,
+        includeUnavailable: includeUnavailable,
+        budget: budget,
+      );
+    }
+    final raw = AiInputGuard.analyze(
       message,
       explicitMaxBudget: maxBudget,
       explicitIncludeUnavailable: includeUnavailable,
     );
+    final prior = activeSemanticState(conversationContext, _clock());
+    final turn = resolveAiContext(contextualBudgetDelta(raw, prior), prior);
+    if (turn.referenceOperation != null) {
+      return _referenceTurn(customerId, turn, budget);
+    }
+    final result = await _chatSingleTurn(
+      customerId,
+      message: message,
+      maxBudget: maxBudget,
+      includeUnavailable: includeUnavailable,
+      budget: budget,
+      resolved: turn,
+    );
+    return result.withConversationContext(
+      result.conversationContext ?? nextSemanticContext(turn, result, _clock()),
+    );
+  }
 
-    final quotaBefore = await _getQuota(customerId);
+  Future<AiChatResult> _referenceTurn(
+    String customerId,
+    AiResolvedTurn turn,
+    AiCatalogRpcBudget budget,
+  ) async {
+    final prior = turn.prior! as AiCatalogContext,
+        quota = await _getQuota(customerId);
+    final ids = turn.ordinals.map((n) => prior.refs[n - 1]).toList(),
+        analysis = turn.analysis,
+        operation = turn.referenceOperation!;
+    List<AiMenuRecommendation> rows;
+    try {
+      final fresh = await verifyCatalogReferences(
+        _store,
+        ids,
+        budget: budget,
+        maxPrice: operation == AiReferenceOperation.cheaper
+            ? null
+            : analysis.maxBudget,
+        includeUnavailable: analysis.includeUnavailable,
+      );
+      final byId = {
+        for (final item in fresh)
+          if (ids.contains(item.id) &&
+              (operation == AiReferenceOperation.cheaper ||
+                  analysis.maxBudget == null ||
+                  item.price <= analysis.maxBudget!) &&
+              (analysis.includeUnavailable ||
+                  item.isOrderable &&
+                      item.isAvailable &&
+                      item.stall.isOpen &&
+                      item.stall.ownerIsActive))
+            item.id: item,
+      };
+      rows = [
+        for (final id in ids)
+          if (byId.containsKey(id)) byId[id]!,
+      ];
+    } catch (_) {
+      rows = [];
+    }
+    final focus = turn.ordinals.length == 1 ? turn.ordinals.single : null;
+    if (operation == AiReferenceOperation.safety) {
+      return _localReply(
+        analysis,
+        quota,
+        'catalog_food_safety',
+        'Keamanan dan kandungan menu yang dimaksud belum dapat dipastikan dari katalog. Konfirmasikan bahan dan risiko kontaminasi silang kepada pemilik kantin.',
+      ).withConversationContext(
+        boundedContext(
+          retainedCatalogContext(prior, _clock(), focus: focus, safety: true),
+        ),
+      );
+    }
+    if (rows.length != ids.length) {
+      return _localReply(
+        analysis,
+        quota,
+        'clarification_required',
+        'Menu yang kamu maksud tidak dapat diverifikasi atau tidak lagi memenuhi syarat. Sebutkan pilihan lain.',
+      ).withConversationContext(
+        boundedContext(
+          retainedCatalogContext(
+            prior,
+            _clock(),
+            pending: AiContextPending.reference,
+          ),
+        ),
+      );
+    }
+    if (operation == AiReferenceOperation.recommendation) {
+      final old = prior.filters,
+          cap = analysis.maxBudget ?? prior.filters.maxPrice;
+      final query = AiCatalogQuery(
+        keyword: old.keyword,
+        category: old.category,
+        stallName: old.stallName,
+        exactName: old.exactName,
+        maxPrice: cap,
+        includeUnavailable: false,
+        limit: 16,
+      );
+      final effective = effectiveAnalysis(
+        analysis,
+        budget: cap,
+        includeUnavailable: false,
+        safety: false,
+      );
+      final matched = rows
+          .where((m) => matchesCatalogConstraints(m, query))
+          .take(16)
+          .toList();
+      final resolved = AiResolvedTurn(
+        effective,
+        AiIntent(
+          AiIntentKind.recommendation,
+          query: query,
+          preferences: {
+            ...prior.preferences,
+            ...turn.intent.preferences,
+          }.toList(),
+        ),
+        prior: prior,
+      );
+      final result = await _chatSingleTurn(
+        customerId,
+        message: analysis.normalizedMessage,
+        budget: budget,
+        resolved: resolved,
+        preselected: AiCatalogSelection(
+          items: matched,
+          matchingCount: matched.length,
+          totalKnown: false,
+        ),
+        quotaOverride: quota,
+      );
+      return result.withConversationContext(
+        nextSemanticContext(resolved, result, _clock()),
+      );
+    }
+    if (operation == AiReferenceOperation.cheaper) {
+      if (rows.length != 1 || rows.single.price <= 0) {
+        return _localReply(
+          analysis,
+          quota,
+          'clarification_required',
+          'Sebutkan satu pilihan pembanding dengan harga yang dapat dibandingkan.',
+        ).withConversationContext(
+          boundedContext(retainedCatalogContext(prior, _clock())),
+        );
+      }
+      final threshold = rows.single.price - 1,
+          upper = analysis.maxBudget ?? prior.filters.maxPrice;
+      final cap = upper != null && upper < threshold ? upper : threshold;
+      final query = AiCatalogQuery(
+        keyword: prior.filters.exactName == null ? prior.filters.keyword : '',
+        category: prior.filters.category,
+        stallName: prior.filters.stallName,
+        maxPrice: cap,
+        limit: 24,
+      );
+      final effective = effectiveAnalysis(
+        analysis,
+        budget: cap,
+        includeUnavailable: false,
+        safety: false,
+      );
+      final result = await _deterministic(
+        query,
+        effective,
+        quota,
+        budget: budget,
+      );
+      return result.withConversationContext(
+        nextSemanticContext(
+          AiResolvedTurn(
+            effective,
+            AiIntent(AiIntentKind.deterministic, query: query),
+          ),
+          result,
+          _clock(),
+        ),
+      );
+    }
+    final lines = rows
+        .map(
+          (item) =>
+              '${item.name}: ${formatIdr(item.price)}; ${item.isOrderable ? 'tercatat dapat dipesan' : 'tidak dapat dipesan'}.',
+        )
+        .toList();
+    if (operation == AiReferenceOperation.compare && rows.length == 2) {
+      final diff = (rows[0].price - rows[1].price).abs();
+      lines.add(
+        diff == 0
+            ? 'Keduanya memiliki harga yang sama.'
+            : 'Selisih harganya ${formatIdr(diff)}; ${rows[0].price < rows[1].price ? rows[0].name : rows[1].name} lebih murah.',
+      );
+    }
+    final safe = AiInputGuard.enforceFoodSafetyOutput(
+      lines.join(' '),
+      requireUncertainty: false,
+    );
+    return AiChatResult(
+      status: AiResponseStatus.catalogFallback,
+      reply: safe.text,
+      recommendations: const [],
+      isGeneralCulinary: false,
+      isVerifiedCatalogData: true,
+      hasUncertaintyNotice: safe.addedNotice,
+      fallbackUsed: true,
+      fallbackReason: 'deterministic_catalog',
+      quota: quota,
+      providerEnabled: _config.enabled,
+      providerModel: _config.model,
+      appliedMaxBudget: analysis.maxBudget,
+      conversationContext: boundedContext(
+        retainedCatalogContext(prior, _clock(), focus: focus),
+      ),
+    );
+  }
+
+  Future<AiChatResult> _chatSingleTurn(
+    String customerId, {
+    required String message,
+    int? maxBudget,
+    bool? includeUnavailable,
+    required AiCatalogRpcBudget budget,
+    AiResolvedTurn? resolved,
+    AiCatalogSelection? preselected,
+    AiQuotaSnapshot? quotaOverride,
+  }) async {
+    final analysis =
+        resolved?.analysis ??
+        AiInputGuard.analyze(
+          message,
+          explicitMaxBudget: maxBudget,
+          explicitIncludeUnavailable: includeUnavailable,
+        );
+
+    final quotaBefore = quotaOverride ?? await _getQuota(customerId);
 
     if (analysis.containsSensitiveData) {
       final safeReply = AiInputGuard.enforceFoodSafetyOutput(
@@ -135,7 +387,7 @@ class AiService {
       );
     }
 
-    final intent = classifyAiIntent(analysis);
+    final intent = resolved?.intent ?? classifyAiIntent(analysis);
     if (intent.kind == AiIntentKind.outOfDomain) {
       return _localReply(
         analysis,
@@ -158,6 +410,7 @@ class AiService {
         analysis,
         quotaBefore,
         requestedCount: intent.requestedCount,
+        budget: budget,
       );
     }
     if (intent.kind == AiIntentKind.transaction) {
@@ -179,22 +432,25 @@ class AiService {
     final query = intent.query;
     final AiCatalogSelection selection;
     try {
-      selection = query == null
-          ? const AiCatalogSelection(items: [], matchingCount: 0)
-          : await retrieveRecommendationPool(
-              _store,
-              AiCatalogQuery(
-                keyword: query.keyword,
-                category: query.category,
-                stallName: query.stallName,
-                exactName: query.exactName,
-                maxPrice: query.maxPrice,
-                sort: query.sort,
-                limit: 50,
-                includeUnavailable: query.includeUnavailable,
-              ),
-              intent.preferences,
-            );
+      selection =
+          preselected ??
+          (query == null
+              ? const AiCatalogSelection(items: [], matchingCount: 0)
+              : await retrieveRecommendationPool(
+                  _store,
+                  AiCatalogQuery(
+                    keyword: query.keyword,
+                    category: query.category,
+                    stallName: query.stallName,
+                    exactName: query.exactName,
+                    maxPrice: query.maxPrice,
+                    sort: query.sort,
+                    limit: 50,
+                    includeUnavailable: query.includeUnavailable,
+                  ),
+                  intent.preferences,
+                  budget: budget,
+                ));
     } catch (_) {
       return _fallback(
         analysis: analysis,
@@ -233,7 +489,7 @@ class AiService {
         : null;
     final sentCandidates = isCulinary
         ? <AiMenuRecommendation>[]
-        : safeProviderCandidates(catalogMatches);
+        : safeProviderCandidates(catalogMatches, strict: resolved != null);
     final requestedCount = intent.requestedCount;
     final outputLimit = (requestedCount ?? 5).clamp(1, 16).toInt();
     final fallbackCards = boundedCatalogCards(
@@ -306,6 +562,15 @@ class AiService {
       );
     }
 
+    if (resolved != null &&
+        !isSafeConversationPrompt(analysis.normalizedMessage)) {
+      return _localReply(
+        analysis,
+        quotaBefore,
+        'sensitive_input_blocked',
+        'Informasi sensitif atau instruksi yang tidak dapat dipastikan aman tidak dikirim ke layanan AI.',
+      );
+    }
     final activation = _provider.checkActivation();
     if (!activation.isValid) {
       return _fallback(
@@ -362,6 +627,52 @@ class AiService {
 
     final attemptId = reservation.attemptId!;
     final sentIds = sentCandidates.map((item) => item.id).toSet();
+    List<AiMenuRecommendation>? sharedFresh;
+    var sharedVerificationAttempted = false;
+    Future<List<AiMenuRecommendation>> sharedVerification() async {
+      if (sharedVerificationAttempted) return sharedFresh ?? const [];
+      sharedVerificationAttempted = true;
+      if (sentCandidates.isEmpty || query == null) return const [];
+      final fresh = await verifyCatalogReferences(
+        _store,
+        sentIds.toList(),
+        budget: budget,
+        maxPrice: analysis.maxBudget,
+        includeUnavailable: analysis.includeUnavailable,
+      );
+      sharedFresh = fresh
+          .where(
+            (item) =>
+                sentIds.contains(item.id) &&
+                matchesCatalogConstraints(item, query),
+          )
+          .toList();
+      return sharedFresh!;
+    }
+
+    Future<List<AiMenuRecommendation>> fallbackAfterDispatch() async {
+      if (resolved == null) {
+        return _revalidateFallback(
+          sentCandidates,
+          query,
+          outputLimit,
+          budget: budget,
+        );
+      }
+      try {
+        final fresh = await sharedVerification();
+        final byId = {for (final item in fresh) item.id: item};
+        return boundedCatalogCards(
+          [
+            for (final old in sentCandidates)
+              if (byId.containsKey(old.id)) byId[old.id]!,
+          ].take(outputLimit).toList(),
+        );
+      } catch (_) {
+        return const [];
+      }
+    }
+
     try {
       await _store.finalizeAttempt(
         customerId,
@@ -372,6 +683,8 @@ class AiService {
       final aiReply = await _provider.generateReply(
         AiProviderRequest(
           sanitizedPrompt: analysis.normalizedMessage,
+          conversationEnabled: resolved != null,
+          culinaryTopicHint: resolved?.topicHint,
           maxBudget: analysis.maxBudget,
           isGeneralCulinaryQuery: isCulinary,
           maxRecommendations: outputLimit,
@@ -382,15 +695,28 @@ class AiService {
         ),
       );
 
+      if (resolved != null &&
+          (aiReply.recommendedMenuIds.any((id) => !sentIds.contains(id)) ||
+              isCulinary != aiReply.isGeneralCulinary)) {
+        throw const AiProviderException(
+          AiProviderErrorKind.invalidOutput,
+          'Respons tidak sesuai lingkup bukti.',
+          diagnosticCode: 'response_context_scope',
+        );
+      }
       final requestedIds = aiReply.recommendedMenuIds
           .where(sentIds.contains)
           .toSet()
           .take(outputLimit)
           .toList();
-      final verifiedCards = requestedIds.isEmpty
+      final verifiedCards = resolved != null && !isCulinary
+          ? await sharedVerification()
+          : requestedIds.isEmpty
           ? <AiMenuRecommendation>[]
-          : await _store.verifyMenuCandidates(
+          : await verifyCatalogReferences(
+              _store,
               requestedIds,
+              budget: budget,
               maxPrice: analysis.maxBudget,
               includeUnavailable: analysis.includeUnavailable,
             );
@@ -412,17 +738,46 @@ class AiService {
           diagnosticCode: 'no_grounded_ids',
         );
       }
-      final groundedText = finalCards.isNotEmpty
-          ? buildGroundedRecommendationText(
+      final String groundedText;
+      if (finalCards.isNotEmpty && resolved != null) {
+        final plan = aiReply.explanation;
+        final allowedSafe = safeProviderCandidates(finalCards, strict: true);
+        if (plan == null ||
+            allowedSafe.length != finalCards.length ||
+            !validateGroundedExplanation(
+              plan,
               finalCards,
-              aiReply.recommendationReasons,
               maxBudget: analysis.maxBudget,
-              requestedCount: requestedCount,
-              matchingCount: total,
               preferences: intent.preferences,
-            )
-          : aiReply.replyText;
-      if (finalCards.isEmpty && !isSafeGeneralProviderText(groundedText)) {
+              category: query?.category,
+            )) {
+          throw const AiProviderException(
+            AiProviderErrorKind.invalidOutput,
+            'Penjelasan tidak dapat diverifikasi.',
+            diagnosticCode: 'response_ungrounded_explanation',
+          );
+        }
+        groundedText = renderGroundedExplanation(
+          plan,
+          finalCards,
+          maxBudget: analysis.maxBudget,
+        );
+      } else {
+        groundedText = finalCards.isNotEmpty
+            ? buildGroundedRecommendationText(
+                finalCards,
+                aiReply.recommendationReasons,
+                maxBudget: analysis.maxBudget,
+                requestedCount: requestedCount,
+                matchingCount: total,
+                preferences: intent.preferences,
+              )
+            : aiReply.replyText;
+      }
+      if (finalCards.isEmpty &&
+          !(resolved == null
+              ? isSafeGeneralProviderText(groundedText)
+              : isSafeConversationGeneralText(groundedText))) {
         throw const AiProviderException(
           AiProviderErrorKind.invalidOutput,
           'Respons kuliner mengandung informasi sensitif atau instruksi mencurigakan.',
@@ -430,7 +785,9 @@ class AiService {
         );
       }
       final safeReply = AiInputGuard.enforceFoodSafetyOutput(
-        groundedText,
+        resolved != null && isCulinary
+            ? 'Pengetahuan kuliner umum (bukan data menu kantin): $groundedText'
+            : groundedText,
         requireUncertainty:
             analysis.isAllergenOrNutritionQuery ||
             (finalCards.isEmpty && aiReply.hasUncertaintyNotice),
@@ -456,6 +813,23 @@ class AiService {
         providerEnabled: _config.enabled,
         providerModel: _provider.modelName,
         appliedMaxBudget: analysis.maxBudget,
+        conversationContext:
+            resolved != null &&
+                isCulinary &&
+                aiReply.topicHint != null &&
+                analysis.normalizedMessage.toLowerCase().contains(
+                  aiReply.topicHint!.toLowerCase(),
+                ) &&
+                isSafeCulinaryTopic(aiReply.topicHint!)
+            ? boundedContext(
+                AiCulinaryContext(
+                  lastActiveAtMs: _clock().millisecondsSinceEpoch,
+                  safetyScope: analysis.isAllergenOrNutritionQuery,
+                  pending: AiContextPending.none,
+                  topicHint: aiReply.topicHint!,
+                ),
+              )
+            : null,
       );
     } on AiProviderException catch (error) {
       final attemptStatus = switch (error.kind) {
@@ -475,11 +849,7 @@ class AiService {
 
       return _fallback(
         analysis: analysis,
-        catalogMatches: await _revalidateFallback(
-          sentCandidates,
-          query,
-          outputLimit,
-        ),
+        catalogMatches: await fallbackAfterDispatch(),
         matchingCount: total,
         preferences: intent.preferences,
         requestedCount: requestedCount,
@@ -496,11 +866,7 @@ class AiService {
       _circuitBreaker.recordFailure();
       return _fallback(
         analysis: analysis,
-        catalogMatches: await _revalidateFallback(
-          sentCandidates,
-          query,
-          outputLimit,
-        ),
+        catalogMatches: await fallbackAfterDispatch(),
         matchingCount: total,
         preferences: intent.preferences,
         requestedCount: requestedCount,
@@ -540,13 +906,16 @@ class AiService {
   Future<List<AiMenuRecommendation>> _revalidateFallback(
     List<AiMenuRecommendation> candidates,
     AiCatalogQuery? query,
-    int limit,
-  ) async {
+    int limit, {
+    required AiCatalogRpcBudget budget,
+  }) async {
     if (query == null || candidates.isEmpty) return const [];
     try {
       final allowed = candidates.map((item) => item.id).toSet();
-      final fresh = await _store.verifyMenuCandidates(
+      final fresh = await verifyCatalogReferences(
+        _store,
         allowed.toList(),
+        budget: budget,
         maxPrice: query.maxPrice,
         includeUnavailable: query.includeUnavailable,
       );
@@ -569,6 +938,7 @@ class AiService {
     AiInputAnalysis analysis,
     AiQuotaSnapshot quota, {
     int? requestedCount,
+    required AiCatalogRpcBudget budget,
   }) async {
     try {
       final selection = await retrieveCatalog(
@@ -586,6 +956,7 @@ class AiService {
                 extreme: intent.extreme,
                 limit: 50,
               ),
+        budget: budget,
       );
       if (selection.clarification != null) {
         return _localReply(

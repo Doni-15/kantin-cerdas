@@ -24,6 +24,7 @@ class FoodAssistantPage extends StatefulWidget {
     required this.onOpenMenuDetail,
     this.onSearchCatalogFallback,
     this.onClearHistory,
+    this.onCardsDisclosed,
     this.onSendWithAdmission,
     this.onFallbackWithAdmission,
   });
@@ -33,6 +34,7 @@ class FoodAssistantPage extends StatefulWidget {
   final ValueChanged<AiMenuRecommendationDto> onOpenMenuDetail;
   final Future<bool> Function(String query)? onSearchCatalogFallback;
   final VoidCallback? onClearHistory;
+  final void Function(String, int)? onCardsDisclosed;
   final Future<bool> Function(String, VoidCallback)? onSendWithAdmission;
   final Future<bool> Function(String, VoidCallback)? onFallbackWithAdmission;
 
@@ -315,6 +317,7 @@ class _FoodAssistantPageState extends State<FoodAssistantPage> {
                         key: ValueKey(message),
                         message: message,
                         onOpenMenuDetail: widget.onOpenMenuDetail,
+                        onCardsDisclosed: widget.onCardsDisclosed,
                       ),
                       const SizedBox(height: KcSpacing.sm),
                     ],
@@ -445,10 +448,12 @@ class _ChatBubble extends StatefulWidget {
     super.key,
     required this.message,
     required this.onOpenMenuDetail,
+    this.onCardsDisclosed,
   });
 
   final AiChatMessage message;
   final ValueChanged<AiMenuRecommendationDto> onOpenMenuDetail;
+  final void Function(String, int)? onCardsDisclosed;
 
   @override
   State<_ChatBubble> createState() => _ChatBubbleState();
@@ -557,11 +562,19 @@ class _ChatBubbleState extends State<_ChatBubble> {
                   ),
                 ),
                 TextButton(
-                  onPressed: () => setState(() {
-                    _visible = visible < total
-                        ? visible + _pageSize
-                        : _pageSize;
-                  }),
+                  onPressed: () {
+                    setState(() {
+                      _visible = visible < total
+                          ? visible + _pageSize
+                          : _pageSize;
+                    });
+                    if (visible < total) {
+                      widget.onCardsDisclosed?.call(
+                        message.id,
+                        _visible > total ? total : _visible,
+                      );
+                    }
+                  },
                   child: Text(visible < total ? 'Lihat lainnya' : 'Ringkas'),
                 ),
               ],

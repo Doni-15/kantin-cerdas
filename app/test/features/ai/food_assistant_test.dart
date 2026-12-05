@@ -195,6 +195,7 @@ void main() {
       addTearDown(tester.view.resetPhysicalSize);
       var sends = 0;
       var catalogSearches = 0;
+      final disclosed = <(String, int)>[];
       Future<void> tapVisibleButton(String label, {bool first = false}) async {
         final matches = find.widgetWithText(TextButton, label);
         final target = first ? matches.first : matches;
@@ -241,6 +242,7 @@ void main() {
               return true;
             },
             onOpenMenuDetail: (item) => opened = item.id,
+            onCardsDisclosed: (id, count) => disclosed.add((id, count)),
           ),
         ),
       );
@@ -263,6 +265,7 @@ void main() {
       expect(find.text('Lihat Detail'), findsNWidgets(5));
       expect(sends, 0);
       expect(catalogSearches, 0);
+      expect(disclosed, [('many', 10), ('many', 12)]);
       expect(tester.takeException(), isNull);
     }
 

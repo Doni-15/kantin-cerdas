@@ -5,6 +5,8 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:kantin_cerdas/core/config/app_config.dart';
 import 'package:kantin_cerdas/core/network/kc_api_exception.dart';
 import 'package:kantin_cerdas/core/session/kc_session_epoch.dart';
+import 'package:kantin_cerdas/core/router/kc_role_router.dart';
+import 'package:kantin_cerdas/features/ai/application/ai_conversation_session.dart';
 import 'package:kantin_cerdas/features/ai/application/ai_state.dart';
 import 'package:kantin_cerdas/features/ai/data/repositories/ai_repository.dart';
 import 'package:kantin_cerdas/features/ai/data/storage/kc_ai_chat_storage.dart';
@@ -19,6 +21,7 @@ String? _readAccountId(Ref ref) => ref.read(authControllerProvider).account?.id;
 /// Sepenuhnya read-only terhadap katalog: tidak memiliki aksi tambah keranjang
 /// atau checkout otomatis (`AI-005`).
 class AiAssistantController extends Notifier<AiAssistantState> {
+  final _conversation = AiConversationSession();
   int _seq = 0;
   int _statusReqSeq = 0;
   int _quotaSeq = 0;
@@ -39,6 +42,16 @@ class AiAssistantController extends Notifier<AiAssistantState> {
 
   @override
   AiAssistantState build() {
+    _conversation.clear();
+    ref.listen(
+      authControllerProvider.select((s) => (s.account?.id, s.verifiedRole)),
+      (_, _) => _conversation.clear(),
+    );
+    ref.listen(
+      kcAppConfigProvider.select((s) => s.apiBaseUrl),
+      (_, _) => _conversation.clear(),
+    );
+    ref.listen(kcOwnerInCustomerModeProvider, (_, _) => _conversation.clear());
     _statusReqSeq = 0;
     _quotaSeq = 0;
     _historyGen = 0;
@@ -56,6 +69,16 @@ class AiAssistantController extends Notifier<AiAssistantState> {
   KcSessionEpoch get _epoch => ref.read(kcSessionEpochProvider);
   KcAiChatStorage get _storage => ref.read(kcAiChatStorageProvider);
   String get _envOrigin => ref.read(kcAppConfigProvider).apiBaseUrl;
+
+  AiConversationScope get _conversationScope => (
+    account: _readAccountId(ref),
+    environment: _envOrigin,
+    role: ref.read(authControllerProvider).verifiedRole?.name,
+    ownerViewingCustomer: ref.read(kcOwnerInCustomerModeProvider),
+    epoch: _epoch.current,
+  );
+  void discloseCards(String messageId, int count) =>
+      _conversation.disclose(_conversationScope, messageId, count);
 
   bool _isEpochActive(int capturedEpoch, {String? expectedAccountId}) =>
       ref.mounted &&
@@ -215,6 +238,7 @@ class AiAssistantController extends Notifier<AiAssistantState> {
     if (_isClearing || state.isSending || _epoch.isTerminating) return;
     _isClearing = true;
     _historyGen++;
+    _conversation.clear();
     final targetId = (accountId ?? _readAccountId(ref) ?? _hydratedAccountId)
         ?.trim();
     state = state.copyWith(messages: const [], errorMessage: null);
@@ -264,6 +288,9 @@ class AiAssistantController extends Notifier<AiAssistantState> {
 
     final capturedEpoch = _epoch.current;
     final accountId = _readAccountId(ref);
+    final scope = _conversationScope;
+    final context = _conversation.capture(scope);
+    final generation = _conversation.generation;
     final userMessage = AiChatMessage(
       id: _nextId('user'),
       sender: AiMessageSender.user,
@@ -279,12 +306,30 @@ class AiAssistantController extends Notifier<AiAssistantState> {
     onAccepted?.call();
 
     try {
-      final result = await _repo.chat(
-        bearerToken: token,
-        message: text,
-        maxBudget: maxBudget,
-      );
+      final repo = _repo;
+      final result = repo is AiConversationalRepository
+          ? await (repo as AiConversationalRepository).chatWithContext(
+              bearerToken: token,
+              message: text,
+              maxBudget: maxBudget,
+              context: context,
+            )
+          : await repo.chat(
+              bearerToken: token,
+              message: text,
+              maxBudget: maxBudget,
+            );
       if (!_isEpochActive(capturedEpoch)) return false;
+      if (scope != _conversationScope ||
+          !_conversation.accepts(scope, generation)) {
+        state = state.copyWith(
+          isSending: false,
+          messages: state.messages
+              .where((m) => m.id != userMessage.id)
+              .toList(),
+        );
+        return false;
+      }
       final assistantMessage = AiChatMessage(
         id: _nextId('ai'),
         sender: AiMessageSender.assistant,
@@ -296,6 +341,14 @@ class AiAssistantController extends Notifier<AiAssistantState> {
         fallbackUsed: result.fallbackUsed,
         fallbackReason: result.fallbackReason,
         hasUncertaintyNotice: result.hasUncertaintyNotice,
+      );
+      _conversation.commit(
+        scope: scope,
+        generation: generation,
+        captured: context,
+        next: result.conversationContext,
+        messageId: assistantMessage.id,
+        deliveredIds: result.recommendations.map((r) => r.id).toList(),
       );
       final nextMessages = [...state.messages, assistantMessage];
       final boundedMessages =
@@ -314,6 +367,7 @@ class AiAssistantController extends Notifier<AiAssistantState> {
       return true;
     } on KcApiException catch (error) {
       if (!_isEpochActive(capturedEpoch)) return false;
+      if (_conversation.accepts(scope, generation)) _conversation.clear();
       // Hapus bubble user yang belum terkirim agar user bisa kirim ulang tanpa kehilangan teks.
       state = state.copyWith(
         isSending: false,
@@ -326,6 +380,7 @@ class AiAssistantController extends Notifier<AiAssistantState> {
       return false;
     } catch (_) {
       if (!_isEpochActive(capturedEpoch)) return false;
+      if (_conversation.accepts(scope, generation)) _conversation.clear();
       state = state.copyWith(
         isSending: false,
         messages: state.messages.where((m) => m.id != userMessage.id).toList(),
@@ -350,6 +405,7 @@ class AiAssistantController extends Notifier<AiAssistantState> {
     final token = bearerToken ?? _readBearer(ref);
     if (token == null || token.isEmpty) return false;
 
+    _conversation.clear();
     final capturedEpoch = _epoch.current;
     final accountId = _readAccountId(ref);
     final userMessage = AiChatMessage(

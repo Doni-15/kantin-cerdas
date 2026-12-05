@@ -3,6 +3,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:kantin_cerdas/core/network/kc_api_exception.dart';
 import 'package:kantin_cerdas/core/network/kc_http_client.dart';
 import 'package:kantin_cerdas/features/ai/data/models/ai_models.dart';
+import 'package:kantin_cerdas/features/ai/data/models/ai_conversation_context_dto.dart';
 
 /// Kontrak repository AI Food Assistant sesuai endpoint `/v1/ai/*`.
 /// Bersifat read-only terhadap katalog — TIDAK ada endpoint keranjang/checkout (`AI-005`).
@@ -25,7 +26,17 @@ abstract interface class AiRepository {
   });
 }
 
-class HttpAiRepository implements AiRepository {
+abstract interface class AiConversationalRepository {
+  Future<AiChatResultDto> chatWithContext({
+    required String bearerToken,
+    required String message,
+    int? maxBudget,
+    bool? includeUnavailable,
+    required AiConversationContextDto context,
+  });
+}
+
+class HttpAiRepository implements AiRepository, AiConversationalRepository {
   const HttpAiRepository(this._client);
 
   final KcHttpClient _client;
@@ -49,6 +60,34 @@ class HttpAiRepository implements AiRepository {
     required String message,
     int? maxBudget,
     bool? includeUnavailable,
+  }) => _chat(
+    bearerToken: bearerToken,
+    message: message,
+    maxBudget: maxBudget,
+    includeUnavailable: includeUnavailable,
+  );
+
+  @override
+  Future<AiChatResultDto> chatWithContext({
+    required String bearerToken,
+    required String message,
+    int? maxBudget,
+    bool? includeUnavailable,
+    required AiConversationContextDto context,
+  }) => _chat(
+    bearerToken: bearerToken,
+    message: message,
+    maxBudget: maxBudget,
+    includeUnavailable: includeUnavailable,
+    context: context,
+  );
+
+  Future<AiChatResultDto> _chat({
+    required String bearerToken,
+    required String message,
+    int? maxBudget,
+    bool? includeUnavailable,
+    AiConversationContextDto? context,
   }) async {
     return AiChatResultDto.fromJson(
       _requireMap(
@@ -59,6 +98,7 @@ class HttpAiRepository implements AiRepository {
             'message': message.trim(),
             'max_budget': ?maxBudget,
             'include_unavailable': ?includeUnavailable,
+            if (context != null) 'conversation_context': context.toJson(),
           },
         ),
       ),

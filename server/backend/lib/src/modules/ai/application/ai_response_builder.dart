@@ -1,3 +1,4 @@
+import 'package:kantin_cerdas_backend/src/modules/ai/domain/ai_grounded_explanation.dart';
 import 'dart:convert';
 import 'package:kantin_cerdas_backend/src/modules/ai/domain/ai_catalog_query.dart';
 
@@ -255,4 +256,63 @@ String buildGroundedRecommendationText(
     }
   }
   return buffer.toString();
+}
+
+/// Realize validated clauses; model selects discourse, database supplies facts.
+String renderGroundedExplanation(
+  AiGroundedExplanation plan,
+  List<AiMenuRecommendation> cards, {
+  required int? maxBudget,
+}) {
+  final byId = {for (final card in cards) card.id.toLowerCase(): card};
+  final sentences = <String>[];
+  for (final c in plan.clauses) {
+    final r = [for (final id in c.refs) byId[id]!];
+    final sentence = c.act == AiExplanationAct.askNext
+        ? c.slot == AiQuestionSlot.budget
+              ? 'Berapa batas anggaranmu?'
+              : 'Kamu lebih memilih makanan atau minuman?'
+        : switch (c.relation!) {
+            AiExplanationRelation.withinBudget =>
+              c.act == AiExplanationAct.recommendIf
+                  ? 'Kalau prioritasmu hemat, ${r.single.name} masuk batas anggaranmu.'
+                  : '${r.single.name} masih sesuai anggaran ${formatIdr(maxBudget!)}.',
+            AiExplanationRelation.availableNow =>
+              '${r.single.name} tercatat dapat dipesan saat pengecekan.',
+            AiExplanationRelation.lowerPrice =>
+              '${r.single.name} lebih murah daripada pilihan lain yang ditampilkan.',
+            AiExplanationRelation.compareOptions =>
+              'Kamu bisa mempertimbangkan beberapa pilihan berikut.',
+            AiExplanationRelation.cheaperThan =>
+              '${r[0].name} lebih murah daripada ${r[1].name}.',
+            AiExplanationRelation.equalPrice =>
+              '${r[0].name} dan ${r[1].name} punya harga yang sama.',
+            AiExplanationRelation.priceDifference =>
+              'Selisih harga ${r[0].name} dan ${r[1].name} adalah ${formatIdr((r[0].price - r[1].price).abs())}.',
+            AiExplanationRelation.budgetRemaining =>
+              'Jika memilih ${r.single.name}, sisa anggaran untuk satu menu adalah ${formatIdr(maxBudget! - r.single.price)}.',
+            AiExplanationRelation.sameCategory =>
+              '${r[0].name} dan ${r[1].name} tercatat dalam kategori yang sama.',
+            AiExplanationRelation.differentStall =>
+              '${r[0].name} dan ${r[1].name} tercatat di kantin yang berbeda menurut katalog.',
+            AiExplanationRelation.unknownTastePortion =>
+              'Rasa dan porsi belum bisa dipastikan dari katalog; tanyakan langsung kepada pemilik kantin.',
+            AiExplanationRelation.unknownPreparationTime =>
+              'Waktu penyajian belum bisa dipastikan dari data menu.',
+          };
+    final connector =
+        sentences.isEmpty ||
+            c.act == AiExplanationAct.recommendIf ||
+            c.act == AiExplanationAct.askNext
+        ? ''
+        : switch (c.link) {
+            AiDiscourseLink.sedangkan => 'Sebagai pembanding, ',
+            AiDiscourseLink.namun => 'Namun, ',
+            AiDiscourseLink.selainItu => 'Selain itu, ',
+            AiDiscourseLink.jadi => 'Jadi, ',
+            _ => '',
+          };
+    sentences.add('$connector$sentence');
+  }
+  return sentences.join(' ');
 }
