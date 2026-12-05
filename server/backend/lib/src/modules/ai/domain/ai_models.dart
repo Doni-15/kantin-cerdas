@@ -1,3 +1,5 @@
+import 'package:kantin_cerdas_backend/src/modules/ai/domain/ai_conversation_context.dart';
+
 enum AiResponseStatus {
   catalogFallback('catalog_fallback'),
   aiResponse('ai_response'),
@@ -201,6 +203,7 @@ class AiChatResult {
     required this.providerEnabled,
     required this.providerModel,
     this.appliedMaxBudget,
+    this.conversationContext,
   });
 
   final AiResponseStatus status;
@@ -215,9 +218,29 @@ class AiChatResult {
   final bool providerEnabled;
   final String providerModel;
   final int? appliedMaxBudget;
+  final AiConversationContext? conversationContext;
+
+  AiChatResult withConversationContext(AiConversationContext context) =>
+      AiChatResult(
+        status: status,
+        reply: reply,
+        recommendations: recommendations,
+        isGeneralCulinary: isGeneralCulinary,
+        isVerifiedCatalogData: isVerifiedCatalogData,
+        hasUncertaintyNotice: hasUncertaintyNotice,
+        fallbackUsed: fallbackUsed,
+        fallbackReason: fallbackReason,
+        quota: quota,
+        providerEnabled: providerEnabled,
+        providerModel: providerModel,
+        appliedMaxBudget: appliedMaxBudget,
+        conversationContext: context,
+      );
 
   Map<String, Object?> toJson() => {
     'status': status.wireValue,
+    if (conversationContext != null)
+      'conversation_context': conversationContext!.toJson(),
     'reply': reply,
     'recommendations': [for (final item in recommendations) item.toJson()],
     'is_general_culinary': isGeneralCulinary,

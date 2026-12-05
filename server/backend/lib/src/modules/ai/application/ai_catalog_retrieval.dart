@@ -1,3 +1,4 @@
+import 'package:kantin_cerdas_backend/src/modules/ai/application/ai_catalog_rpc_budget.dart';
 import 'package:kantin_cerdas_backend/src/modules/ai/domain/ai_catalog_query.dart';
 import 'package:kantin_cerdas_backend/src/modules/ai/domain/ai_models.dart';
 import 'package:kantin_cerdas_backend/src/modules/ai/domain/ai_store.dart';
@@ -6,8 +7,9 @@ import 'package:kantin_cerdas_backend/src/modules/ai/domain/ai_store.dart';
 /// not by the model or by broadening a failed named-menu search.
 Future<AiCatalogSelection> retrieveCatalog(
   AiStore store,
-  AiCatalogQuery query,
-) async {
+  AiCatalogQuery query, {
+  AiCatalogRpcBudget? budget,
+}) async {
   if (query.clarification != null) {
     return AiCatalogSelection(
       items: const [],
@@ -16,18 +18,27 @@ Future<AiCatalogSelection> retrieveCatalog(
     );
   }
   if (store is AiStructuredCatalogStore) {
-    return (store as AiStructuredCatalogStore).selectCatalog(query);
+    final structured = store as AiStructuredCatalogStore;
+    return budget == null
+        ? structured.selectCatalog(query)
+        : budget.run(
+            () => structured.selectCatalog(query),
+            (result) => result.items.length,
+          );
   }
   // Legacy stores cannot promise exact category/stall/rank semantics. Fail closed.
   if (query.category != null || query.stallName != null || query.extreme) {
     throw StateError('Structured catalog capability required');
   }
-  final items = await store.searchCatalog(
+  Future<List<AiMenuRecommendation>> search() => store.searchCatalog(
     query: query.keyword,
     maxPrice: query.maxPrice,
     includeUnavailable: query.includeUnavailable,
     limit: query.limit,
   );
+  final items = await (budget == null
+      ? search()
+      : budget.run(search, (rows) => rows.length));
   return AiCatalogSelection(
     items: items,
     matchingCount: items.length,
@@ -87,9 +98,10 @@ bool matchesCatalogConstraints(
 Future<AiCatalogSelection> retrieveRecommendationPool(
   AiStore store,
   AiCatalogQuery query,
-  List<String> preferences,
-) async {
-  final primary = await retrieveCatalog(store, query);
+  List<String> preferences, {
+  AiCatalogRpcBudget? budget,
+}) async {
+  final primary = await retrieveCatalog(store, query, budget: budget);
   if (primary.clarification != null ||
       primary.items.isEmpty ||
       query.category != 'makanan' ||
@@ -115,6 +127,7 @@ Future<AiCatalogSelection> retrieveRecommendationPool(
             limit: 16,
             sort: query.sort,
           ),
+          budget: budget,
         ),
     ]);
   } catch (_) {
@@ -140,3 +153,19 @@ Future<AiCatalogSelection> retrieveRecommendationPool(
     tieCount: primary.tieCount,
   );
 }
+
+Future<List<AiMenuRecommendation>> verifyCatalogReferences(
+  AiStore store,
+  List<String> ids, {
+  required AiCatalogRpcBudget budget,
+  int? maxPrice,
+  bool includeUnavailable = false,
+}) => budget.run(
+  () => store.verifyMenuCandidates(
+    ids,
+    maxPrice: maxPrice,
+    includeUnavailable: includeUnavailable,
+  ),
+  (rows) => rows.length,
+  verification: true,
+);

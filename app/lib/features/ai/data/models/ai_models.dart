@@ -1,3 +1,5 @@
+import 'package:kantin_cerdas/features/ai/data/models/ai_conversation_context_dto.dart';
+
 /// Status respons dari endpoint `POST /v1/ai/chat`.
 enum AiResponseStatus {
   catalogFallback('catalog_fallback'),
@@ -204,6 +206,7 @@ class AiChatResultDto {
     required this.providerModel,
     this.fallbackReason,
     this.appliedMaxBudget,
+    this.conversationContext,
   });
 
   factory AiChatResultDto.fromJson(Map<String, Object?> json) {
@@ -225,6 +228,9 @@ class AiChatResultDto {
       fallbackUsed: json['fallback_used'] == true,
       fallbackReason: _optStr(json, 'fallback_reason'),
       appliedMaxBudget: _optInt(json, 'applied_max_budget'),
+      conversationContext: AiConversationContextDto.tryFromJson(
+        json['conversation_context'],
+      ),
       providerEnabled: json['provider_enabled'] == true,
       providerModel: _optStr(json, 'provider_model') ?? '',
       quota: quotaRaw is Map
@@ -242,6 +248,7 @@ class AiChatResultDto {
   final bool fallbackUsed;
   final String? fallbackReason;
   final int? appliedMaxBudget;
+  final AiConversationContextDto? conversationContext;
   final bool providerEnabled;
   final String providerModel;
   final AiQuotaSnapshotDto? quota;

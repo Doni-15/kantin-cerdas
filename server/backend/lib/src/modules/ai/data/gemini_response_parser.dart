@@ -1,3 +1,4 @@
+import 'package:kantin_cerdas_backend/src/modules/ai/domain/ai_grounded_explanation.dart';
 import 'dart:convert';
 
 import 'package:kantin_cerdas_backend/src/modules/ai/domain/ai_provider.dart';
@@ -142,12 +143,27 @@ AiProviderReply parseGeminiStructuredResponse(String rawBody) {
       if (entry is Map) addReason(entry['menu_id'], entry['codes']);
     }
   }
+  AiGroundedExplanation? explanation;
+  if (structured.containsKey('explanation') &&
+      structured['explanation'] != null) {
+    try {
+      explanation = AiGroundedExplanation.fromJson(structured['explanation']);
+    } on FormatException {
+      _invalid('response_explanation_shape');
+    }
+  }
+  final topicHint = structured['topic_hint'];
+  if (topicHint != null && (topicHint is! String || topicHint.length > 200)) {
+    _invalid('response_topic_hint');
+  }
   return AiProviderReply(
     replyText: summary.trim(),
     recommendedMenuIds: recommendedIds.toList(),
     isGeneralCulinary: general,
     hasUncertaintyNotice: uncertainty,
     recommendationReasons: reasons,
+    explanation: explanation,
+    topicHint: topicHint as String?,
   );
 }
 

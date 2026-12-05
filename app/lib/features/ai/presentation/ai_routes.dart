@@ -16,10 +16,13 @@ MaterialPageRoute<void> foodAssistantRoute({
       return FoodAssistantPage(
         aiState: aiState,
         onSendMessage: (text) => aiCtrl.sendMessage(text),
-        onSendWithAdmission: (text, accepted) => aiCtrl.sendMessage(text,onAccepted:accepted),
-        onFallbackWithAdmission: (text, accepted) => aiCtrl.searchCatalogFallback(text,onAccepted:accepted),
+        onSendWithAdmission: (text, accepted) =>
+            aiCtrl.sendMessage(text, onAccepted: accepted),
+        onFallbackWithAdmission: (text, accepted) =>
+            aiCtrl.searchCatalogFallback(text, onAccepted: accepted),
         onSearchCatalogFallback: (q) => aiCtrl.searchCatalogFallback(q),
         onOpenMenuDetail: (rec) => onOpenMenuDetail(rec.id),
+        onCardsDisclosed: aiCtrl.discloseCards,
         onClearHistory: () => unawaited(aiCtrl.clearHistory()),
       );
     },
