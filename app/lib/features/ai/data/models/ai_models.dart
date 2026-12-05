@@ -264,10 +264,35 @@ class AiStatusSnapshotDto {
     required this.reasonCode,
     required this.reasonMessage,
     this.quota,
+    this.supportedContextVersions = const [1],
+    this.preferredContextVersion = 1,
   });
 
   factory AiStatusSnapshotDto.fromJson(Map<String, Object?> json) {
     final quotaRaw = json['quota'];
+    final capsRaw = json['conversation_context_capabilities'];
+    var supportedVersions = const <int>[1];
+    var preferredVersion = 1;
+    if (capsRaw is Map) {
+      final rawSupported = capsRaw['supported_versions'];
+      if (rawSupported is List) {
+        final parsed = rawSupported
+            .whereType<int>()
+            .where((v) => v == 1 || v == 2)
+            .toSet()
+            .toList()
+          ..sort();
+        if (parsed.isNotEmpty) {
+          supportedVersions = List<int>.unmodifiable(parsed);
+        }
+      }
+      final rawPreferred = capsRaw['preferred_version'];
+      if (rawPreferred is int && supportedVersions.contains(rawPreferred)) {
+        preferredVersion = rawPreferred;
+      } else if (supportedVersions.contains(2)) {
+        preferredVersion = 2;
+      }
+    }
     return AiStatusSnapshotDto(
       providerEnabled: json['provider_enabled'] == true,
       providerReady: json['provider_ready'] == true,
@@ -278,6 +303,8 @@ class AiStatusSnapshotDto {
       quota: quotaRaw is Map
           ? AiQuotaSnapshotDto.tryFromJson(Map<String, Object?>.from(quotaRaw))
           : null,
+      supportedContextVersions: supportedVersions,
+      preferredContextVersion: preferredVersion,
     );
   }
 
@@ -288,6 +315,11 @@ class AiStatusSnapshotDto {
   final String reasonCode;
   final String reasonMessage;
   final AiQuotaSnapshotDto? quota;
+  final List<int> supportedContextVersions;
+  final int preferredContextVersion;
+
+  bool get supportsContextV2 =>
+      supportedContextVersions.contains(2) && preferredContextVersion >= 2;
 }
 
 /// Respons endpoint `GET /v1/ai/recommendations` (mode Catalog Fallback, 0 kuota AI).

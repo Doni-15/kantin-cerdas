@@ -287,5 +287,9 @@ class AiStatusSnapshot {
     'reason_code': reasonCode,
     'reason_message': reasonMessage,
     'quota': quota.toJson(),
+    'conversation_context_capabilities': const {
+      'supported_versions': aiContextSupportedVersions,
+      'preferred_version': aiContextPreferredVersion,
+    },
   };
 }

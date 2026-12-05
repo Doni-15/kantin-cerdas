@@ -42,16 +42,19 @@ class AiAssistantController extends Notifier<AiAssistantState> {
 
   @override
   AiAssistantState build() {
-    _conversation.clear();
+    _conversation.resetCapabilityAndClear();
     ref.listen(
       authControllerProvider.select((s) => (s.account?.id, s.verifiedRole)),
-      (_, _) => _conversation.clear(),
+      (_, _) => _conversation.resetCapabilityAndClear(),
     );
     ref.listen(
       kcAppConfigProvider.select((s) => s.apiBaseUrl),
-      (_, _) => _conversation.clear(),
+      (_, _) => _conversation.resetCapabilityAndClear(),
     );
-    ref.listen(kcOwnerInCustomerModeProvider, (_, _) => _conversation.clear());
+    ref.listen(
+      kcOwnerInCustomerModeProvider,
+      (_, _) => _conversation.resetCapabilityAndClear(),
+    );
     _statusReqSeq = 0;
     _quotaSeq = 0;
     _historyGen = 0;
@@ -172,6 +175,7 @@ class AiAssistantController extends Notifier<AiAssistantState> {
     final token = bearerToken ?? _readBearer(ref);
     if (token == null || token.isEmpty) return;
     final capturedEpoch = _epoch.current;
+    final capturedScope = _conversationScope;
     final reqId = ++_statusReqSeq;
     final capturedQuotaSeq = _quotaSeq;
     state = state.copyWith(
@@ -181,6 +185,12 @@ class AiAssistantController extends Notifier<AiAssistantState> {
     try {
       final status = await _repo.getStatus(bearerToken: token);
       if (!_isEpochActive(capturedEpoch) || reqId != _statusReqSeq) return;
+      if (capturedScope == _conversationScope) {
+        _conversation.updateCapability(
+          capturedScope,
+          preferredVersion: status.supportsContextV2 ? 2 : 1,
+        );
+      }
       _statusLoadedAt = _now();
       _statusLoadedEpoch = capturedEpoch;
       state = state.copyWith(
@@ -192,6 +202,9 @@ class AiAssistantController extends Notifier<AiAssistantState> {
       );
     } on KcApiException catch (error) {
       if (!_isEpochActive(capturedEpoch) || reqId != _statusReqSeq) return;
+      if (error.statusCode == 401 && capturedScope == _conversationScope) {
+        _conversation.resetCapabilityAndClear();
+      }
       // Jangan pernah mengarang kuota ketika fetch gagal.
       state = state.copyWith(
         isLoadingStatus: false,
@@ -367,19 +380,50 @@ class AiAssistantController extends Notifier<AiAssistantState> {
       return true;
     } on KcApiException catch (error) {
       if (!_isEpochActive(capturedEpoch)) return false;
-      if (_conversation.accepts(scope, generation)) _conversation.clear();
+      // Allowlist eksplisit error transport transien yang mempertahankan
+      // state percakapan terkonfirmasi terakhir. Seluruh 4xx non-transien
+      // (400, 401, 403, 413, 422, dst.) gagal tertutup dengan menghapus konteks.
+      final isTransientError =
+          error.isNetworkError ||
+          error.isTimeout ||
+          error.statusCode >= 500 ||
+          error.statusCode == 429 ||
+          error.statusCode == 408 ||
+          (error.statusCode == 409 && error.code == 'AUTH_RETRY_REQUIRED');
+      final isV2Rollback =
+          error.statusCode == 400 &&
+          error.code == 'INVALID_INPUT' &&
+          context.version == 2;
+      final sameScope = scope == _conversationScope;
+      if (isV2Rollback &&
+          sameScope &&
+          _conversation.accepts(scope, generation)) {
+        // Backend rollback to v1-only: immediately downgrade capability cache
+        // to v1, clear active context, and refresh capability via zero-quota
+        // GET /v1/ai/status. NEVER auto-retry POST /v1/ai/chat.
+        _conversation.downgradeOnRollback(scope);
+      } else if (error.statusCode == 401 && sameScope) {
+        _conversation.resetCapabilityAndClear();
+      } else if (!isTransientError &&
+          sameScope &&
+          _conversation.accepts(scope, generation)) {
+        _conversation.clear();
+      }
       // Hapus bubble user yang belum terkirim agar user bisa kirim ulang tanpa kehilangan teks.
       state = state.copyWith(
         isSending: false,
         messages: state.messages.where((m) => m.id != userMessage.id).toList(),
         errorMessage: error.safeUserMessage,
       );
-      if (error.isNetworkError || error.isTimeout) {
+      if (error.isNetworkError || error.isTimeout || isV2Rollback) {
         unawaited(_refreshAfterUncertain(capturedEpoch, accountId, token));
       }
       return false;
     } catch (_) {
       if (!_isEpochActive(capturedEpoch)) return false;
+      // Seluruh error jaringan/timeout/HTTP sudah melempar KcApiException.
+      // Exception klien tak terduga (mis. FormatException/TypeError) gagal
+      // tertutup dengan membersihkan konteks agar state tidak desync.
       if (_conversation.accepts(scope, generation)) _conversation.clear();
       state = state.copyWith(
         isSending: false,
@@ -407,6 +451,7 @@ class AiAssistantController extends Notifier<AiAssistantState> {
 
     _conversation.clear();
     final capturedEpoch = _epoch.current;
+    final capturedScope = _conversationScope;
     final accountId = _readAccountId(ref);
     final userMessage = AiChatMessage(
       id: _nextId('user'),
@@ -459,6 +504,9 @@ class AiAssistantController extends Notifier<AiAssistantState> {
       return true;
     } on KcApiException catch (error) {
       if (!_isEpochActive(capturedEpoch)) return false;
+      if (error.statusCode == 401 && capturedScope == _conversationScope) {
+        _conversation.resetCapabilityAndClear();
+      }
       state = state.copyWith(
         isSending: false,
         messages: state.messages.where((m) => m.id != userMessage.id).toList(),

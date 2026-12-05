@@ -5,6 +5,7 @@ import 'package:kantin_cerdas_backend/src/modules/ai/domain/ai_models.dart';
 enum AiProviderErrorKind {
   disabled,
   invalidConfig,
+  invalidRequest,
   rateLimited,
   timeout,
   serverError,
@@ -38,7 +39,14 @@ class AiProviderRequest {
     required this.hasAllergenOrNutritionQuery,
     required this.includeUnavailable,
     required this.catalogCandidates,
+    this.minPrice,
     this.maxBudget,
+    this.strictMaxBudget = false,
+    this.activeCategory,
+    this.activeStallName,
+    this.excludeTerms = const [],
+    this.safeDescriptions = const {},
+    this.safeBlocks = const {},
     this.maxRecommendations = 5,
     this.preferences = const [],
     this.conversationEnabled = false,
@@ -48,7 +56,20 @@ class AiProviderRequest {
   final String sanitizedPrompt;
   final bool conversationEnabled;
   final String? culinaryTopicHint;
+  final int? minPrice;
   final int? maxBudget;
+  final bool strictMaxBudget;
+  final String? activeCategory;
+  final String? activeStallName;
+  final List<String> excludeTerms;
+
+  /// Pre-screened <=50-char untrusted Owner descriptions keyed by menu ID.
+  /// Entries that failed screening are omitted (never drop valid cards).
+  final Map<String, String> safeDescriptions;
+
+  /// Pre-screened <=60-char untrusted Owner stall blocks keyed by menu ID.
+  /// Entries that failed screening are omitted (never drop valid cards).
+  final Map<String, String> safeBlocks;
   final int maxRecommendations;
   final List<String> preferences;
   final bool isGeneralCulinaryQuery;

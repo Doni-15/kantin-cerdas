@@ -8,53 +8,76 @@ import 'support/structured_catalog_fixture.dart';
 
 void main() {
   test(
-    'relations must be true, refer to eligible evidence and reject unsupported claims',
+    'G2-Lite sanitizes inapplicable non-essential tags while rejecting unsafe metadata and unknown fields',
     () {
       final cards = catalog400().take(3).map((r) => r.menu).toList();
-      bool valid(String relation, List<String> ids) =>
-          validateGroundedExplanation(
-            AiGroundedExplanation.fromJson({
-              'clauses': [
-                {'act': 'compare', 'relation': relation, 'refs': ids},
-              ],
-            }),
-            cards,
-            maxBudget: 15000,
-            preferences: ['value'],
-            category: 'makanan',
-          );
-      expect(valid('cheaper_than', [menuId(1), menuId(3)]), isTrue);
-      expect(valid('cheaper_than', [menuId(3), menuId(1)]), isFalse);
-      expect(valid('equal_price', [menuId(1), menuId(2)]), isTrue);
-      expect(valid('price_difference', [menuId(1), menuId(400)]), isFalse);
+      // Inapplicable follow_up_slot='budget' when maxBudget is known -> degraded cleanly to none
+      final sanitized = sanitizeGroundedExplanation(
+        AiGroundedExplanation.fromJson({
+          'selection_rationale': 'budget_match',
+          'comparison_focus': 'price',
+          'qualifiers': ['taste_unverified'],
+          'follow_up_slot': 'budget',
+        }),
+        cards,
+        maxBudget: 15000,
+        preferences: ['value'],
+        category: 'makanan',
+      );
+      expect(sanitized.selectionRationale, AiG2SelectionRationale.budgetMatch);
+      expect(sanitized.comparisonFocus, AiG2ComparisonFocus.price);
+      expect(sanitized.followUpSlot, AiG2FollowUpSlot.none);
+
+      // Single-item list degrades comparison_focus='price' cleanly to none
+      final single = sanitizeGroundedExplanation(
+        AiGroundedExplanation.fromJson({
+          'selection_rationale': 'comparison_pick',
+          'comparison_focus': 'price',
+        }),
+        [cards.first],
+        maxBudget: 15000,
+        preferences: const [],
+        category: 'makanan',
+      );
+      expect(single.selectionRationale, isNull);
+      expect(single.comparisonFocus, AiG2ComparisonFocus.none);
+
+      // Unsafe allergen/injection metadata MUST throw (fail closed)
       expect(
         () => AiGroundedExplanation.fromJson({
-          'clauses': [
-            {
-              'act': 'explain',
-              'relation': 'allergen_free',
-              'refs': [menuId(1)],
-            },
-          ],
+          'selection_rationale': 'allergen_free',
+        }),
+        throwsA(isA<AiG2UnsafeMetadataException>()),
+      );
+      expect(
+        () => AiGroundedExplanation.fromJson({
+          'unknown_field': 'value',
         }),
         throwsFormatException,
       );
     },
   );
-  for (final variant in ['valid', 'malicious', 'wrong_basis']) {
-    final malicious = variant != 'valid';
-    test('G2 single dispatch and verified response, variant=$variant', () async {
+
+  for (final variant in ['valid', 'malicious_meta', 'unsent_id']) {
+    final failClosed = variant != 'valid';
+    test('G2-Lite single dispatch and verified response, variant=$variant', () async {
       final h = AiHarness(
         respond: (_, _, body) {
           final Map<String, dynamic> request = body;
           final instruction =
               request['systemInstruction']['parts'][0]['text'] as String;
-          expect(instruction, contains('KONTRAK EXPLANATION KATALOG'));
-          expect(instruction, contains('jangan gunakan untuk harga seri'));
-          final fields =
-              request['generationConfig']['responseJsonSchema']['properties']['explanation']['properties']['clauses']['items']['properties']
+          expect(instruction, contains('G2-Lite'));
+          final expProps =
+              request['generationConfig']['responseJsonSchema']['properties']['explanation']['properties']
                   as Map;
-          expect(fields['basis']['enum'], ['value']);
+          expect(
+            expProps['selection_rationale']['enum'],
+            AiG2SelectionRationale.wireValues,
+          );
+          expect(
+            expProps['comparison_focus']['enum'],
+            AiG2ComparisonFocus.wireValues,
+          );
           final candidates = userContext(body)['catalog_candidates'] as List;
           final id = (candidates.first as Map)['id'];
           return AiHttpResponse(
@@ -69,23 +92,18 @@ void main() {
                         'text': jsonEncode({
                           'summary_text':
                               'Harga Rp99999999, password synthetic',
-                          'recommended_menu_ids': [id],
+                          'recommended_menu_ids': variant == 'unsent_id'
+                              ? [menuId(999)]
+                              : [id],
                           'is_general_culinary': false,
                           'has_uncertainty_notice': false,
                           'explanation': {
-                            'clauses': [
-                              {
-                                'act': variant == 'wrong_basis'
-                                    ? 'recommend_if'
-                                    : 'explain',
-                                'relation': variant == 'malicious'
-                                    ? 'allergen_free'
-                                    : 'within_budget',
-                                if (variant == 'wrong_basis')
-                                  'basis': 'meal_context',
-                                'refs': [id],
-                              },
-                            ],
+                            'selection_rationale': variant == 'malicious_meta'
+                                ? 'allergen_free'
+                                : 'budget_match',
+                            'comparison_focus': 'none',
+                            'qualifiers': ['taste_unverified'],
+                            'follow_up_slot': 'none',
                           },
                         }),
                       },
@@ -110,12 +128,15 @@ void main() {
         result.recommendations.every((m) => m.price <= 15000 && m.isOrderable),
         isTrue,
       );
-      expect(result.fallbackUsed, malicious);
-      if (variant == 'wrong_basis') {
-        expect(result.fallbackReason, 'response_g2_conditional_basis');
+      expect(result.fallbackUsed, failClosed);
+      if (variant == 'malicious_meta') {
+        expect(result.fallbackReason, 'response_g2_unsafe_metadata');
+      } else if (variant == 'unsent_id') {
+        expect(result.fallbackReason, 'response_context_scope');
       }
     });
   }
+
   test('Owner injection never enters provider payload', () async {
     final h = AiHarness(malicious: true);
     await h.service.chat(

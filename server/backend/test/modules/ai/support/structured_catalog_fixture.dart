@@ -112,17 +112,217 @@ class FixtureStore implements AiStore, AiStructuredCatalogStore {
 
   @override
   Future<AiCatalogSelection> selectCatalog(AiCatalogQuery query) async {
-    final result = eligible(maxPrice: query.maxPrice, includeUnavailable: query.includeUnavailable)
-        .where((r) => (query.category == null || r.category.toLowerCase() == query.category ||
-          (query.category == 'makanan' && const {'makanan berat', 'makanan utama', 'makanan ringan', 'makanan penutup', 'camilan'}.contains(r.category.toLowerCase()))) &&
-          (query.stallName == null || r.stall.name.toLowerCase() == query.stallName) &&
-          (query.keyword.isEmpty || r.name.toLowerCase().contains(query.keyword))).toList();
-    result.sort((a,b) {
-      final price = a.price.compareTo(b.price);
-      return price == 0 ? a.id.compareTo(b.id) : query.sort == AiCatalogSort.priceAsc ? price : -price;
+    final matching = rows
+        .where((row) {
+          if (!row.listed || row.archived) return false;
+          final r = row.menu;
+          switch (query.availabilityMode) {
+            case AiAvailabilityMode.orderableOnly:
+              if (!r.isOrderable) return false;
+            case AiAvailabilityMode.unavailableOnly:
+              if (r.isOrderable) return false;
+            case AiAvailabilityMode.includeUnavailable:
+              break;
+          }
+          if (query.minPrice != null && r.price < query.minPrice!) return false;
+          if (query.maxPrice != null && r.price > query.maxPrice!) return false;
+          final cat = r.category.trim().toLowerCase();
+          if (query.category != null &&
+              cat != query.category &&
+              !(query.category == 'makanan' &&
+                  (const {
+                        'makanan',
+                        'makanan berat',
+                        'makanan utama',
+                        'makanan ringan',
+                        'makanan penutup',
+                        'camilan',
+                      }.contains(cat) ||
+                      cat.startsWith('makanan '))) &&
+              !(query.category == 'minuman' && cat.startsWith('minuman '))) {
+            return false;
+          }
+          if (query.stallName != null &&
+              r.stall.name.trim().toLowerCase() != query.stallName) {
+            return false;
+          }
+          final fields =
+              '${r.name} ${r.category} ${r.description} ${r.stall.name}'
+                  .toLowerCase();
+          final queryTokens = query.keyword
+              .trim()
+              .toLowerCase()
+              .split(RegExp(r'\s+'))
+              .where((t) => t.length >= 2);
+          if (!queryTokens.every(fields.contains)) return false;
+          for (final ex in query.excludeTerms) {
+            final term = ex.trim().toLowerCase();
+            if (term.length < 2) continue;
+            final hit = term.length <= 3
+                ? RegExp('\\b${RegExp.escape(term)}\\b').hasMatch(fields)
+                : fields.contains(term);
+            if (hit) return false;
+          }
+          return true;
+        })
+        .map((r) => r.menu)
+        .toList();
+
+    final priceSorted = List<AiMenuRecommendation>.of(matching)
+      ..sort((a, b) {
+        final price = a.price.compareTo(b.price);
+        return price == 0
+            ? a.id.compareTo(b.id)
+            : query.sort == AiCatalogSort.priceAsc
+            ? price
+            : -price;
+      });
+    final tieCount = priceSorted.isEmpty
+        ? 0
+        : priceSorted.where((m) => m.price == priceSorted.first.price).length;
+
+    final ranked = query.diversityMode == AiDiversityMode.none || query.extreme
+        ? priceSorted
+        : _stratifyCatalog(priceSorted, query.diversityMode, query.sort);
+
+    return AiCatalogSelection(
+      items: ranked.take(query.limit).toList(),
+      matchingCount: matching.length,
+      tieCount: tieCount,
+    );
+  }
+
+  List<AiMenuRecommendation> _stratifyCatalog(
+    List<AiMenuRecommendation> items,
+    AiDiversityMode mode,
+    AiCatalogSort sort,
+  ) {
+    String bucketOf(AiMenuRecommendation item) {
+      final cat = item.category.trim().toLowerCase();
+      if (mode == AiDiversityMode.foodBroad) {
+        if (const {'makanan utama', 'makanan berat', 'makanan'}.contains(cat) ||
+            cat.startsWith('makanan utama') ||
+            cat.startsWith('makanan berat')) {
+          return 'main';
+        }
+        if (const {'camilan', 'makanan ringan'}.contains(cat)) return 'snack';
+        if (cat == 'makanan penutup') return 'dessert';
+        return 'other';
+      }
+      if (mode == AiDiversityMode.catalogBroad) {
+        if (const {'makanan utama', 'makanan berat', 'makanan'}.contains(cat) ||
+            cat.startsWith('makanan utama') ||
+            cat.startsWith('makanan berat')) {
+          return 'main';
+        }
+        if (cat == 'minuman' || cat.startsWith('minuman ')) return 'drink';
+        if (const {'camilan', 'makanan ringan'}.contains(cat)) return 'snack';
+        if (cat == 'makanan penutup') return 'dessert';
+        return 'other';
+      }
+      return 'all';
+    }
+
+    int priceCmp(AiMenuRecommendation a, AiMenuRecommendation b) {
+      final p = a.price.compareTo(b.price);
+      if (p != 0) return sort == AiCatalogSort.priceAsc ? p : -p;
+      return a.id.compareTo(b.id);
+    }
+
+    final byBucket = <String, List<AiMenuRecommendation>>{};
+    for (final item in items) {
+      byBucket.putIfAbsent(bucketOf(item), () => []).add(item);
+    }
+
+    final scored = <({AiMenuRecommendation item, int score, String bucket})>[];
+    for (final entry in byBucket.entries) {
+      final bucket = entry.key;
+      final group = entry.value;
+      final stallIds = group.map((m) => m.stall.id).toSet().toList()..sort();
+      final stallIdxMap = {
+        for (var i = 0; i < stallIds.length; i++) stallIds[i]: i + 1,
+      };
+      final byStall = <String, List<AiMenuRecommendation>>{};
+      for (final m in group) {
+        byStall.putIfAbsent(m.stall.id, () => []).add(m);
+      }
+      final stallMeta = <String, ({int stallRn, int stallIdx})>{};
+      for (final se in byStall.entries) {
+        final sList = List<AiMenuRecommendation>.of(se.value)..sort(priceCmp);
+        final sIdx = stallIdxMap[se.key]!;
+        final n = sList.length;
+        final tiered = [
+          for (var i = 0; i < n; i++)
+            (
+              item: sList[i],
+              rotTier: ((i * 3 ~/ n) + sIdx) % 3,
+            ),
+        ]..sort((a, b) {
+            final t = a.rotTier.compareTo(b.rotTier);
+            return t != 0 ? t : priceCmp(a.item, b.item);
+          });
+        for (var i = 0; i < tiered.length; i++) {
+          stallMeta[tiered[i].item.id] = (stallRn: i + 1, stallIdx: sIdx);
+        }
+      }
+      final byName = <String, List<AiMenuRecommendation>>{};
+      for (final m in group) {
+        byName.putIfAbsent(m.name.trim().toLowerCase(), () => []).add(m);
+      }
+      final nameOcc = <String, int>{};
+      for (final ne in byName.entries) {
+        final nList = List<AiMenuRecommendation>.of(ne.value)
+          ..sort((a, b) {
+            final ma = stallMeta[a.id]!;
+            final mb = stallMeta[b.id]!;
+            final r = ma.stallRn.compareTo(mb.stallRn);
+            if (r != 0) return r;
+            final s = ma.stallIdx.compareTo(mb.stallIdx);
+            return s != 0 ? s : a.id.compareTo(b.id);
+          });
+        for (var i = 0; i < nList.length; i++) {
+          nameOcc[nList[i].id] = i + 1;
+        }
+      }
+      final ordered = List<AiMenuRecommendation>.of(group)
+        ..sort((a, b) {
+          final ma = stallMeta[a.id]!;
+          final mb = stallMeta[b.id]!;
+          final r = ma.stallRn.compareTo(mb.stallRn);
+          if (r != 0) return r;
+          final o = nameOcc[a.id]!.compareTo(nameOcc[b.id]!);
+          if (o != 0) return o;
+          final s = ma.stallIdx.compareTo(mb.stallIdx);
+          return s != 0 ? s : priceCmp(a, b);
+        });
+      for (var i = 0; i < ordered.length; i++) {
+        final rn = i + 1;
+        final score = switch (mode) {
+          AiDiversityMode.foodBroad => switch (bucket) {
+            'main' => rn <= 8 ? rn - 1 : 16 + (rn - 9) * 2,
+            'snack' => rn <= 4 ? 8 + (rn - 1) * 2 : 16 + (rn - 5) * 4 + 1,
+            'dessert' => rn <= 4 ? 9 + (rn - 1) * 2 : 16 + (rn - 5) * 4 + 3,
+            _ => 15 + (rn - 1) * 6,
+          },
+          AiDiversityMode.catalogBroad => switch (bucket) {
+            'main' => (rn - 1) * 3,
+            'drink' => (rn - 1) * 4 + 1,
+            'snack' => (rn - 1) * 5 + 2,
+            'dessert' => (rn - 1) * 6 + 4,
+            _ => (rn - 1) * 6 + 5,
+          },
+          _ => rn,
+        };
+        scored.add((item: ordered[i], score: score, bucket: bucket));
+      }
+    }
+    scored.sort((a, b) {
+      final s = a.score.compareTo(b.score);
+      if (s != 0) return s;
+      final bCmp = a.bucket.compareTo(b.bucket);
+      return bCmp != 0 ? bCmp : a.item.id.compareTo(b.item.id);
     });
-    return AiCatalogSelection(items: result.take(query.limit).toList(), matchingCount: result.length,
-      tieCount: result.isEmpty ? 0 : result.where((m) => m.price == result.first.price).length);
+    return scored.map((e) => e.item).toList(growable: false);
   }
 
   @override

@@ -42,7 +42,11 @@ void main() {
       isNull,
     );
     expect(
-      AiConversationContextDto.tryFromJson({'v': 2, 'state': null}),
+      AiConversationContextDto.tryFromJson({'v': 2, 'state': null})!.version,
+      2,
+    );
+    expect(
+      AiConversationContextDto.tryFromJson({'v': 3, 'state': null}),
       isNull,
     );
     expect(
