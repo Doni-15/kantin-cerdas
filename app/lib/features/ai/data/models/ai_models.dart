@@ -276,12 +276,13 @@ class AiStatusSnapshotDto {
     if (capsRaw is Map) {
       final rawSupported = capsRaw['supported_versions'];
       if (rawSupported is List) {
-        final parsed = rawSupported
-            .whereType<int>()
-            .where((v) => v == 1 || v == 2)
-            .toSet()
-            .toList()
-          ..sort();
+        final parsed =
+            rawSupported
+                .whereType<int>()
+                .where((v) => v == 1 || v == 2)
+                .toSet()
+                .toList()
+              ..sort();
         if (parsed.isNotEmpty) {
           supportedVersions = List<int>.unmodifiable(parsed);
         }

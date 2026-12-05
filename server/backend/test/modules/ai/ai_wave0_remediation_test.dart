@@ -255,11 +255,7 @@ void main() {
           'Nutrisinya apa saja?',
         ]) {
           final analysis = AiInputGuard.analyze(msg);
-          expect(
-            analysis.isAllergenOrNutritionQuery,
-            isTrue,
-            reason: msg,
-          );
+          expect(analysis.isAllergenOrNutritionQuery, isTrue, reason: msg);
         }
       },
     );
@@ -354,7 +350,9 @@ void main() {
               body: jsonEncode({
                 'error': {
                   'code': statusCode,
-                  'status': statusCode == 400 ? 'INVALID_ARGUMENT' : 'NOT_FOUND',
+                  'status': statusCode == 400
+                      ? 'INVALID_ARGUMENT'
+                      : 'NOT_FOUND',
                   'message': 'Sensitive internal detail should not be logged',
                 },
               }),
@@ -389,7 +387,8 @@ void main() {
 
         // Verify 500 still maps to serverError.
         final h500 = AiHarness(
-          respond: (_, _, _) => const AiHttpResponse(statusCode: 500, body: '{}'),
+          respond: (_, _, _) =>
+              const AiHttpResponse(statusCode: 500, body: '{}'),
         );
         final provider500 = GeminiAiProvider(
           config: h500.config,

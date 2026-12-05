@@ -434,9 +434,7 @@ String renderGroundedExplanation(
         'Kalau punya batas anggaran tertentu, beri tahu saja agar pilihannya bisa dipersempit.',
       );
     case AiG2FollowUpSlot.category:
-      sentences.add(
-        'Mau difokuskan ke makanan utama, camilan, atau minuman?',
-      );
+      sentences.add('Mau difokuskan ke makanan utama, camilan, atau minuman?');
     case AiG2FollowUpSlot.stall:
       sentences.add('Ada kantin tertentu yang sedang kamu incar?');
     case AiG2FollowUpSlot.none:

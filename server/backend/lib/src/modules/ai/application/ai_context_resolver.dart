@@ -370,9 +370,7 @@ AiResolvedTurn resolveAiContext(AiInputAnalysis raw, AiSemanticState? prior) {
     final category = replacement
         ? categories.last
         : q?.category ?? (categories.length == 1 ? categories.first : null);
-    if (categories.toSet().length > 1 &&
-        !replacement &&
-        q == null) {
+    if (categories.toSet().length > 1 && !replacement && q == null) {
       return AiResolvedTurn(raw, intent);
     }
     final budgetOnly =
@@ -522,15 +520,17 @@ AiResolvedTurn resolveAiContext(AiInputAnalysis raw, AiSemanticState? prior) {
           ? raw.availabilityMode
           : old.availabilityMode;
       final resolvedCategory = category ?? old.category;
-      final resolvedExtreme = q?.extreme == true || (keepSubject && old.extreme);
+      final resolvedExtreme =
+          q?.extreme == true || (keepSubject && old.extreme);
       final resolvedExactName = keepSubject ? old.exactName : null;
       final safety =
           raw.isAllergenOrNutritionQuery ||
           ((keepSubject || subjectRefinement) && prior.safetyScope);
       final explicitDeterministicCommand =
           q?.extreme == true ||
-          (RegExp(r'^(?:oke\s+|ok\s+)?(?:tampilkan|daftar|lihat)\b')
-                  .hasMatch(text) &&
+          (RegExp(
+                r'^(?:oke\s+|ok\s+)?(?:tampilkan|daftar|lihat)\b',
+              ).hasMatch(text) &&
               effectiveIntent.preferences.isEmpty);
       final resolvedKind =
           safety ||

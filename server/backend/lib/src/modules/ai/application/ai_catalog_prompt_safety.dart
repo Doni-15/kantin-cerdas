@@ -79,7 +79,8 @@ String? safeProviderDescription(String raw) {
   if (collapsed.length <= 50) return collapsed;
   final cut = collapsed.substring(0, 50);
   final lastSpace = cut.lastIndexOf(' ');
-  final shortened = (lastSpace >= 20 ? cut.substring(0, lastSpace) : cut).trim();
+  final shortened = (lastSpace >= 20 ? cut.substring(0, lastSpace) : cut)
+      .trim();
   return shortened.isEmpty ? null : shortened;
 }
 

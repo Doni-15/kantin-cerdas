@@ -166,12 +166,7 @@ class AiService {
     );
     return result.withConversationContext(
       result.conversationContext ??
-          nextSemanticContext(
-            turn,
-            result,
-            _clock(),
-            version: contextVersion,
-          ),
+          nextSemanticContext(turn, result, _clock(), version: contextVersion),
     );
   }
 
@@ -347,8 +342,9 @@ class AiService {
       }
       final threshold = anchor.price - 1;
       final mainBudget = analysis.maxBudget ?? prior.filters.maxPrice;
-      final workingCap =
-          mainBudget != null && mainBudget < threshold ? mainBudget : threshold;
+      final workingCap = mainBudget != null && mainBudget < threshold
+          ? mainBudget
+          : threshold;
       final workingFloor =
           prior.filters.minPrice != null &&
               prior.filters.minPrice! <= workingCap
@@ -1090,8 +1086,7 @@ class AiService {
         withCulinaryNote,
         requireUncertainty: analysis.isAllergenOrNutritionQuery,
       );
-      final effectiveUncertainty =
-          safeReply.addedNotice || culinaryDietaryCue;
+      final effectiveUncertainty = safeReply.addedNotice || culinaryDietaryCue;
 
       await _store.finalizeAttempt(
         customerId,

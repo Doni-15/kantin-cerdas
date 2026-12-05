@@ -65,7 +65,8 @@ class AiInputGuard {
       _lowestNonNull(range.maxPrice, negatedMax.value),
       parsedMax.value,
     );
-    final bool strictMax = parsedMax.strict && parsedMax.value == parsedMaxPrice;
+    final bool strictMax =
+        parsedMax.strict && parsedMax.value == parsedMaxPrice;
 
     final budgetRemovalIntent =
         explicitMaxBudget == null &&
@@ -261,10 +262,10 @@ class AiInputGuard {
     int? highestMin;
     var invalid = false;
     for (final match in _minPricePattern.allMatches(lower)) {
-      final op = (match.group(1) ?? '')
-          .trim()
-          .toLowerCase()
-          .replaceAll(RegExp(r'\s+'), ' ');
+      final op = (match.group(1) ?? '').trim().toLowerCase().replaceAll(
+        RegExp(r'\s+'),
+        ' ',
+      );
       final val = _parseAmount(match.group(2) ?? '', match.group(3) ?? '');
       if (val == null) {
         invalid = true;
@@ -301,8 +302,7 @@ class AiInputGuard {
     var strict = false;
     for (final match in _budgetPattern.allMatches(lower)) {
       final parsed = _budgetValueWithStrictness(match);
-      if (parsed.value != null &&
-          (lowest == null || parsed.value! < lowest)) {
+      if (parsed.value != null && (lowest == null || parsed.value! < lowest)) {
         lowest = parsed.value;
         strict = parsed.strict;
       }
@@ -335,10 +335,10 @@ class AiInputGuard {
   ) {
     final value = _parseAmount(match.group(2) ?? '', match.group(3) ?? '');
     if (value == null) return (value: null, strict: false);
-    final operator = (match.group(1) ?? '')
-        .trim()
-        .toLowerCase()
-        .replaceAll(RegExp(r'\s+'), ' ');
+    final operator = (match.group(1) ?? '').trim().toLowerCase().replaceAll(
+      RegExp(r'\s+'),
+      ' ',
+    );
     if (const {
       'di bawah',
       'dibawah',

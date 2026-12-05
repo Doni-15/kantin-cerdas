@@ -33,7 +33,8 @@ AiGroundedExplanation sanitizeGroundedExplanation(
   final rationale = switch (plan.selectionRationale) {
     AiG2SelectionRationale.budgetMatch when boundsSatisfied =>
       AiG2SelectionRationale.budgetMatch,
-    AiG2SelectionRationale.categoryVariety when distinctCategories.length >= 2 =>
+    AiG2SelectionRationale.categoryVariety
+        when distinctCategories.length >= 2 =>
       AiG2SelectionRationale.categoryVariety,
     AiG2SelectionRationale.stallVariety when distinctStalls.length >= 2 =>
       AiG2SelectionRationale.stallVariety,

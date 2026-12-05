@@ -285,9 +285,9 @@ AiIntent classifyAiIntent(
   // BEFORE category detection so excluded categories do not create false
   // multi-category ambiguity. Keep "tanpa <ingredient>" blocked below!
   final excludeTerms = <String>[];
-  final isLeadingCategoryReplace = RegExp(r'^bukan\s+[^,]+,\s*').hasMatch(
-    rawLower,
-  );
+  final isLeadingCategoryReplace = RegExp(
+    r'^bukan\s+[^,]+,\s*',
+  ).hasMatch(rawLower);
   if (literal == null && !analysis.isAllergenOrNutritionQuery) {
     void collectExclude(String? rawTerm) {
       if (rawTerm == null) return;
@@ -452,7 +452,9 @@ AiIntent classifyAiIntent(
   }
   final structured =
       literal != null ||
-      RegExp(r'^(?:tampilkan|daftar|lihat|(?:apakah\s+)?ada)\b').hasMatch(lower) ||
+      RegExp(
+        r'^(?:tampilkan|daftar|lihat|(?:apakah\s+)?ada)\b',
+      ).hasMatch(lower) ||
       highest ||
       lowest ||
       analysis.maxBudget != null ||
@@ -498,7 +500,10 @@ AiIntent classifyAiIntent(
   final explicitRecSignal =
       preferences.isNotEmpty ||
       categories.length > 1 ||
-      (_recommendation.hasMatch(lower) && !highest && !lowest && literal == null);
+      (_recommendation.hasMatch(lower) &&
+          !highest &&
+          !lowest &&
+          literal == null);
   final diversityMode = resolveCatalogDiversityMode(
     kind: kind,
     extreme: extreme,
@@ -532,10 +537,7 @@ AiIntent classifyAiIntent(
   );
 }
 
-String _cleanSubjectTokens(
-  String raw, {
-  bool stripAvailabilityWords = false,
-}) {
+String _cleanSubjectTokens(String raw, {bool stripAvailabilityWords = false}) {
   var cleaned = raw;
   if (stripAvailabilityWords) {
     cleaned = cleaned.replaceAll(

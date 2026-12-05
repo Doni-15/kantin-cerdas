@@ -38,10 +38,7 @@ void main() {
       ),
       isNull,
     );
-    expect(
-      AiConversationContext.fromJson({'v': 2, 'state': null}).version,
-      2,
-    );
+    expect(AiConversationContext.fromJson({'v': 2, 'state': null}).version, 2);
     expect(
       () => AiConversationContext.fromJson({'v': 3, 'state': null}),
       throwsFormatException,

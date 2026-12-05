@@ -75,7 +75,8 @@ List<FixtureRow> realisticStagingCatalog() {
   var id = 1;
   for (var s = 0; s < stalls.length; s++) {
     final stall = stalls[s];
-    final stallId = '20000000-0000-0000-0000-${(s + 1).toString().padLeft(12, '0')}';
+    final stallId =
+        '20000000-0000-0000-0000-${(s + 1).toString().padLeft(12, '0')}';
 
     void addGroup(String category, List<(String, int, String)> items) {
       for (var i = 0; i < items.length; i++) {
@@ -181,7 +182,8 @@ AiHarness realisticStagingHarness({bool enabled = true}) {
                 'parts': [
                   {
                     'text': jsonEncode({
-                      'summary_text': 'Rekomendasi dari kandidat terverifikasi.',
+                      'summary_text':
+                          'Rekomendasi dari kandidat terverifikasi.',
                       'recommended_menu_ids': ids,
                       'is_general_culinary': false,
                       'has_uncertainty_notice': false,

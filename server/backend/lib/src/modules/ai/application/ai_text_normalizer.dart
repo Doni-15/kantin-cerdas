@@ -11,10 +11,7 @@ String normalizeIndonesianForParsing(String lower) {
   var out = lower;
   // Normalize Indonesian "2" reduplication on letters (e.g. "seger2" -> "seger",
   // "murah2" -> "murah") without touching currency amounts like "15000" or "20k".
-  out = out.replaceAllMapped(
-    RegExp(r'\b([a-z]{3,})2\b'),
-    (m) => m.group(1)!,
-  );
+  out = out.replaceAllMapped(RegExp(r'\b([a-z]{3,})2\b'), (m) => m.group(1)!);
   const replacements = <String, String>{
     r'\bbudget(?:ku|mu|nya)\b': 'budget',
     r'\banggaran(?:ku|mu|nya)\b': 'anggaran',

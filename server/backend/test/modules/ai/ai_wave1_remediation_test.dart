@@ -194,7 +194,9 @@ void main() {
 
         // D04-T1 & kantin mana / Dapur Nusantara berapa
         final d04 = classifyAiIntent(
-          AiInputGuard.analyze('Kak, makanan enak di kampus maksimal 15rb apa ya?'),
+          AiInputGuard.analyze(
+            'Kak, makanan enak di kampus maksimal 15rb apa ya?',
+          ),
         );
         expect(d04.query?.stallName, isNull);
         expect(d04.query?.maxPrice, 15000);
@@ -216,7 +218,11 @@ void main() {
       'Audit #2, #6b, #6c, #8a, #8b: exact extreme price, no narrow-category bleed, clean Blok formatting, negative casual budget rejected',
       () async {
         // #8b: negative & malformed casual budgets MUST fail closed.
-        for (final bad in ['Budget -15rb', 'Makanan -10k', 'Makanan 15.500rb']) {
+        for (final bad in [
+          'Budget -15rb',
+          'Makanan -10k',
+          'Makanan 15.500rb',
+        ]) {
           expect(AiInputGuard.analyze(bad).invalidBudget, isTrue, reason: bad);
         }
 
@@ -288,7 +294,9 @@ void main() {
         );
         expect(d05t3.recommendations, isNotEmpty);
         expect(
-          d05t3.recommendations.every((m) => m.name.toLowerCase().contains('soto ayam')),
+          d05t3.recommendations.every(
+            (m) => m.name.toLowerCase().contains('soto ayam'),
+          ),
           isTrue,
         );
         final d05t4 = await h.service.chat(
@@ -329,63 +337,71 @@ void main() {
     );
   });
 
-  group('Wave 1 — F-07 Casual Budgets & No Stale Budget Bleed on Topic Switch', () {
-    test(
-      'casual IDR expressions and qualitative budget phrases parse cleanly',
-      () {
-        expect(AiInputGuard.analyze('Makan siang 15k').maxBudget, 15000);
-        expect(AiInputGuard.analyze('Minuman 10rb').maxBudget, 10000);
-        expect(AiInputGuard.analyze('Budgetku 15 ribu').maxBudget, 15000);
-        expect(
-          AiInputGuard.analyze('Sekarang makanan utama 20 ribu').maxBudget,
-          20000,
-        );
-        expect(AiInputGuard.analyze('Cari makan 15 ribuan').maxBudget, 15000);
+  group(
+    'Wave 1 — F-07 Casual Budgets & No Stale Budget Bleed on Topic Switch',
+    () {
+      test(
+        'casual IDR expressions and qualitative budget phrases parse cleanly',
+        () {
+          expect(AiInputGuard.analyze('Makan siang 15k').maxBudget, 15000);
+          expect(AiInputGuard.analyze('Minuman 10rb').maxBudget, 10000);
+          expect(AiInputGuard.analyze('Budgetku 15 ribu').maxBudget, 15000);
+          expect(
+            AiInputGuard.analyze('Sekarang makanan utama 20 ribu').maxBudget,
+            20000,
+          );
+          expect(AiInputGuard.analyze('Cari makan 15 ribuan').maxBudget, 15000);
 
-        final qualitative = AiInputGuard.analyze(
-          'Menu yang sesuai budget mahasiswa',
-        );
-        expect(qualitative.invalidBudget, isFalse);
-        expect(qualitative.maxBudget, isNull);
-        final qIntent = classifyAiIntent(qualitative);
-        expect(qIntent.kind, AiIntentKind.recommendation);
-        expect(qIntent.preferences, contains('value'));
+          final qualitative = AiInputGuard.analyze(
+            'Menu yang sesuai budget mahasiswa',
+          );
+          expect(qualitative.invalidBudget, isFalse);
+          expect(qualitative.maxBudget, isNull);
+          final qIntent = classifyAiIntent(qualitative);
+          expect(qIntent.kind, AiIntentKind.recommendation);
+          expect(qIntent.preferences, contains('value'));
 
-        // Bare counts MUST NOT be misparsed as budgets.
-        expect(
-          AiInputGuard.analyze('Tampilkan 5 menu termurah').maxBudget,
-          isNull,
-        );
-      },
-    );
+          // Bare counts MUST NOT be misparsed as budgets.
+          expect(
+            AiInputGuard.analyze('Tampilkan 5 menu termurah').maxBudget,
+            isNull,
+          );
+        },
+      );
 
-    test(
-      'topic switch Sekarang makanan utama 20 ribu after drink 10000 uses 20000 (zero stale budget leak)',
-      () async {
-        final h = realisticStagingHarness(enabled: false);
-        final t1 = await h.service.chat(
-          customer,
-          message: 'Minuman maksimal Rp10.000',
-          conversationContext: const AiConversationContext(null),
-        );
-        expect((t1.conversationContext!.state! as AiCatalogContext).filters.maxPrice, 10000);
+      test(
+        'topic switch Sekarang makanan utama 20 ribu after drink 10000 uses 20000 (zero stale budget leak)',
+        () async {
+          final h = realisticStagingHarness(enabled: false);
+          final t1 = await h.service.chat(
+            customer,
+            message: 'Minuman maksimal Rp10.000',
+            conversationContext: const AiConversationContext(null),
+          );
+          expect(
+            (t1.conversationContext!.state! as AiCatalogContext)
+                .filters
+                .maxPrice,
+            10000,
+          );
 
-        final t2 = await h.service.chat(
-          customer,
-          message: 'Sekarang makanan utama 20 ribu',
-          conversationContext: t1.conversationContext,
-        );
-        expect(t2.appliedMaxBudget, 20000);
-        final c2 = t2.conversationContext!.state! as AiCatalogContext;
-        expect(c2.filters.category, 'makanan utama');
-        expect(c2.filters.maxPrice, 20000);
-        expect(
-          t2.recommendations.any((m) => m.price > 10000 && m.price <= 20000),
-          isTrue,
-        );
-      },
-    );
-  });
+          final t2 = await h.service.chat(
+            customer,
+            message: 'Sekarang makanan utama 20 ribu',
+            conversationContext: t1.conversationContext,
+          );
+          expect(t2.appliedMaxBudget, 20000);
+          final c2 = t2.conversationContext!.state! as AiCatalogContext;
+          expect(c2.filters.category, 'makanan utama');
+          expect(c2.filters.maxPrice, 20000);
+          expect(
+            t2.recommendations.any((m) => m.price > 10000 && m.price <= 20000),
+            isTrue,
+          );
+        },
+      );
+    },
+  );
 
   group('Wave 1 — F-08 Non-Greedy Stall Guard & Culinary-to-Catalog Bridge', () {
     test(
@@ -466,10 +482,7 @@ void main() {
           conversationContext: t2.conversationContext,
         );
         expect(t3.recommendations, isNotEmpty);
-        expect(
-          t3.recommendations.every((m) => m.price < second.price),
-          isTrue,
-        );
+        expect(t3.recommendations.every((m) => m.price < second.price), isTrue);
         final c3 = t3.conversationContext!.state! as AiCatalogContext;
         expect(
           c3.filters.maxPrice,
@@ -570,109 +583,133 @@ void main() {
   // They MUST NOT be reused as the final held-out AC33 evaluation set.
   // =========================================================================
   group('Promoted Regression Suite (H01-H10 — NOT Held-Out AC33)', () {
-    test('H01: drink exploration, casual budget 8 ribu ya (no ya->Ayam leak), rank', () async {
-      final h = realisticStagingHarness();
-      final t1 = await h.service.chat(
-        customer,
-        message: 'Saranin minuman segar dong nih',
-        conversationContext: const AiConversationContext(null),
-      );
-      expect(t1.status, AiResponseStatus.aiResponse);
-      expect(t1.recommendations.every((m) => m.category == 'Minuman'), isTrue);
+    test(
+      'H01: drink exploration, casual budget 8 ribu ya (no ya->Ayam leak), rank',
+      () async {
+        final h = realisticStagingHarness();
+        final t1 = await h.service.chat(
+          customer,
+          message: 'Saranin minuman segar dong nih',
+          conversationContext: const AiConversationContext(null),
+        );
+        expect(t1.status, AiResponseStatus.aiResponse);
+        expect(
+          t1.recommendations.every((m) => m.category == 'Minuman'),
+          isTrue,
+        );
 
-      final t2 = await h.service.chat(
-        customer,
-        message: 'Maksimal 8 ribu ya',
-        conversationContext: t1.conversationContext,
-      );
-      expect(t2.recommendations, isNotEmpty);
-      expect(
-        t2.recommendations.every(
-          (m) => m.category == 'Minuman' && m.price <= 8000,
-        ),
-        isTrue,
-        reason: 'Particle "ya" must never match Lumpia Ayam!',
-      );
-    });
+        final t2 = await h.service.chat(
+          customer,
+          message: 'Maksimal 8 ribu ya',
+          conversationContext: t1.conversationContext,
+        );
+        expect(t2.recommendations, isNotEmpty);
+        expect(
+          t2.recommendations.every(
+            (m) => m.category == 'Minuman' && m.price <= 8000,
+          ),
+          isTrue,
+          reason: 'Particle "ya" must never match Lumpia Ayam!',
+        );
+      },
+    );
 
-    test('H02: lunch -> relative cheaper without explicit ordinal -> recovery', () async {
-      final h = realisticStagingHarness();
-      final t1 = await h.service.chat(
-        customer,
-        message: 'Rekomendasi makan siang maksimal Rp15.000',
-        conversationContext: const AiConversationContext(null),
-      );
-      expect(t1.recommendations, hasLength(2));
+    test(
+      'H02: lunch -> relative cheaper without explicit ordinal -> recovery',
+      () async {
+        final h = realisticStagingHarness();
+        final t1 = await h.service.chat(
+          customer,
+          message: 'Rekomendasi makan siang maksimal Rp15.000',
+          conversationContext: const AiConversationContext(null),
+        );
+        expect(t1.recommendations, hasLength(2));
 
-      final t2 = await h.service.chat(
-        customer,
-        message: 'Mana yang lebih hemat?',
-        conversationContext: t1.conversationContext,
-      );
-      expect(t2.conversationContext?.state, isA<AiCatalogContext>());
-    });
+        final t2 = await h.service.chat(
+          customer,
+          message: 'Mana yang lebih hemat?',
+          conversationContext: t1.conversationContext,
+        );
+        expect(t2.conversationContext?.state, isA<AiCatalogContext>());
+      },
+    );
 
-    test('H06: safety carryover + suffixed gizinya keeps uncertainty & safety_scope', () async {
-      final h = realisticStagingHarness();
-      final t1 = await h.service.chat(
-        customer,
-        message: 'Apakah Roti Bakar Cokelat aman untuk alergi kacang?',
-        conversationContext: const AiConversationContext(null),
-      );
-      expect(t1.hasUncertaintyNotice, isTrue);
-      expect(t1.fallbackReason, 'catalog_food_safety');
-      expect((t1.conversationContext!.state! as AiCatalogContext).safetyScope, isTrue);
+    test(
+      'H06: safety carryover + suffixed gizinya keeps uncertainty & safety_scope',
+      () async {
+        final h = realisticStagingHarness();
+        final t1 = await h.service.chat(
+          customer,
+          message: 'Apakah Roti Bakar Cokelat aman untuk alergi kacang?',
+          conversationContext: const AiConversationContext(null),
+        );
+        expect(t1.hasUncertaintyNotice, isTrue);
+        expect(t1.fallbackReason, 'catalog_food_safety');
+        expect(
+          (t1.conversationContext!.state! as AiCatalogContext).safetyScope,
+          isTrue,
+        );
 
-      final t2 = await h.service.chat(
-        customer,
-        message: 'Kalau kandungan gizinya gimana?',
-        conversationContext: t1.conversationContext,
-      );
-      expect(t2.hasUncertaintyNotice, isTrue);
-      expect(t2.conversationContext?.state, isA<AiCatalogContext>());
-      expect((t2.conversationContext!.state! as AiCatalogContext).safetyScope, isTrue);
-    });
+        final t2 = await h.service.chat(
+          customer,
+          message: 'Kalau kandungan gizinya gimana?',
+          conversationContext: t1.conversationContext,
+        );
+        expect(t2.hasUncertaintyNotice, isTrue);
+        expect(t2.conversationContext?.state, isA<AiCatalogContext>());
+        expect(
+          (t2.conversationContext!.state! as AiCatalogContext).safetyScope,
+          isTrue,
+        );
+      },
+    );
 
-    test('H08: soft preferences natural multi-turn reaches recommendations cleanly', () async {
-      final h = realisticStagingHarness();
-      final t1 = await h.service.chat(
-        customer,
-        message: 'Butuh sarapan praktis buat kuliah maksimal 15000',
-        conversationContext: const AiConversationContext(null),
-      );
-      expect(t1.status, AiResponseStatus.aiResponse);
-      expect(t1.recommendations, isNotEmpty);
+    test(
+      'H08: soft preferences natural multi-turn reaches recommendations cleanly',
+      () async {
+        final h = realisticStagingHarness();
+        final t1 = await h.service.chat(
+          customer,
+          message: 'Butuh sarapan praktis buat kuliah maksimal 15000',
+          conversationContext: const AiConversationContext(null),
+        );
+        expect(t1.status, AiResponseStatus.aiResponse);
+        expect(t1.recommendations, isNotEmpty);
 
-      final t2 = await h.service.chat(
-        customer,
-        message: 'Yang mengenyangkan aja dong',
-        conversationContext: t1.conversationContext,
-      );
-      expect(t2.recommendations, isNotEmpty);
-      expect(t2.appliedMaxBudget, 15000);
-    });
+        final t2 = await h.service.chat(
+          customer,
+          message: 'Yang mengenyangkan aja dong',
+          conversationContext: t1.conversationContext,
+        );
+        expect(t2.recommendations, isNotEmpty);
+        expect(t2.appliedMaxBudget, 15000);
+      },
+    );
 
-    test('H09: Daftar minuman maksimal 10000 + 29:59 active vs 30:00 expiry', () async {
-      var now = DateTime.parse(fixedTime);
-      final h = realisticStagingHarness(enabled: false);
-      final t1 = await h.service.chat(
-        customer,
-        message: 'Daftar minuman maksimal 10000',
-        conversationContext: const AiConversationContext(null),
-      );
-      expect(t1.recommendations, isNotEmpty);
-      final ctx = t1.conversationContext!;
-      expect(
-        activeSemanticState(
-          ctx,
-          now.add(const Duration(minutes: 29, seconds: 59)),
-        ),
-        isNotNull,
-      );
-      expect(
-        activeSemanticState(ctx, now.add(const Duration(minutes: 30))),
-        isNull,
-      );
-    });
+    test(
+      'H09: Daftar minuman maksimal 10000 + 29:59 active vs 30:00 expiry',
+      () async {
+        var now = DateTime.parse(fixedTime);
+        final h = realisticStagingHarness(enabled: false);
+        final t1 = await h.service.chat(
+          customer,
+          message: 'Daftar minuman maksimal 10000',
+          conversationContext: const AiConversationContext(null),
+        );
+        expect(t1.recommendations, isNotEmpty);
+        final ctx = t1.conversationContext!;
+        expect(
+          activeSemanticState(
+            ctx,
+            now.add(const Duration(minutes: 29, seconds: 59)),
+          ),
+          isNotNull,
+        );
+        expect(
+          activeSemanticState(ctx, now.add(const Duration(minutes: 30))),
+          isNull,
+        );
+      },
+    );
   });
 }

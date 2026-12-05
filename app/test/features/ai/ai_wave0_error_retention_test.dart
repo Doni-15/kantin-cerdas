@@ -142,7 +142,9 @@ void main() {
         );
         addTearDown(container.dispose);
 
-        final controller = container.read(aiAssistantControllerProvider.notifier);
+        final controller = container.read(
+          aiAssistantControllerProvider.notifier,
+        );
         final id = testId(1);
         repo.nextResult = _catalogTurnResult(id);
 
@@ -275,7 +277,9 @@ void main() {
           overrides: [aiRepositoryProvider.overrideWithValue(repo)],
         );
         addTearDown(container.dispose);
-        final controller = container.read(aiAssistantControllerProvider.notifier);
+        final controller = container.read(
+          aiAssistantControllerProvider.notifier,
+        );
         final id = testId(1);
         repo.nextResult = _catalogTurnResult(id);
         expect(

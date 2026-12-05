@@ -236,7 +236,8 @@ void main() {
         );
         expect(repo.sentEnvelopes.last['v'], 2);
         expect(
-          ((repo.sentEnvelopes.last['state'] as Map)['filters'] as Map)['min_price'],
+          ((repo.sentEnvelopes.last['state'] as Map)['filters']
+              as Map)['min_price'],
           10000,
         );
 
@@ -373,7 +374,10 @@ void main() {
         // Race 1 (in-flight upgrade): Turn 1 starts at v1 while loadStatus upgrades to v2.
         final upgradeGate = Completer<void>();
         repo.postGate = upgradeGate;
-        final t1Future = ctrl.sendMessage('Makanan 15k', bearerToken: 'syn-token');
+        final t1Future = ctrl.sendMessage(
+          'Makanan 15k',
+          bearerToken: 'syn-token',
+        );
         repo.backendSupportsV2 = true;
         await ctrl.loadStatus(bearerToken: 'syn-token');
         upgradeGate.complete();
@@ -390,7 +394,10 @@ void main() {
         // Race 2 (in-flight downgrade): Turn 3 starts at v2 while loadStatus downgrades to v1.
         final downgradeGate = Completer<void>();
         repo.postGate = downgradeGate;
-        final t3Future = ctrl.sendMessage('Yang pedas', bearerToken: 'syn-token');
+        final t3Future = ctrl.sendMessage(
+          'Yang pedas',
+          bearerToken: 'syn-token',
+        );
         repo.backendSupportsV2 = false;
         await ctrl.loadStatus(bearerToken: 'syn-token');
         downgradeGate.complete();

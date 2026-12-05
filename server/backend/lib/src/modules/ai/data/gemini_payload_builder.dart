@@ -183,10 +183,7 @@ Map<String, Object?> _buildCatalogG2LitePayload(AiProviderRequest request) {
               'qualifiers': {
                 'type': 'array',
                 'maxItems': 3,
-                'items': {
-                  'type': 'string',
-                  'enum': AiG2Qualifier.wireValues,
-                },
+                'items': {'type': 'string', 'enum': AiG2Qualifier.wireValues},
               },
               'follow_up_slot': {
                 'type': 'string',
