@@ -16,11 +16,15 @@ class AiProviderException implements Exception {
     this.kind,
     this.message, {
     this.uncertainOutcome = false,
+    this.diagnosticCode,
   });
 
   final AiProviderErrorKind kind;
   final String message;
   final bool uncertainOutcome;
+
+  /// Internal, fixed diagnostic identifier; never raw model text.
+  final String? diagnosticCode;
 
   @override
   String toString() => 'AiProviderException(${kind.name}: $message)';
@@ -34,10 +38,14 @@ class AiProviderRequest {
     required this.includeUnavailable,
     required this.catalogCandidates,
     this.maxBudget,
+    this.maxRecommendations = 5,
+    this.preferences = const [],
   });
 
   final String sanitizedPrompt;
   final int? maxBudget;
+  final int maxRecommendations;
+  final List<String> preferences;
   final bool isGeneralCulinaryQuery;
   final bool hasAllergenOrNutritionQuery;
   final bool includeUnavailable;
@@ -57,6 +65,7 @@ class AiProviderReply {
   final List<String> recommendedMenuIds;
   final bool isGeneralCulinary;
   final bool hasUncertaintyNotice;
+
   /// Model-selected reasons. The service independently verifies all predicates.
   final Map<String, List<String>> recommendationReasons;
 }

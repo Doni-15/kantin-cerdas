@@ -29,8 +29,11 @@ class AiAssistantController extends Notifier<AiAssistantState> {
   int? _statusFlightEpoch;
   int? _statusLoadedEpoch;
   DateTime _now() => ref.read(aiStatusClockProvider)();
-  String _jakartaDay(DateTime now) =>
-      now.toUtc().add(const Duration(hours: 7)).toIso8601String().substring(0, 10);
+  String _jakartaDay(DateTime now) => now
+      .toUtc()
+      .add(const Duration(hours: 7))
+      .toIso8601String()
+      .substring(0, 10);
   String? _hydratedAccountId;
   String? _hydratingAccountId;
 
@@ -42,8 +45,8 @@ class AiAssistantController extends Notifier<AiAssistantState> {
     _isClearing = false;
     _statusLoadedAt = null;
     _statusLoadedEpoch = null;
-    _statusFlight=null;
-    _statusFlightEpoch=null;
+    _statusFlight = null;
+    _statusFlightEpoch = null;
     _hydratedAccountId = null;
     _hydratingAccountId = null;
     return const AiAssistantState();
@@ -117,26 +120,41 @@ class AiAssistantController extends Notifier<AiAssistantState> {
   }
 
   /// Memuat status & kuota AI terverifikasi dari `GET /v1/ai/status`.
-  Future<void> loadStatus({String? bearerToken, bool preserveError=false}) {
-    if(_statusFlight!=null && _statusFlightEpoch==_epoch.current)return _statusFlight!;
-    final captured=_epoch.current;
+  Future<void> loadStatus({String? bearerToken, bool preserveError = false}) {
+    if (_statusFlight != null && _statusFlightEpoch == _epoch.current) {
+      return _statusFlight!;
+    }
+    final captured = _epoch.current;
     late final Future<void> flight;
-    flight=_loadStatusOnce(bearerToken:bearerToken,preserveError:preserveError).whenComplete((){
-      if(identical(_statusFlight,flight)){_statusFlight=null;_statusFlightEpoch=null;}
-    });
-    _statusFlight=flight;
-    _statusFlightEpoch=captured;
+    flight =
+        _loadStatusOnce(
+          bearerToken: bearerToken,
+          preserveError: preserveError,
+        ).whenComplete(() {
+          if (identical(_statusFlight, flight)) {
+            _statusFlight = null;
+            _statusFlightEpoch = null;
+          }
+        });
+    _statusFlight = flight;
+    _statusFlightEpoch = captured;
     return flight;
   }
 
-  Future<void> _loadStatusOnce({String? bearerToken,required bool preserveError}) async {
+  Future<void> _loadStatusOnce({
+    String? bearerToken,
+    required bool preserveError,
+  }) async {
     if (_epoch.isTerminating) return;
     final token = bearerToken ?? _readBearer(ref);
     if (token == null || token.isEmpty) return;
     final capturedEpoch = _epoch.current;
     final reqId = ++_statusReqSeq;
     final capturedQuotaSeq = _quotaSeq;
-    state = state.copyWith(isLoadingStatus: true, errorMessage: preserveError?state.errorMessage:null);
+    state = state.copyWith(
+      isLoadingStatus: true,
+      errorMessage: preserveError ? state.errorMessage : null,
+    );
     try {
       final status = await _repo.getStatus(bearerToken: token);
       if (!_isEpochActive(capturedEpoch) || reqId != _statusReqSeq) return;
@@ -154,13 +172,17 @@ class AiAssistantController extends Notifier<AiAssistantState> {
       // Jangan pernah mengarang kuota ketika fetch gagal.
       state = state.copyWith(
         isLoadingStatus: false,
-        errorMessage: preserveError?state.errorMessage:error.safeUserMessage,
+        errorMessage: preserveError
+            ? state.errorMessage
+            : error.safeUserMessage,
       );
     } catch (_) {
       if (!_isEpochActive(capturedEpoch) || reqId != _statusReqSeq) return;
       state = state.copyWith(
         isLoadingStatus: false,
-        errorMessage: preserveError?state.errorMessage:'Gagal memuat status Food Assistant.',
+        errorMessage: preserveError
+            ? state.errorMessage
+            : 'Gagal memuat status Food Assistant.',
       );
     }
   }
@@ -168,18 +190,23 @@ class AiAssistantController extends Notifier<AiAssistantState> {
   AiQuotaSnapshotDto? _newerQuota(AiQuotaSnapshotDto? incoming) {
     final current = state.verifiedQuota;
     if (incoming == null) return current;
-    if (current != null && incoming.jakartaDate.compareTo(current.jakartaDate) < 0) {
+    if (current != null &&
+        incoming.jakartaDate.compareTo(current.jakartaDate) < 0) {
       return current;
     }
     return incoming;
   }
 
-  Future<void> _refreshAfterUncertain(int epoch, String? account, String token) async {
-    _statusLoadedAt=null;
+  Future<void> _refreshAfterUncertain(
+    int epoch,
+    String? account,
+    String token,
+  ) async {
+    _statusLoadedAt = null;
     _quotaSeq++;
-    final pending=_statusFlight;
-    if(pending!=null)await pending;
-    if(!_isEpochActive(epoch,expectedAccountId:account))return;
+    final pending = _statusFlight;
+    if (pending != null) await pending;
+    if (!_isEpochActive(epoch, expectedAccountId: account)) return;
     await loadStatus(bearerToken: token, preserveError: true);
   }
 
@@ -293,7 +320,9 @@ class AiAssistantController extends Notifier<AiAssistantState> {
         messages: state.messages.where((m) => m.id != userMessage.id).toList(),
         errorMessage: error.safeUserMessage,
       );
-      if(error.isNetworkError || error.isTimeout) unawaited(_refreshAfterUncertain(capturedEpoch, accountId, token));
+      if (error.isNetworkError || error.isTimeout) {
+        unawaited(_refreshAfterUncertain(capturedEpoch, accountId, token));
+      }
       return false;
     } catch (_) {
       if (!_isEpochActive(capturedEpoch)) return false;
@@ -345,8 +374,8 @@ class AiAssistantController extends Notifier<AiAssistantState> {
       );
       if (!_isEpochActive(capturedEpoch)) return false;
       final reply = rec.items.isEmpty
-          ? 'Belum ditemukan menu aktif yang cocok di katalog Kantin Cerdas saat ini.'
-          : 'Menampilkan ${rec.items.length} rekomendasi langsung dari katalog nyata (mode Catalog Fallback, tanpa mengurangi kuota AI).';
+          ? 'Belum ada pilihan katalog yang dapat ditampilkan. Coba nama menu atau filter yang lebih jelas.'
+          : 'Ada ${rec.items.length} pilihan yang dapat ditampilkan.';
       final assistantMessage = AiChatMessage(
         id: _nextId('fallback'),
         sender: AiMessageSender.assistant,
@@ -393,7 +422,9 @@ class AiAssistantController extends Notifier<AiAssistantState> {
 }
 
 /// Injectable clock for AI status freshness and Jakarta day-boundary tests.
-final aiStatusClockProvider = Provider<DateTime Function()>((ref) => DateTime.now);
+final aiStatusClockProvider = Provider<DateTime Function()>(
+  (ref) => DateTime.now,
+);
 
 final aiAssistantControllerProvider =
     NotifierProvider<AiAssistantController, AiAssistantState>(

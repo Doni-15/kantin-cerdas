@@ -9,6 +9,7 @@ import 'package:kantin_cerdas_backend/src/core/config/env_config.dart';
 import 'package:kantin_cerdas_backend/src/modules/ai/application/ai_service.dart';
 import 'package:kantin_cerdas_backend/src/modules/ai/data/ai_http_transport.dart';
 import 'package:kantin_cerdas_backend/src/modules/ai/data/gemini_ai_provider.dart';
+import 'package:kantin_cerdas_backend/src/modules/ai/domain/ai_catalog_query.dart';
 import 'package:kantin_cerdas_backend/src/modules/ai/domain/ai_models.dart';
 import 'package:kantin_cerdas_backend/src/modules/ai/domain/ai_provider.dart';
 import 'package:kantin_cerdas_backend/src/modules/ai/domain/ai_provider_config.dart';
@@ -154,10 +155,26 @@ void main() {
       'AiService preserves catalog fallback when Gemini transport receives a redirect response',
       () async {
         var redirectCalls = 0;
+        final store = _FallbackAiStore();
+        final logs = <String>[];
+        const syntheticKey = 'synthetic-key-fallback-test';
         final redirectClient = MockClient((req) async {
           redirectCalls++;
           expect(req.url.host, 'generativelanguage.googleapis.com');
           expect(req.followRedirects, isFalse);
+          expect(req.method, 'POST');
+          expect(req.headers['x-goog-api-key'], syntheticKey);
+          expect(req.url.toString(), isNot(contains(syntheticKey)));
+          final wire = jsonDecode(req.body) as Map<String, dynamic>;
+          final contents = wire['contents'] as List;
+          final parts = (contents.single as Map)['parts'] as List;
+          final context =
+              jsonDecode((parts.single as Map)['text'] as String) as Map;
+          expect(context['max_budget_idr'], 19999);
+          final candidates = context['catalog_candidates'] as List;
+          expect(candidates, hasLength(1));
+          expect((candidates.single as Map)['price_idr'], 15000);
+          expect(jsonEncode(context), isNot(contains(syntheticKey)));
           return http.Response(
             '',
             303,
@@ -166,7 +183,7 @@ void main() {
         });
         const aiConfig = AiProviderConfig(
           enabled: true,
-          apiKey: 'synthetic-key-fallback-test',
+          apiKey: syntheticKey,
           baseUrl: 'https://generativelanguage.googleapis.com/v1beta',
           model: 'gemini-3.5-flash-lite',
           freeTierVerified: true,
@@ -175,11 +192,11 @@ void main() {
           circuitBreakerThreshold: 3,
         );
         final service = AiService(
-          store: _FallbackAiStore(),
+          store: store,
           provider: GeminiAiProvider(
             config: aiConfig,
             transport: IoAiHttpTransport(client: redirectClient),
-            logger: (_) {},
+            logger: logs.add,
           ),
           config: aiConfig,
         );
@@ -195,6 +212,71 @@ void main() {
         expect(result.fallbackUsed, isTrue);
         expect(result.fallbackReason, 'serverError');
         expect(result.recommendations, isNotEmpty);
+        expect(
+          result.recommendations.single.id,
+          _LegacyFallbackAiStore._sampleItem.id,
+        );
+        expect(result.recommendations.single.price, 15000);
+        expect(result.recommendations.single.isOrderable, isTrue);
+        expect(result.appliedMaxBudget, 19999);
+        expect(store.structuredQueries.first.category, 'makanan');
+        expect(store.structuredQueries.first.keyword, 'nasi goreng');
+        expect(
+          store.structuredQueries.every((q) => q.maxPrice == 19999),
+          isTrue,
+        );
+        expect(store.searchCalls, 0);
+        expect(store.reserveCalls, 1);
+        expect(store.verifiedIds.single, [
+          _LegacyFallbackAiStore._sampleItem.id,
+        ]);
+        expect(store.finalizedStatuses, ['dispatched', 'provider_error']);
+        expect(logs.join('\n'), isNot(contains(syntheticKey)));
+        expect(jsonEncode(result.toJson()), isNot(contains(syntheticKey)));
+      },
+    );
+
+    test(
+      'AiService fails closed for legacy store with hybrid category constraint',
+      () async {
+        final store = _LegacyFallbackAiStore();
+        var providerCalls = 0;
+        final client = MockClient((_) async {
+          providerCalls++;
+          throw StateError(
+            'Provider must not be called without structured capability',
+          );
+        });
+        const config = AiProviderConfig(
+          enabled: true,
+          apiKey: 'synthetic-legacy-test',
+          baseUrl: 'https://generativelanguage.googleapis.com/v1beta',
+          model: 'gemini-3.5-flash-lite',
+          freeTierVerified: true,
+          audiencePrivacyVerified: true,
+          projectDailyCap: 50,
+        );
+        final service = AiService(
+          store: store,
+          config: config,
+          provider: GeminiAiProvider(
+            config: config,
+            transport: IoAiHttpTransport(client: client),
+            logger: (_) {},
+          ),
+        );
+        final result = await service.chat(
+          '11111111-1111-1111-1111-111111111111',
+          message:
+              'Cari nasi goreng yang cocok untuk makan siang di bawah 20000',
+        );
+        expect(result.status, AiResponseStatus.aiUnavailable);
+        expect(result.fallbackReason, 'catalog_retrieval_unavailable');
+        expect(result.recommendations, isEmpty);
+        expect(result.quota.usedToday, 0);
+        expect(store.searchCalls, 0);
+        expect(store.reserveCalls, 0);
+        expect(providerCalls, 0);
       },
     );
 
@@ -693,7 +775,12 @@ class _StubTokenProvider extends GoogleOAuth2TokenProvider {
   Future<String> getAccessToken() async => _token;
 }
 
-class _FallbackAiStore implements AiStore {
+class _LegacyFallbackAiStore implements AiStore {
+  int searchCalls = 0;
+  int reserveCalls = 0;
+  final verifiedIds = <List<String>>[];
+  final finalizedStatuses = <String>[];
+
   static const _quota = AiQuotaSnapshot(
     jakartaDate: '2026-11-27',
     dailyLimit: 10,
@@ -741,6 +828,7 @@ class _FallbackAiStore implements AiStore {
     required int projectDailyCap,
     DateTime? now,
   }) async {
+    reserveCalls++;
     return const AiQuotaReservation(
       reserved: true,
       reason: 'ok',
@@ -754,7 +842,9 @@ class _FallbackAiStore implements AiStore {
     String customerId, {
     required String attemptId,
     required String status,
-  }) async {}
+  }) async {
+    finalizedStatuses.add(status);
+  }
 
   @override
   Future<List<AiMenuRecommendation>> searchCatalog({
@@ -762,12 +852,68 @@ class _FallbackAiStore implements AiStore {
     int? maxPrice,
     bool includeUnavailable = false,
     int limit = 24,
-  }) async => const [_sampleItem];
+  }) async {
+    searchCalls++;
+    return maxPrice == null || _sampleItem.price <= maxPrice
+        ? const [_sampleItem]
+        : const [];
+  }
 
   @override
   Future<List<AiMenuRecommendation>> verifyMenuCandidates(
     List<String> menuIds, {
     int? maxPrice,
     bool includeUnavailable = false,
-  }) async => const [_sampleItem];
+  }) async {
+    verifiedIds.add(List.of(menuIds));
+    return menuIds.contains(_sampleItem.id) &&
+            (maxPrice == null || _sampleItem.price <= maxPrice) &&
+            (includeUnavailable || _sampleItem.isOrderable)
+        ? const [_sampleItem]
+        : const [];
+  }
+}
+
+/// Single synthetic row models the structured RPC capability needed by this
+/// transport-specific test. It never delegates to the production predicate.
+class _FallbackAiStore extends _LegacyFallbackAiStore
+    implements AiStructuredCatalogStore {
+  final structuredQueries = <AiCatalogQuery>[];
+
+  @override
+  Future<AiCatalogSelection> selectCatalog(AiCatalogQuery query) async {
+    structuredQueries.add(query);
+    const item = _LegacyFallbackAiStore._sampleItem;
+    final category = item.category.toLowerCase();
+    final categoryMatches =
+        query.category == null ||
+        query.category == category ||
+        query.category == 'makanan';
+    final keywordMatches = query.keyword
+        .toLowerCase()
+        .split(RegExp(r'\s+'))
+        .where((token) => token.length >= 2)
+        .every(
+          '${item.name} ${item.description} ${item.category} ${item.stall.name}'
+              .toLowerCase()
+              .contains,
+        );
+    final matches =
+        categoryMatches &&
+        keywordMatches &&
+        (query.maxPrice == null || item.price <= query.maxPrice!) &&
+        (query.includeUnavailable ||
+            (item.isOrderable &&
+                item.isAvailable &&
+                item.stall.isOpen &&
+                item.stall.ownerIsActive)) &&
+        (query.stallName == null ||
+            item.stall.name.toLowerCase() == query.stallName) &&
+        (query.exactName == null || item.name.toLowerCase() == query.exactName);
+    return AiCatalogSelection(
+      items: matches && query.limit > 0 ? const [item] : const [],
+      matchingCount: matches ? 1 : 0,
+      tieCount: matches ? 1 : 0,
+    );
+  }
 }

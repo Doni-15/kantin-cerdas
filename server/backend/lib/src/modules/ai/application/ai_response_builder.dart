@@ -1,4 +1,5 @@
 import 'dart:convert';
+import 'package:kantin_cerdas_backend/src/modules/ai/domain/ai_catalog_query.dart';
 
 import 'package:kantin_cerdas_backend/src/modules/ai/application/ai_input_guard.dart';
 import 'package:kantin_cerdas_backend/src/modules/ai/domain/ai_models.dart';
@@ -11,12 +12,18 @@ AiChatResult buildAiFallbackResponse({
   required AiQuotaSnapshot quota,
   required AiResponseStatus status,
   required String fallbackReason,
+  int? matchingCount,
+  List<String> preferences = const [],
+  int? requestedCount,
 }) {
   final baseText = _buildCatalogFallbackCopy(
     analysis: analysis,
     catalogMatches: catalogMatches,
     status: status,
     fallbackReason: fallbackReason,
+    matchingCount: matchingCount,
+    preferences: preferences,
+    requestedCount: requestedCount,
   );
   final safeText = AiInputGuard.enforceFoodSafetyOutput(
     baseText,
@@ -28,7 +35,8 @@ AiChatResult buildAiFallbackResponse({
     reply: safeText.text,
     recommendations: catalogMatches,
     isGeneralCulinary: false,
-    isVerifiedCatalogData: true,
+    isVerifiedCatalogData:
+        catalogMatches.isNotEmpty || fallbackReason == 'catalog_no_match',
     hasUncertaintyNotice: safeText.addedNotice,
     fallbackUsed: true,
     fallbackReason: fallbackReason,
@@ -53,7 +61,7 @@ AiChatResult buildAiFallbackResponse({
     );
   } else if (maxBudget != null) {
     buffer.write(
-      'Tidak ada menu yang dapat dipesan dengan budget maksimal Rp$maxBudget saat ini.',
+      'Tidak ada menu yang dapat dipesan dengan budget maksimal ${formatIdr(maxBudget)} saat ini.',
     );
   } else {
     buffer.write(
@@ -66,54 +74,126 @@ AiChatResult buildAiFallbackResponse({
   );
 }
 
+String formatIdr(int amount) {
+  final digits = amount.abs().toString();
+  final buffer = StringBuffer(amount < 0 ? '-Rp' : 'Rp');
+  for (var i = 0; i < digits.length; i++) {
+    if (i > 0 && (digits.length - i) % 3 == 0) buffer.write('.');
+    buffer.write(digits[i]);
+  }
+  return buffer.toString();
+}
+
 String _buildCatalogFallbackCopy({
   required AiInputAnalysis analysis,
   required List<AiMenuRecommendation> catalogMatches,
   required AiResponseStatus status,
   required String fallbackReason,
+  int? matchingCount,
+  List<String> preferences = const [],
+  int? requestedCount,
 }) {
-  final header = switch (status) {
-    AiResponseStatus.quotaExhausted =>
-      'Kuota harian AI Anda (maksimal ${AiProviderConfig.maxCustomerDailyLimit} panggilan/hari WIB) telah tercapai dan akan direset pukul 00:00 WIB.',
-    AiResponseStatus.aiUnavailable when analysis.isGeneralCulinaryQuery =>
-      'Percakapan kuliner umum atau resep AI belum tersedia saat ini ($fallbackReason). Sebagai gantinya, Anda tetap dapat menelusuri menu katalog Kantin Cerdas.',
-    AiResponseStatus.aiUnavailable =>
-      'Layanan AI eksternal sedang tidak tersedia ($fallbackReason), sehingga Food Assistant menampilkan hasil pencarian katalog nyata secara langsung.',
-    _ =>
-      'Asisten AI eksternal belum diaktifkan; hasil berikut diambil langsung dari pencarian katalog Kantin Cerdas yang terverifikasi.',
+  if (fallbackReason == 'catalog_no_match') {
+    return 'Belum ada menu yang memenuhi kriteria'
+        '${analysis.maxBudget == null ? '' : ' dengan batas ${formatIdr(analysis.maxBudget!)}'}. '
+        'Coba ubah kata kunci atau anggaran secara manual.';
+  }
+  final header = switch (fallbackReason) {
+    'catalog_retrieval_unavailable' =>
+      'Pencarian katalog belum dapat diselesaikan. Coba lagi nanti.',
+    'catalog_large_result' =>
+      'Jumlah yang diminta melebihi batas analisis AI per jawaban. Berikut pilihan berdasarkan filter katalog tanpa menggunakan kuota AI.',
+    'no_safe_provider_candidates' =>
+      'Pilihan katalog belum dapat diproses oleh AI.',
+    'timeout' || 'networkError' =>
+      'AI belum menyelesaikan jawaban. Permintaan sebelumnya mungkin tetap terhitung pada kuota.',
+    'response_safety_blocked' =>
+      'AI tidak dapat memberikan jawaban untuk pertanyaan ini.',
+    _ when status == AiResponseStatus.quotaExhausted =>
+      'Kuota AI harian habis dan direset pukul 00:00 WIB.',
+    _ when status == AiResponseStatus.aiUnavailable =>
+      'AI sementara belum dapat memberikan jawaban.',
+    _ => 'AI belum tersedia.',
   };
-
+  if (analysis.isGeneralCulinaryQuery) {
+    return '$header Kamu tetap bisa mencari menu di kantin.';
+  }
   if (catalogMatches.isEmpty) {
-    if (analysis.maxBudget != null) {
-      return '$header\n\nBelum ditemukan menu yang sesuai kriteria dengan budget maksimal Rp${analysis.maxBudget}.';
-    }
-    if (analysis.isGeneralCulinaryQuery) {
-      return header;
-    }
-    return '$header\n\nTidak ada menu aktif yang cocok dengan pencarian Anda saat ini. Coba kata kunci lain atau buka tab Cari.';
+    return '$header Belum ada pilihan yang dapat diverifikasi untuk ditampilkan saat ini.';
   }
-
-  final orderableCount = catalogMatches.where((e) => e.isOrderable).length;
-  final infoCount = catalogMatches.length - orderableCount;
-  final summary = StringBuffer(
-    '$header\n\nDitemukan ${catalogMatches.length} menu dari katalog nyata',
-  );
+  final summary = StringBuffer('$header\n\n');
+  if (matchingCount != null) {
+    summary.write('$matchingCount menu cocok dengan filter awal; ');
+  }
+  summary.write('${catalogMatches.length} pilihan terverifikasi ditampilkan');
   if (analysis.maxBudget != null) {
-    summary.write(' dengan budget maksimal Rp${analysis.maxBudget}');
+    summary.write(' dengan batas ${formatIdr(analysis.maxBudget!)}');
   }
-  if (infoCount > 0) {
+  summary.write('.');
+  if (requestedCount != null && requestedCount > catalogMatches.length) {
     summary.write(
-      ' ($orderableCount siap dipesan, $infoCount berstatus tidak tersedia/kantin tutup hanya sebagai informasi).',
+      ' Dari $requestedCount yang diminta, hanya ${catalogMatches.length} pilihan dapat ditampilkan dalam batas respons.',
     );
-  } else {
-    summary.write(' yang siap dipesan. Ketuk "Lihat Detail" untuk memesan.');
+  }
+  if (preferences.isNotEmpty) {
+    summary.write(
+      ' Preferensi rasa, porsi, dan waktu penyajian belum dapat dipastikan dari katalog.',
+    );
+  }
+  if (catalogMatches.any((item) => !item.isOrderable)) {
+    summary.write(
+      ' Menu yang tidak dapat dipesan hanya ditampilkan sebagai informasi.',
+    );
   }
   return summary.toString();
 }
 
+String buildDeterministicCatalogText(
+  AiCatalogQuery query,
+  AiCatalogSelection selection,
+  List<AiMenuRecommendation> cards, {
+  int? requestedCount,
+}) {
+  if (cards.isEmpty) {
+    return selection.totalKnown && selection.matchingCount == 0
+        ? 'Belum ada menu yang memenuhi filter tersebut.'
+        : 'Belum ada kartu yang dapat dipastikan dari hasil pencarian. Coba perjelas nama menu atau filter.';
+  }
+  final scope = query.category == 'makanan'
+      ? 'makanan (termasuk Camilan)'
+      : query.category ?? 'menu';
+  final buffer = StringBuffer();
+  if (query.extreme && selection.totalKnown) {
+    final highest = query.sort == AiCatalogSort.priceDesc;
+    buffer.write(
+      'Harga ${highest ? 'tertinggi' : 'terendah'} $scope: ${formatIdr(cards.first.price)}. ',
+    );
+    if (selection.tieCount > 1) {
+      buffer.write('Ada ${selection.tieCount} menu dengan harga yang sama. ');
+    }
+  }
+  buffer.write(
+    selection.totalKnown
+        ? 'Menampilkan ${cards.length} dari ${selection.matchingCount} menu yang cocok'
+        : 'Menampilkan ${cards.length} hasil yang berhasil diperiksa; jumlah total belum dapat dipastikan',
+  );
+  if (query.maxPrice != null) {
+    buffer.write(' (batas ${formatIdr(query.maxPrice!)})');
+  }
+  buffer.write('.');
+  if (requestedCount != null && requestedCount > cards.length) {
+    buffer.write(
+      ' Dari $requestedCount yang diminta, ${cards.length} dapat ditampilkan dalam batas sistem.',
+    );
+  }
+  return buffer.toString();
+}
+
 /// Keep a ranked prefix, never truncate JSON or silently skip higher ranks.
 /// Conservative payload budget leaves room for response metadata and reply.
-List<AiMenuRecommendation> boundedCatalogCards(List<AiMenuRecommendation> items) {
+List<AiMenuRecommendation> boundedCatalogCards(
+  List<AiMenuRecommendation> items,
+) {
   final result = <AiMenuRecommendation>[];
   var bytes = 2;
   for (final item in items.take(50)) {
@@ -131,10 +211,24 @@ String buildGroundedRecommendationText(
   List<AiMenuRecommendation> cards,
   Map<String, List<String>> reasons, {
   required int? maxBudget,
+  int? requestedCount,
+  int? matchingCount,
+  List<String> preferences = const [],
 }) {
   final buffer = StringBuffer(
-    'Berikut ${cards.length} menu dari katalog terverifikasi. Harga dan status mengikuti kartu menu.',
+    'Ada ${cards.length} pilihan terverifikasi'
+    '${matchingCount == null ? '' : ' dari $matchingCount menu yang cocok dengan filter'}.',
   );
+  if (requestedCount != null && requestedCount > cards.length) {
+    buffer.write(
+      ' Dari $requestedCount yang diminta, ${cards.length} pilihan berhasil diverifikasi.',
+    );
+  }
+  if (preferences.isNotEmpty) {
+    buffer.write(
+      ' Kesesuaian selera, porsi, atau waktu penyajian tidak dijamin.',
+    );
+  }
   for (final (index, card) in cards.indexed) {
     final verified = <String>[];
     for (final code in (reasons[card.id] ?? const <String>[]).take(4).toSet()) {

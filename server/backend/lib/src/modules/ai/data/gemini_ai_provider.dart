@@ -78,6 +78,11 @@ class GeminiAiProvider implements AiProvider {
         body: payload,
         timeout: _config.requestTimeout,
       );
+    } on AiProviderException catch (error) {
+      _logger(
+        'ai.gemini.transport_validation reason=${error.diagnosticCode ?? error.kind.name} model=${_config.model}',
+      );
+      rethrow;
     } on TimeoutException {
       _logger('ai.gemini.timeout model=${_config.model}');
       throw const AiProviderException(
@@ -129,7 +134,14 @@ class GeminiAiProvider implements AiProvider {
       );
     }
 
-    return parseGeminiStructuredResponse(response.body);
+    try {
+      return parseGeminiStructuredResponse(response.body);
+    } on AiProviderException catch (error) {
+      _logger(
+        'ai.gemini.response_validation reason=${error.diagnosticCode ?? error.kind.name} model=${_config.model}',
+      );
+      rethrow;
+    }
   }
 
   static void _defaultSafeLogger(String message) {
