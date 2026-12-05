@@ -265,6 +265,21 @@ class AiService {
         preferences: intent.preferences,
       );
     }
+    // Catalog facts cannot establish allergen, ingredient, nutrition or
+    // certification safety without verified data. Return an honest local
+    // answer before provider activation, RPM acquisition and quota reservation.
+    // General culinary education retains its existing provider route.
+    if (!isCulinary && analysis.isAllergenOrNutritionQuery) {
+      return _fallback(
+        analysis: analysis,
+        catalogMatches: fallbackCards,
+        quota: quotaBefore,
+        status: AiResponseStatus.catalogFallback,
+        fallbackReason: 'catalog_food_safety',
+        matchingCount: total,
+        requestedCount: requestedCount,
+      );
+    }
     if (!isCulinary && sentCandidates.isEmpty) {
       return _fallback(
         analysis: analysis,

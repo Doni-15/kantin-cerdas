@@ -264,6 +264,18 @@ AiIntent classifyAiIntent(
           'Persingkat nama menu atau kantin agar pencarian dapat dipastikan.',
     );
   }
+  // A generic fast-food request implies food, not the cheapest beverages.
+  // Never replace an explicit category or a named-menu search, and do not
+  // infer preparation time from this preference.
+  if (!catalogOnly &&
+      category == null &&
+      literal == null &&
+      keyword.isEmpty &&
+      !analysis.isAllergenOrNutritionQuery &&
+      preferences.contains('convenience') &&
+      RegExp(r'\bcepat saji\b').hasMatch(lower)) {
+    category = 'makanan';
+  }
   final structured =
       literal != null ||
       RegExp(r'^(?:tampilkan|daftar|lihat)\b').hasMatch(lower) ||
