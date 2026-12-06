@@ -21,6 +21,7 @@ final class AiResolvedTurn {
     this.referenceOperation,
     this.topicHint,
     this.retainAnchor = false,
+    this.mergedWithPrior = false,
   });
   final AiInputAnalysis analysis;
   final AiIntent intent;
@@ -29,6 +30,7 @@ final class AiResolvedTurn {
   final AiReferenceOperation? referenceOperation;
   final String? topicHint;
   final bool retainAnchor;
+  final bool mergedWithPrior;
 }
 
 final _ordinal = RegExp(
@@ -58,20 +60,20 @@ int? _number(String t) {
 }
 
 final _deictic = RegExp(
-  r'\b(yang (?:tadi|itu|ini|sama)|menu (?:tadi|itu|ini)|dari itu|pilihan tadi)\b',
+  r'\b(yang (?:tadi|itu(?!-itu\b)|ini|sama)|menu (?:tadi|itu(?!-itu\b)|ini)|dari itu(?!-itu\b)|pilihan tadi)\b',
 );
 final _relative = RegExp(
   r'\b(lebih murah|lebih hemat|murahan|di bawah harga itu)\b',
 );
 final _comparison = RegExp(r'\b(bandingkan|banding|bedanya|beda)\b');
 final _correction = RegExp(
-  r'\b(ubah|ganti|koreksi|bukan|naikkan|naikin|turunkan|kurangi|sekarang|saja|aja|budgetnya|budgetku|anggarannya|anggaranku)\b',
+  r'\b(ubah|ganti|koreksi|bukan|naikkan|naikin|turunkan|kurangi|sekarang|saja|aja|jadi|menjadi|misal|misalnya|budgetnya|budgetku|anggarannya|anggaranku|uangku|uangnya|danaku|dananya|duitku|duitnya|dompetku|dompetnya)\b',
 );
 final _topicReset = RegExp(
   r'\b(topik baru|mulai ulang|mulai dari awal|reset percakapan|ganti topik)\b',
 );
 final _refinementCue = RegExp(
-  r'^(?:kalau|kalo|yang|yg|coba|gimana kalau|bagaimana kalau|mau yang|cari yang|pilih yang|pengen yang|ingin yang|ada yang)\b|\b(?:aja|saja|dong|deh)\b',
+  r'^(?:kalau|kalo|yang|yg|coba|gimana kalau|bagaimana kalau|mau yang|cari yang|pilih yang|pengen yang|ingin yang|ada yang|gak usah|ga usah|nggak usah|tidak usah|ganti|bukan yang|tanpa preferensi|apa aja)\b|\b(?:aja|saja|dong|deh)\b',
 );
 final _scopeCategory = RegExp(
   r'\b(makanan utama|makanan berat|makanan ringan|makanan penutup|camilan|minuman|makanan)\b',
@@ -86,7 +88,7 @@ final _safetyFollowup = RegExp(
   r'\b(?:aman|alergi(?:nya)?|alergen(?:nya)?|halal|sertifikasi(?:nya)?|kandungan(?:nya)?|gizi(?:nya)?|nutrisi(?:nya)?|kalori(?:nya)?|protein(?:nya)?)\b',
 );
 final _budgetDelta = RegExp(
-  r'^(?:eh\s+)?(?:(?:budgetnya|anggarannya|batasnya|budget|anggaran)\s*|(?:ubah|naikkan|naikin|turunkan|kurangi|ganti)\s+(?:batasnya|budgetnya|anggarannya)?\s*(?:jadi|menjadi|ke)?\s*|jangan\s+lewat\s+)?(\d+(?:[.,]\d+)?)\s*(ribu|rb|k)\s*(?:paling banyak|maksimal|aja|deh|ya)?[.!?]?$',
+  r'^(?:(?:eh|kalau|kalo|misal|misalnya|gimana\s+kalau|gimana\s+kalo|bagaimana\s+kalau)\s+)*(?:(?:budgetnya|budgetku|anggarannya|anggaranku|uangku|uangnya|danaku|dananya|duitku|duitnya|dompetku|dompetnya|batasnya|budget|anggaran|uang|dana|duit)\s*(?:(?:jadi|menjadi|ke|naik(?:\s+jadi|\s+ke)?|turun(?:\s+jadi|\s+ke)?|berubah\s+(?:jadi|ke)|tinggal|cuma)\s*)?|(?:ubah|naikkan|naikin|turunkan|kurangi|ganti)\s+(?:batasnya|budgetnya|budgetku|anggarannya|uangku|dananya)?\s*(?:jadi|menjadi|ke)?\s*|jangan\s+lewat\s+)(\d+(?:[.,]\d+)?)\s*(ribu|rb|k|rupiah)?\s*(?:paling banyak|maksimal|aja|saja|deh|ya|dong|gimana|bagaimana)?[.!?]?$',
   caseSensitive: false,
 );
 
@@ -134,7 +136,8 @@ AiInputAnalysis contextualBudgetDelta(
   }
   final m = _budgetDelta.firstMatch(raw.normalizedMessage.trim());
   if (m == null) return raw;
-  final parsed = AiInputGuard.analyze('maksimal ${m.group(1)} ${m.group(2)}');
+  final suffix = m.group(2) ?? '';
+  final parsed = AiInputGuard.analyze('maksimal ${m.group(1)} $suffix'.trim());
   if (parsed.invalidBudget || parsed.maxBudget == null) return raw;
   return AiInputAnalysis(
     normalizedMessage: raw.normalizedMessage,
@@ -166,7 +169,26 @@ AiResolvedTurn resolveAiContext(AiInputAnalysis raw, AiSemanticState? prior) {
   }
   final text = raw.normalizedMessage.toLowerCase().trim();
   if (_topicReset.hasMatch(text)) {
+    if (intent.removedPreferenceTraits.isNotEmpty) {
+      return AiResolvedTurn(
+        raw,
+        _clarify(
+          'Katalog belum mencatat detail atribut tersebut secara pasti untuk mengecualikannya. Sebutkan nama menu, kategori, atau pengecualian nama menu (misalnya "selain ...") yang diinginkan.',
+        ),
+      );
+    }
     return AiResolvedTurn(raw, intent);
+  }
+  // C1: On Turn 1 (or when no prior catalog context exists), explicit soft-trait
+  // removal phrasing like "gak usah pedas" has no prior trait to drop; fail
+  // closed instead of silently swallowing the negation.
+  if (prior is! AiCatalogContext && intent.removedPreferenceTraits.isNotEmpty) {
+    return AiResolvedTurn(
+      raw,
+      _clarify(
+        'Katalog belum mencatat detail atribut tersebut secara pasti untuk mengecualikannya. Sebutkan nama menu, kategori, atau pengecualian nama menu (misalnya "selain ...") yang diinginkan.',
+      ),
+    );
   }
   final ordinals = <int>{};
   for (final match in [
@@ -348,6 +370,7 @@ AiResolvedTurn resolveAiContext(AiInputAnalysis raw, AiSemanticState? prior) {
           availabilityMode: raw.availabilityMode,
           limit: 24,
         ),
+        hasExplicitEntity: bridgeKeyword.isNotEmpty,
       ),
       prior: prior,
     );
@@ -379,6 +402,9 @@ AiResolvedTurn resolveAiContext(AiInputAnalysis raw, AiSemanticState? prior) {
         q?.exactName == null &&
         q?.stallName == null &&
         (q?.excludeTerms.isEmpty ?? true) &&
+        effectiveIntent.preferenceTraits.isEmpty &&
+        effectiveIntent.removedPreferenceTraits.isEmpty &&
+        !effectiveIntent.clearPreferences &&
         (_budgetDelta.hasMatch(text) ||
             q?.keyword.isEmpty == true ||
             _correction.hasMatch(text) &&
@@ -394,8 +420,20 @@ AiResolvedTurn resolveAiContext(AiInputAnalysis raw, AiSemanticState? prior) {
                         'turunkan',
                         'kurangi',
                         'jadi',
+                        'menjadi',
+                        'misal',
+                        'misalnya',
                         'budgetnya',
+                        'budgetku',
                         'anggarannya',
+                        'anggaranku',
+                        'uangku',
+                        'uangnya',
+                        'danaku',
+                        'dananya',
+                        'duitku',
+                        'duitnya',
+                        'dompetku',
                         'batasnya',
                         'batas',
                         'sekarang',
@@ -406,6 +444,9 @@ AiResolvedTurn resolveAiContext(AiInputAnalysis raw, AiSemanticState? prior) {
                         'maksimum',
                         'jangan',
                         'lewat',
+                        'naik',
+                        'turun',
+                        'berubah',
                       }.contains(v),
                     ));
     final correction =
@@ -449,11 +490,20 @@ AiResolvedTurn resolveAiContext(AiInputAnalysis raw, AiSemanticState? prior) {
         _correction.hasMatch(text);
     final newKeyword = q?.keyword ?? '';
     final hasNewExclude = q != null && q.excludeTerms.isNotEmpty;
+    final hasPreferenceMutation =
+        effectiveIntent.preferenceTraits.isNotEmpty ||
+        effectiveIntent.removedPreferenceTraits.isNotEmpty ||
+        effectiveIntent.clearPreferences;
     final hasNewSubjectOrPref =
         newKeyword.isNotEmpty ||
         effectiveIntent.preferences.isNotEmpty ||
+        hasPreferenceMutation ||
         hasNewExclude;
-    final hasRefinementCue = _refinementCue.hasMatch(text) || hasNewExclude;
+    final hasRefinementCue =
+        _refinementCue.hasMatch(text) ||
+        hasNewExclude ||
+        effectiveIntent.removedPreferenceTraits.isNotEmpty ||
+        effectiveIntent.clearPreferences;
     final startsFreshSearch =
         RegExp(r'^(?:cari|carikan|tampilkan|daftar|lihat)\b').hasMatch(text) &&
         !RegExp(
@@ -481,12 +531,65 @@ AiResolvedTurn resolveAiContext(AiInputAnalysis raw, AiSemanticState? prior) {
         hasNewSubjectOrPref &&
         (hasRefinementCue ||
             (!hasNarrowPriorScope && text.split(RegExp(r'\s+')).length <= 4));
+    // C1: Only allow soft-trait removal ("gak usah yang berkuah", "bukan yang krispi")
+    // when EVERY targeted trait was actually active in prior.preferenceTraits;
+    // otherwise fail closed rather than silently swallowing an unverified negation.
+    if (effectiveIntent.removedPreferenceTraits.isNotEmpty &&
+        effectiveIntent.removedPreferenceTraits.any(
+          (t) => !prior.preferenceTraits.contains(t),
+        )) {
+      return AiResolvedTurn(
+        raw,
+        _clarify(
+          'Katalog belum mencatat detail atribut tersebut secara pasti untuk mengecualikannya. Sebutkan nama menu, kategori, atau pengecualian nama menu (misalnya "selain ...") yang diinginkan.',
+        ),
+        prior: prior,
+      );
+    }
     if (budgetOnly ||
         correction ||
         rankOnly ||
         removeBudget ||
         stallOnly ||
         subjectRefinement) {
+      // C1: For leading category replacement ("Bukan makanan, minuman ..."),
+      // re-run full classifyAiIntent on the replacement tail so _ambiguousHard,
+      // _excludeSelainKecuali, _excludeTanpaEs, negated-trait checks, and safety
+      // rules ALL execute identically instead of bypassing intent guards!
+      AiIntent? replacementTailIntent;
+      AiInputAnalysis? replacementTailAnalysis;
+      if (replacement && text.contains(',')) {
+        final tailText = raw.normalizedMessage
+            .substring(raw.normalizedMessage.indexOf(',') + 1)
+            .trim();
+        if (tailText.isNotEmpty) {
+          replacementTailAnalysis = AiInputGuard.analyze(
+            tailText,
+            explicitMaxBudget: raw.maxBudget,
+          );
+          replacementTailIntent = classifyAiIntent(replacementTailAnalysis);
+          if (replacementTailAnalysis.containsSensitiveData ||
+              replacementTailAnalysis.isTransactionAttempt ||
+              replacementTailAnalysis.invalidBudget ||
+              replacementTailIntent.kind == AiIntentKind.outOfDomain ||
+              replacementTailIntent.kind == AiIntentKind.clarify) {
+            return AiResolvedTurn(
+              replacementTailAnalysis,
+              replacementTailIntent,
+              prior: prior,
+            );
+          }
+          if (replacementTailIntent.removedPreferenceTraits.isNotEmpty) {
+            return AiResolvedTurn(
+              replacementTailAnalysis,
+              _clarify(
+                'Katalog belum mencatat detail atribut tersebut secara pasti untuk mengecualikannya. Sebutkan nama menu, kategori, atau pengecualian nama menu (misalnya "selain ...") yang diinginkan.',
+              ),
+              prior: prior,
+            );
+          }
+        }
+      }
       var cap = removeBudget ? null : raw.maxBudget ?? old.maxPrice;
       var floor = removeBudget ? null : raw.minPrice ?? old.minPrice;
       if (floor != null && cap != null && floor > cap) {
@@ -501,16 +604,46 @@ AiResolvedTurn resolveAiContext(AiInputAnalysis raw, AiSemanticState? prior) {
         }
       }
       final keepSubject = !correction && !subjectRefinement;
-      final resolvedKeyword = subjectRefinement
+      final resolvedKeyword = replacementTailIntent != null
+          ? (replacementTailIntent.query?.keyword ?? '')
+          : subjectRefinement
           ? (newKeyword.isNotEmpty ? newKeyword : old.keyword)
           : keepSubject
           ? old.keyword
           : '';
-      final mergedPreferences = subjectRefinement
-          ? {...prior.preferences, ...effectiveIntent.preferences}.toList()
-          : prior.preferences;
-      final mergedExcludes = replacement
+      final turnTraits = replacementTailIntent != null
+          ? replacementTailIntent.preferenceTraits
+          : effectiveIntent.preferenceTraits;
+      final turnPreferences = replacementTailIntent != null
+          ? replacementTailIntent.preferences
+          : effectiveIntent.preferences;
+      final isCategorySwitch = correction && category != old.category;
+      final mergedPreferences = isCategorySwitch
+          ? {
+              ...turnPreferences,
+              if (turnTraits.isNotEmpty && !turnPreferences.contains('taste'))
+                'taste',
+            }.toList()
+          : effectiveIntent.clearPreferences
           ? const <String>[]
+          : subjectRefinement
+          ? {...prior.preferences, ...turnPreferences}.toList()
+          : prior.preferences;
+      final mergedTraits = isCategorySwitch
+          ? mergePreferenceTraits(const [], turnTraits, replaceAll: true)
+          : effectiveIntent.clearPreferences
+          ? const <String>[]
+          : subjectRefinement
+          ? mergePreferenceTraits(
+              prior.preferenceTraits,
+              turnTraits,
+              removed: effectiveIntent.removedPreferenceTraits,
+            )
+          : prior.preferenceTraits;
+      final mergedExcludes = replacement
+          ? (replacementTailIntent?.query?.excludeTerms ?? const <String>[])
+                .take(aiContextMaxExcludeTerms)
+                .toList(growable: false)
           : {
               ...old.excludeTerms,
               if (q != null) ...q.excludeTerms,
@@ -525,20 +658,24 @@ AiResolvedTurn resolveAiContext(AiInputAnalysis raw, AiSemanticState? prior) {
       final resolvedExactName = keepSubject ? old.exactName : null;
       final safety =
           raw.isAllergenOrNutritionQuery ||
+          (replacementTailAnalysis?.isAllergenOrNutritionQuery ?? false) ||
           ((keepSubject || subjectRefinement) && prior.safetyScope);
       final explicitDeterministicCommand =
           q?.extreme == true ||
           (RegExp(
                 r'^(?:oke\s+|ok\s+)?(?:tampilkan|daftar|lihat)\b',
               ).hasMatch(text) &&
-              effectiveIntent.preferences.isEmpty);
+              turnPreferences.isEmpty &&
+              turnTraits.isEmpty);
       final resolvedKind =
           safety ||
               (!rankOnly &&
                   !removeBudget &&
                   !explicitDeterministicCommand &&
                   (prior.mode == AiContextMode.recommendation ||
-                      effectiveIntent.preferences.isNotEmpty))
+                      turnPreferences.isNotEmpty ||
+                      mergedTraits.isNotEmpty ||
+                      hasPreferenceMutation))
           ? AiIntentKind.recommendation
           : AiIntentKind.deterministic;
       final query = AiCatalogQuery(
@@ -546,14 +683,16 @@ AiResolvedTurn resolveAiContext(AiInputAnalysis raw, AiSemanticState? prior) {
         category: resolvedCategory,
         stallName: stallOnly
             ? q!.stallName!.replaceFirst(RegExp(r'\s+(aja|saja)$'), '')
-            : (keepSubject || subjectRefinement)
-            ? old.stallName
-            : null,
+            : replacementTailIntent?.query?.stallName ??
+                  ((keepSubject || subjectRefinement) ? old.stallName : null),
         exactName: resolvedExactName,
         minPrice: floor,
         maxPrice: cap,
         excludeTerms: mergedExcludes,
-        alternativeKeywords: q?.alternativeKeywords ?? const [],
+        alternativeKeywords:
+            replacementTailIntent?.query?.alternativeKeywords ??
+            q?.alternativeKeywords ??
+            const [],
         sort: q?.extreme == true
             ? q!.sort
             : old.descending
@@ -566,7 +705,10 @@ AiResolvedTurn resolveAiContext(AiInputAnalysis raw, AiSemanticState? prior) {
           extreme: resolvedExtreme,
           exactName: resolvedExactName,
           keyword: resolvedKeyword,
-          alternativeKeywords: q?.alternativeKeywords ?? const [],
+          alternativeKeywords:
+              replacementTailIntent?.query?.alternativeKeywords ??
+              q?.alternativeKeywords ??
+              const [],
           category: resolvedCategory,
           availabilityMode: resolvedAvailability,
         ),
@@ -588,9 +730,17 @@ AiResolvedTurn resolveAiContext(AiInputAnalysis raw, AiSemanticState? prior) {
           resolvedKind,
           query: query,
           preferences: mergedPreferences,
+          preferenceTraits: mergedTraits,
+          removedPreferenceTraits: effectiveIntent.removedPreferenceTraits,
+          clearPreferences: effectiveIntent.clearPreferences,
+          hasExplicitEntity:
+              (replacementTailIntent?.hasExplicitEntity ?? false) ||
+              effectiveIntent.hasExplicitEntity ||
+              (old.keyword.isNotEmpty && resolvedKeyword == old.keyword),
           requestedCount: effectiveIntent.requestedCount ?? old.requestedCount,
         ),
         prior: prior,
+        mergedWithPrior: true,
       );
     }
     return AiResolvedTurn(raw, intent, prior: prior);

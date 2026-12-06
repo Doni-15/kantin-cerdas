@@ -17,7 +17,12 @@ String normalizeIndonesianForParsing(String lower) {
     r'\banggaran(?:ku|mu|nya)\b': 'anggaran',
     r'\bbatas(?:ku|nya)\b': 'batas',
     r'\buang(?:ku|nya)\b': 'uang',
+    r'\bduit(?:ku|mu|nya)?\b': 'uang',
+    r'\bdompet(?:ku|mu|nya)?\b': 'budget',
     r'\bdana(?:ku|nya)\b': 'dana',
+    r'\bcuman\b': 'cuma',
+    r'\budah\b': 'sudah',
+    r'\bmendingan\b': 'mending',
     r'\bmakanan(?:nya)?\b': 'makanan',
     r'\bminuman(?:nya)?\b': 'minuman',
     r'\bcemilan(?:nya)?\b': 'camilan',
@@ -231,4 +236,426 @@ bool _levenshteinAtMostOne(String a, String b) {
   }
   if (i < la || j < lb) edits++;
   return edits <= 1;
+}
+
+final _preferenceTraitPatterns = <String, RegExp>{
+  'berkuah': RegExp(r'\b(?:berkuah|kuah(?:nya)?)\b'),
+  'kering': RegExp(r'\b(?:kering)\b'),
+  'hangat': RegExp(r'\b(?:hangat|panas)\b'),
+  'dingin': RegExp(r'\b(?:dingin|adem)\b'),
+  'segar': RegExp(r'\b(?:segar)\b'),
+  'tidak_pedas': RegExp(r'\b(?:tidak\s+pedas)\b'),
+  'pedas': RegExp(r'(?<!tidak\s)\b(?:pedas)\b'),
+  'manis': RegExp(r'\b(?:manis)\b'),
+  'gurih': RegExp(r'\b(?:gurih)\b'),
+  'renyah': RegExp(r'\b(?:renyah|krispi|crispy|garing)\b'),
+  'ringan': RegExp(r'\b(?:ringan)\b'),
+  'goreng': RegExp(r'\b(?:gorengan|digoreng)\b'),
+  'bakar': RegExp(r'\b(?:dibakar)\b'),
+  'rebus': RegExp(r'\b(?:rebusan|direbus)\b'),
+  'kukus': RegExp(r'\b(?:kukusan|dikukus)\b'),
+  'mengenyangkan': RegExp(r'\b(?:mengenyangkan|kenyang|lapar)\b'),
+  'porsi_besar': RegExp(r'\b(?:porsi\s+besar)\b'),
+  'cepat_saji': RegExp(r'\b(?:cepat\s+saji)\b'),
+  'praktis': RegExp(r'\b(?:praktis|tidak\s+lama|cepat|buru[- ]buru)\b'),
+  'dibawa_pulang': RegExp(r'\b(?:dibawa\s+pulang)\b'),
+  'sarapan': RegExp(r'\b(?:sarapan|makan\s+pagi)\b'),
+  'makan_siang': RegExp(r'\b(?:makan\s+siang)\b'),
+  'makan_sore': RegExp(r'\b(?:makan\s+sore)\b'),
+  'makan_malam': RegExp(r'\b(?:makan\s+malam)\b'),
+  'bekal': RegExp(r'\b(?:bekal)\b'),
+  'hemat': RegExp(r'\b(?:hemat|ekonomis|terjangkau|tidak\s+mahal)\b'),
+};
+
+const _contradictoryTraits = <String, Set<String>>{
+  'hangat': {'dingin'},
+  'dingin': {'hangat'},
+  'berkuah': {'kering'},
+  'kering': {'berkuah'},
+  'pedas': {'tidak_pedas'},
+  'tidak_pedas': {'pedas'},
+  'goreng': {'rebus', 'kukus'},
+  'rebus': {'goreng'},
+  'kukus': {'goreng'},
+  'sarapan': {'makan_siang', 'makan_sore', 'makan_malam'},
+  'makan_siang': {'sarapan', 'makan_sore', 'makan_malam'},
+  'makan_sore': {'sarapan', 'makan_siang', 'makan_malam'},
+  'makan_malam': {'sarapan', 'makan_siang', 'makan_sore'},
+};
+
+const _softTraitLexemeAlternation =
+    r'berkuah|kuahnya|kuah|kering|hangat|panas|dingin|adem|segar|pedas|manis|gurih|renyah|krispi|crispy|garing|ringan|gorengan|digoreng|dibakar|rebusan|direbus|kukusan|dikukus|mengenyangkan|porsi\s+besar|cepat\s+saji|praktis|dibawa\s+pulang|hemat';
+
+/// Matches explicit conversational removal of an active prior soft trait
+/// (e.g. "gak usah yang berkuah", "tidak perlu hangat", "bukan yang krispi").
+/// Deliberately requires `yang` after `bukan`/`gak mau` so catalog exclusions
+/// like "bukan gorengan" go to `_excludeBukan` and Turn-1 negations like
+/// "gak mau pedas" are caught by `_negatedTraitPattern` instead of swallowed.
+final _softTraitRemovalHead = RegExp(
+  r'\b(?:(?:tidak|gak|ga|nggak|ngga|enggak)\s+(?:usah|perlu)\s+(?:yang\s+)?|(?:bukan|(?:tidak|gak|ga|nggak|ngga|enggak)\s+(?:mau|pengen|ingin))\s+yang\s+)(' +
+      _softTraitLexemeAlternation +
+      r')\b',
+);
+
+/// Matches ANY negated or avoided trait expression (e.g. "tidak dingin",
+/// "gak manis", "tidak berkuah", "tidak digoreng", "tidak terlalu pedas",
+/// "pantang pedas", "hindari pedas", "bukan pedas", "gak mau manis") EXCEPT
+/// the three canonical positive-mapped soft phrases (`tidak pedas`,
+/// `tidak mahal`, `tidak lama`).
+final _negatedTraitPattern = RegExp(
+  r'\b(tidak|gak|ga|nggak|ngga|enggak|jangan|bukan|tanpa|pantang|hindari|anti|kurang|non)\s+(?:(terlalu|usah|perlu|mau|pengen|ingin)\s+)?(?:yang\s+)?(' +
+      _softTraitLexemeAlternation +
+      r')\b',
+);
+
+final _preferenceClearPattern = RegExp(
+  r'\b(?:tanpa\s+preferensi|hapus\s+preferensi|bebas\s+apa\s+aja|apa\s+aja\s+deh|terserah\s+apa\s+aja)\b',
+);
+
+List<String> _traitsFromPhrase(String phrase) {
+  final found = <String>[];
+  for (final entry in _preferenceTraitPatterns.entries) {
+    if (entry.value.hasMatch(phrase) && !found.contains(entry.key)) {
+      found.add(entry.key);
+    }
+  }
+  return found;
+}
+
+/// Extracts soft-preference traits explicitly targeted for removal
+/// (e.g. "gak usah yang berkuah", "bukan yang krispi"). Callers MUST still
+/// verify that the removed traits were actually active in `prior.preferenceTraits`
+/// on follow-up turns; otherwise fail closed instead of silently swallowing!
+({List<String> removed, String remaining}) extractRemovedPreferenceTraits(
+  String normalizedLower,
+) {
+  final removed = <String>[];
+  final remaining = normalizedLower.replaceAllMapped(_softTraitRemovalHead, (
+    m,
+  ) {
+    final phrase = m.group(1) ?? '';
+    for (final trait in _traitsFromPhrase(phrase)) {
+      if (!removed.contains(trait)) removed.add(trait);
+    }
+    return ' , ';
+  });
+  return (removed: List<String>.unmodifiable(removed), remaining: remaining);
+}
+
+/// Detects negated or avoided attribute expressions that CANNOT be safely
+/// converted into positive soft traits (excluding canonical `tidak pedas`,
+/// `tidak mahal`, `tidak lama`, and `bukan gorengan` which belongs to SQL
+/// `_excludeBukan`).
+bool hasUnrepresentableNegatedTrait(String normalizedLower) {
+  for (final m in _negatedTraitPattern.allMatches(normalizedLower)) {
+    final neg = m.group(1) ?? '';
+    final mod = m.group(2) ?? '';
+    final trait = m.group(3) ?? '';
+    // Allow canonical positive-mapped soft phrase "tidak pedas" (no modifier)
+    if (neg == 'tidak' && mod.isEmpty && trait == 'pedas') continue;
+    // Allow "bukan gorengan" to be handled as a concrete catalog exclusion by _excludeBukan
+    if (neg == 'bukan' && mod.isEmpty && trait == 'gorengan') continue;
+    return true;
+  }
+  return false;
+}
+
+String _stripNegatedTraitSpans(String normalizedLower) =>
+    normalizedLower.replaceAllMapped(_negatedTraitPattern, (m) {
+      final neg = m.group(1) ?? '';
+      final mod = m.group(2) ?? '';
+      final trait = m.group(3) ?? '';
+      if (neg == 'tidak' && mod.isEmpty && trait == 'pedas') {
+        return m.group(0)!;
+      }
+      return ' , ';
+    });
+
+bool isPreferenceClearIntent(String normalizedLower) =>
+    _preferenceClearPattern.hasMatch(normalizedLower);
+
+/// Extracts optional canonical soft-preference traits from normalized text.
+/// Strips negated/avoided trait spans first so negated traits can NEVER be
+/// inverted into positive preference traits.
+List<String> extractPreferenceTraits(String normalizedLower) {
+  final safeText = _stripNegatedTraitSpans(normalizedLower);
+  final traits = <String>[];
+  for (final entry in _preferenceTraitPatterns.entries) {
+    if (entry.value.hasMatch(safeText) && !traits.contains(entry.key)) {
+      traits.add(entry.key);
+    }
+  }
+  // If direct single-turn contradiction (e.g. "hangat dan dingin"), drop both
+  // conflicting members so contradictory traits are never persisted.
+  final filtered = <String>[];
+  for (final t in traits) {
+    final conflicts = _contradictoryTraits[t];
+    if (conflicts != null && traits.any(conflicts.contains)) {
+      continue;
+    }
+    filtered.add(t);
+  }
+  return List<String>.unmodifiable(filtered.take(6));
+}
+
+/// Merges prior and newly requested soft-preference traits deterministically:
+/// resolves semantic opposites, applies explicit removals/resets, and enforces
+/// the 6-trait bound by prioritizing newest traits over oldest prior traits.
+List<String> mergePreferenceTraits(
+  List<String> prior,
+  List<String> added, {
+  List<String> removed = const [],
+  bool replaceAll = false,
+  int maxTraits = 6,
+}) {
+  final keptPrior = <String>[];
+  if (!replaceAll) {
+    for (final p in prior) {
+      if (removed.contains(p)) continue;
+      if (added.contains(p)) continue;
+      final conflicts = _contradictoryTraits[p];
+      if (conflicts != null && added.any(conflicts.contains)) continue;
+      keptPrior.add(p);
+    }
+  }
+  final merged = <String>[
+    ...keptPrior,
+    ...added.where((t) => !removed.contains(t)),
+  ];
+  if (merged.length <= maxTraits) return List<String>.unmodifiable(merged);
+  // Bounded overflow: preserve newest traits first (tail of list).
+  return List<String>.unmodifiable(merged.sublist(merged.length - maxTraits));
+}
+
+const _traitLexicalSignals = <String, List<String>>{
+  'berkuah': [
+    'kuah',
+    'soto',
+    'bakso',
+    'sop',
+    'sup',
+    'rawon',
+    'seblak',
+    'gulai',
+    'kari',
+    'sayur',
+    'bubur',
+    'mie ayam',
+    'mie kuah',
+    'mi kuah',
+    'cuko',
+    'santan',
+  ],
+  'kering': [
+    'goreng',
+    'bakar',
+    'geprek',
+    'penyet',
+    'crispy',
+    'krispi',
+    'kering',
+    'panggang',
+  ],
+  'hangat': [
+    'hangat',
+    'panas',
+    'kuah',
+    'soto',
+    'bakso',
+    'sop',
+    'sup',
+    'rawon',
+    'wedang',
+    'bubur',
+  ],
+  'dingin': [
+    'es ',
+    r'es\b',
+    'dingin',
+    'ice',
+    'jus',
+    'milkshake',
+    'boba',
+    'puding',
+    'salad',
+  ],
+  'segar': ['segar', 'es ', 'jeruk', 'jus', 'buah', 'lemon', 'teh'],
+  'pedas': [
+    'pedas',
+    'geprek',
+    'sambal',
+    'balado',
+    'rica',
+    'penyet',
+    'seblak',
+    'rujak',
+    'cabai',
+  ],
+  'tidak_pedas': [
+    'manis',
+    'kecap',
+    'bening',
+    'original',
+    'kaldu',
+    'sop',
+    'sup',
+    'soto',
+  ],
+  'manis': [
+    'manis',
+    'kecap',
+    'madu',
+    'cokelat',
+    'coklat',
+    'gula',
+    'karamel',
+    'susu',
+    'pisang',
+  ],
+  'gurih': [
+    'gurih',
+    'kaldu',
+    'soto',
+    'bakso',
+    'goreng',
+    'ayam',
+    'telur',
+    'keju',
+  ],
+  'renyah': [
+    'renyah',
+    'goreng',
+    'crispy',
+    'krispi',
+    'keripik',
+    'cireng',
+    'bakwan',
+    'tahu',
+    'risoles',
+  ],
+  'ringan': [
+    'camilan',
+    'ringan',
+    'roti',
+    'kue',
+    'puding',
+    'buah',
+    'siomay',
+    'risoles',
+  ],
+  'goreng': [
+    'goreng',
+    'geprek',
+    'penyet',
+    'bakwan',
+    'cireng',
+    'risoles',
+    'lumpia',
+  ],
+  'bakar': ['bakar', 'panggang', 'sate'],
+  'rebus': ['rebus', 'sop', 'sup', 'soto', 'bakso', 'kuah'],
+  'kukus': ['kukus', 'siomay', 'dimsum', 'brownies', 'lapis'],
+  'mengenyangkan': [
+    'nasi',
+    'mie',
+    'mi ',
+    'ayam',
+    'rendang',
+    'soto',
+    'bakso',
+    'paket',
+    'komplit',
+  ],
+  'porsi_besar': ['komplit', 'spesial', 'jumbo', 'paket', 'besar'],
+  'sarapan': ['nasi', 'bubur', 'roti', 'telur', 'kopi', 'teh', 'soto'],
+};
+
+const _traitSqlProbeSeeds = <String, List<String>>{
+  'berkuah': ['soto', 'bakso', 'kuah', 'sop'],
+  'hangat': ['hangat', 'kuah', 'soto', 'panas'],
+  'dingin': ['es', 'jus', 'dingin'],
+  'segar': ['es', 'jus', 'segar'],
+  'pedas': ['geprek', 'sambal', 'pedas'],
+  'manis': ['manis', 'cokelat', 'madu'],
+  'goreng': ['goreng'],
+  'bakar': ['bakar'],
+  'kukus': ['kukus', 'siomay'],
+  'kering': ['goreng', 'bakar'],
+};
+
+/// Returns at most 2 bounded lexical probe seeds for traits so Boundary 1
+/// (eligible population -> 50-row SQL pool) can surface trait-relevant dishes
+/// within the <=5 catalog RPC budget without modifying hard constraints.
+List<String> softProbeSeedsForTraits(List<String> traits, {int maxSeeds = 2}) {
+  final seeds = <String>[];
+  for (final trait in traits) {
+    final candidates = _traitSqlProbeSeeds[trait];
+    if (candidates == null) continue;
+    for (final seed in candidates) {
+      if (!seeds.contains(seed)) {
+        seeds.add(seed);
+        if (seeds.length >= maxSeeds) return List<String>.unmodifiable(seeds);
+      }
+    }
+  }
+  return List<String>.unmodifiable(seeds);
+}
+
+/// Computes a purely advisory lexical correlation score between a verified
+/// catalog card and active soft preference traits. Never drops cards and never
+/// claims unverified catalog attributes.
+int scoreCandidateByPreferenceTraits(
+  AiMenuRecommendation item,
+  List<String> traits,
+) {
+  if (traits.isEmpty) return 0;
+  final text = '${item.name} ${item.category} ${item.description}'
+      .toLowerCase();
+  var score = 0;
+  for (final trait in traits) {
+    final signals = _traitLexicalSignals[trait];
+    if (signals == null) continue;
+    var matchedTrait = false;
+    for (final sig in signals) {
+      if (sig.endsWith(r'\b')) {
+        final word = sig.substring(0, sig.length - 2);
+        if (RegExp('\\b${RegExp.escape(word)}\\b').hasMatch(text)) {
+          matchedTrait = true;
+          break;
+        }
+      } else if (text.contains(sig)) {
+        matchedTrait = true;
+        break;
+      }
+    }
+    if (matchedTrait) {
+      score += item.name.toLowerCase().contains(trait) ? 3 : 2;
+    }
+  }
+  return score;
+}
+
+/// Softly prioritizes trait-correlated candidates inside an already
+/// hard-constraint-verified candidate pool (Boundary 2: 50 pool -> 16 provider
+/// window) while keeping all remaining verified candidates intact in original
+/// stratified order.
+List<AiMenuRecommendation> prioritizeCandidatesByPreferenceTraits(
+  List<AiMenuRecommendation> pool,
+  List<String> traits,
+) {
+  if (traits.isEmpty || pool.length <= 1) return pool;
+  final indexed = [
+    for (var i = 0; i < pool.length; i++)
+      (
+        item: pool[i],
+        score: scoreCandidateByPreferenceTraits(pool[i], traits),
+        idx: i,
+      ),
+  ];
+  if (indexed.every((e) => e.score == 0)) return pool;
+  indexed.sort((a, b) {
+    final byScore = b.score.compareTo(a.score);
+    return byScore != 0 ? byScore : a.idx.compareTo(b.idx);
+  });
+  return indexed.map((e) => e.item).toList(growable: false);
 }

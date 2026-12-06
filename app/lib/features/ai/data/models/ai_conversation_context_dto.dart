@@ -2,8 +2,37 @@ import 'dart:convert';
 
 enum AiConversationTopic { catalog, culinary }
 
+const _canonicalPreferenceTraits = {
+  'berkuah',
+  'kering',
+  'hangat',
+  'dingin',
+  'segar',
+  'pedas',
+  'tidak_pedas',
+  'manis',
+  'gurih',
+  'renyah',
+  'ringan',
+  'goreng',
+  'bakar',
+  'rebus',
+  'kukus',
+  'mengenyangkan',
+  'porsi_besar',
+  'cepat_saji',
+  'praktis',
+  'dibawa_pulang',
+  'sarapan',
+  'makan_siang',
+  'makan_sore',
+  'makan_malam',
+  'bekal',
+  'hemat',
+};
+
 /// An untrusted, bounded wire snapshot. Never persisted or treated as facts.
-/// Supports strict schema v1 (default/legacy) and negotiated strict schema v2.
+/// Supports strict schema v1 (legacy), strict schema v2, and negotiated v3.
 final class AiConversationContextDto {
   AiConversationContextDto._(
     this._wire,
@@ -14,7 +43,11 @@ final class AiConversationContextDto {
   );
 
   factory AiConversationContextDto.empty({int version = 1}) {
-    final safeVersion = version == 2 ? 2 : 1;
+    final safeVersion = version == 3
+        ? 3
+        : version == 2
+        ? 2
+        : 1;
     return AiConversationContextDto._(
       {'v': safeVersion, 'state': null},
       safeVersion,
@@ -34,7 +67,7 @@ final class AiConversationContextDto {
       Map<String, Object?>.from(jsonDecode(jsonEncode(_wire)) as Map);
 
   bool get hasV2OnlyConstraints {
-    if (version != 2 || topic != AiConversationTopic.catalog) return false;
+    if (version < 2 || topic != AiConversationTopic.catalog) return false;
     final state = _wire['state'];
     if (state is! Map) return false;
     final filters = state['filters'];
@@ -47,40 +80,67 @@ final class AiConversationContextDto {
 
   /// Safely converts this envelope to strict v1 when possible.
   /// Returns `null` (fail closed) if v2-only hard constraints would be lost.
-  AiConversationContextDto? downgradeToV1() {
-    if (version == 1) return this;
-    if (topic == null) return AiConversationContextDto.empty(version: 1);
-    if (hasV2OnlyConstraints) return null;
+  AiConversationContextDto? downgradeToV1() => downgradeToVersion(1);
+
+  /// Safely downgrades to [targetVersion] (`1` or `2`).
+  /// - `v3 -> v2`: drops soft `preference_traits` while preserving all v2 hard constraints.
+  /// - `v3/v2 -> v1`: fails closed (`null`) if v2-only hard constraints would be lost;
+  ///   otherwise preserves all v1-representable hard constraints.
+  AiConversationContextDto? downgradeToVersion(int targetVersion) {
+    final safeTarget = targetVersion == 2 ? 2 : 1;
+    if (version <= safeTarget) return this;
+    if (topic == null) {
+      return AiConversationContextDto.empty(version: safeTarget);
+    }
+    if (safeTarget == 1 && hasV2OnlyConstraints) return null;
     final wire = toJson();
-    wire['v'] = 1;
+    wire['v'] = safeTarget;
     if (topic == AiConversationTopic.catalog) {
       final state = wire['state'] as Map<String, Object?>;
-      final filters = Map<String, Object?>.from(state['filters'] as Map);
-      final availability = filters.remove('availability_mode');
-      filters.remove('min_price');
-      filters.remove('exclude_terms');
-      filters['include_unavailable'] = availability == 'include_unavailable';
-      state['filters'] = filters;
+      if (version == 3) {
+        state.remove('preference_traits');
+      }
+      if (safeTarget == 1) {
+        final filters = Map<String, Object?>.from(state['filters'] as Map);
+        final availability = filters.remove('availability_mode');
+        filters.remove('min_price');
+        filters.remove('exclude_terms');
+        filters['include_unavailable'] = availability == 'include_unavailable';
+        state['filters'] = filters;
+      }
     }
     return tryFromJson(wire);
   }
 
   /// Safely upgrades a strict v1 envelope to strict v2 after capability confirmation.
-  AiConversationContextDto? upgradeToV2() {
-    if (version == 2) return this;
-    if (topic == null) return AiConversationContextDto.empty(version: 2);
+  AiConversationContextDto? upgradeToV2() => upgradeToVersion(2);
+
+  /// Safely upgrades this envelope to [targetVersion] (`2` or `3`) after capability
+  /// confirmation, preserving all existing hard constraints and references.
+  AiConversationContextDto? upgradeToVersion(int targetVersion) {
+    final safeTarget = targetVersion == 3 ? 3 : 2;
+    if (version >= safeTarget) return this;
+    if (topic == null) {
+      return AiConversationContextDto.empty(version: safeTarget);
+    }
     final wire = toJson();
-    wire['v'] = 2;
+    wire['v'] = safeTarget;
     if (topic == AiConversationTopic.catalog) {
       final state = wire['state'] as Map<String, Object?>;
-      final filters = Map<String, Object?>.from(state['filters'] as Map);
-      final includeUnavailable = filters.remove('include_unavailable') == true;
-      filters['min_price'] = null;
-      filters['exclude_terms'] = <String>[];
-      filters['availability_mode'] = includeUnavailable
-          ? 'include_unavailable'
-          : 'orderable_only';
-      state['filters'] = filters;
+      if (version == 1) {
+        final filters = Map<String, Object?>.from(state['filters'] as Map);
+        final includeUnavailable =
+            filters.remove('include_unavailable') == true;
+        filters['min_price'] = null;
+        filters['exclude_terms'] = <String>[];
+        filters['availability_mode'] = includeUnavailable
+            ? 'include_unavailable'
+            : 'orderable_only';
+        state['filters'] = filters;
+      }
+      if (safeTarget == 3) {
+        state['preference_traits'] = <String>[];
+      }
     }
     return tryFromJson(wire);
   }
@@ -90,7 +150,7 @@ final class AiConversationContextDto {
       if (raw is! Map ||
           !_keys(raw, {'v', 'state'}) ||
           raw['v'] is! int ||
-          (raw['v'] != 1 && raw['v'] != 2) ||
+          (raw['v'] != 1 && raw['v'] != 2 && raw['v'] != 3) ||
           utf8.encode(jsonEncode(raw)).length > 4096) {
         return null;
       }
@@ -126,16 +186,18 @@ final class AiConversationContextDto {
           0,
         );
       }
+      final expectedCatalogKeys = {
+        ...common,
+        'mode',
+        'filters',
+        'preferences',
+        if (version == 3) 'preference_traits',
+        'refs',
+        'presented',
+        'focus',
+      };
       if (state['topic'] != 'catalog' ||
-          !_keys(state, {
-            ...common,
-            'mode',
-            'filters',
-            'preferences',
-            'refs',
-            'presented',
-            'focus',
-          }) ||
+          !_keys(state, expectedCatalogKeys) ||
           !const {
             'list',
             'recommendation',
@@ -148,6 +210,15 @@ final class AiConversationContextDto {
       final focus = state['focus'];
       final prefs = state['preferences'];
       final filters = state['filters'];
+      if (version == 3) {
+        final traits = state['preference_traits'];
+        if (traits is! List ||
+            traits.length > 6 ||
+            traits.toSet().length != traits.length ||
+            traits.any((t) => !_canonicalPreferenceTraits.contains(t))) {
+          return null;
+        }
+      }
       if (refs is! List ||
           refs.length > 50 ||
           refs.any(
@@ -192,7 +263,7 @@ final class AiConversationContextDto {
   }
 
   static bool _validFilters(Map filters, {required int version}) {
-    final expectedKeys = version == 2
+    final expectedKeys = version >= 2
         ? const {
             'keyword',
             'category',

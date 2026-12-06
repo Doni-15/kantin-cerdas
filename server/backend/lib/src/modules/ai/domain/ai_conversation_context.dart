@@ -5,9 +5,10 @@ import 'package:kantin_cerdas_backend/src/modules/ai/domain/ai_catalog_query.dar
 const aiContextMaxBytes = 4096;
 const aiContextMaxReferences = 50;
 const aiContextMaxExcludeTerms = 6;
+const aiContextMaxPreferenceTraits = 6;
 const aiContextIdle = Duration(minutes: 30);
-const aiContextSupportedVersions = [1, 2];
-const aiContextPreferredVersion = 2;
+const aiContextSupportedVersions = [1, 2, 3];
+const aiContextPreferredVersion = 3;
 
 enum AiContextMode { list, recommendation, reference }
 
@@ -30,15 +31,47 @@ const aiContextPreferences = {
   'taste',
   'subjective',
 };
+
+/// Closed canonical vocabulary for optional soft preference continuity in
+/// negotiated schema v3. Strictly excludes allergens, mandatory dietary rules,
+/// medical restrictions, prices, and free-form user transcripts.
+const aiContextPreferenceTraits = {
+  'berkuah',
+  'kering',
+  'hangat',
+  'dingin',
+  'segar',
+  'pedas',
+  'tidak_pedas',
+  'manis',
+  'gurih',
+  'renyah',
+  'ringan',
+  'goreng',
+  'bakar',
+  'rebus',
+  'kukus',
+  'mengenyangkan',
+  'porsi_besar',
+  'cepat_saji',
+  'praktis',
+  'dibawa_pulang',
+  'sarapan',
+  'makan_siang',
+  'makan_sore',
+  'makan_malam',
+  'bekal',
+  'hemat',
+};
 final _uuid = RegExp(
   r'^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$',
 );
 
 /// Client-carried advisory state, not evidence of authorization or delivery.
-/// Supports strict schema v1 (legacy clients) and strict schema v2 (negotiated).
+/// Supports strict schema v1 (legacy), strict schema v2, and negotiated v3.
 final class AiConversationContext {
   const AiConversationContext(this.state, {this.version = 1})
-    : assert(version == 1 || version == 2);
+    : assert(version == 1 || version == 2 || version == 3);
 
   final AiSemanticState? state;
   final int version;
@@ -52,7 +85,7 @@ final class AiConversationContext {
     final envelope = _object(value, {'v', 'state'});
     final version = envelope['v'];
     if (version is! int ||
-        (version != 1 && version != 2) ||
+        (version != 1 && version != 2 && version != 3) ||
         utf8.encode(jsonEncode(envelope)).length > aiContextMaxBytes) {
       throw const FormatException('Invalid context envelope');
     }
@@ -78,20 +111,29 @@ final class AiConversationContext {
       );
     }
     if (raw['topic'] != 'catalog') throw const FormatException('Invalid topic');
-    final data = _object(raw, {
+    final expectedCatalogKeys = {
       ...common,
       'mode',
       'filters',
       'preferences',
+      if (version == 3) 'preference_traits',
       'refs',
       'presented',
       'focus',
-    });
+    };
+    final data = _object(raw, expectedCatalogKeys);
     final refs = _strings(data['refs'], aiContextMaxReferences, _uuid.hasMatch);
     final presented = _integer(data['presented'], 0, refs.length);
     final focus = data['focus'] == null
         ? null
         : _integer(data['focus'], 1, presented);
+    final preferenceTraits = version == 3
+        ? _strings(
+            data['preference_traits'],
+            aiContextMaxPreferenceTraits,
+            aiContextPreferenceTraits.contains,
+          )
+        : const <String>[];
     return AiConversationContext(
       AiCatalogContext(
         lastActiveAtMs: time,
@@ -104,6 +146,7 @@ final class AiConversationContext {
           aiContextPreferences.length,
           aiContextPreferences.contains,
         ),
+        preferenceTraits: preferenceTraits,
         refs: refs,
         presented: presented,
         focus: focus,
@@ -155,13 +198,14 @@ final class AiCatalogContext extends AiSemanticState {
     required this.mode,
     required this.filters,
     required this.preferences,
+    this.preferenceTraits = const [],
     required this.refs,
     required this.presented,
     this.focus,
   });
   final AiContextMode mode;
   final AiContextFilters filters;
-  final List<String> preferences, refs;
+  final List<String> preferences, preferenceTraits, refs;
   final int presented;
   final int? focus;
   @override
@@ -173,6 +217,7 @@ final class AiCatalogContext extends AiSemanticState {
     'mode': mode.name,
     'filters': filters.toJson(version: version),
     'preferences': preferences,
+    if (version == 3) 'preference_traits': preferenceTraits,
     'refs': refs,
     'presented': presented,
     'focus': focus,
@@ -218,7 +263,7 @@ final class AiContextFilters {
       availabilityMode == AiAvailabilityMode.unavailableOnly;
 
   Map<String, Object?> toJson({int version = 1}) {
-    if (version == 2) {
+    if (version >= 2) {
       return {
         'keyword': keyword,
         'category': category,
@@ -247,7 +292,7 @@ final class AiContextFilters {
   }
 
   factory AiContextFilters.fromJson(Object? value, {int version = 1}) {
-    final expectedKeys = version == 2
+    final expectedKeys = version >= 2
         ? const {
             'keyword',
             'category',
@@ -288,7 +333,7 @@ final class AiContextFilters {
     int? minPrice;
     List<String> excludeTerms = const [];
     AiAvailabilityMode availabilityMode;
-    if (version == 2) {
+    if (version >= 2) {
       minPrice = m['min_price'] == null
           ? null
           : _integer(m['min_price'], 0, 100000000);

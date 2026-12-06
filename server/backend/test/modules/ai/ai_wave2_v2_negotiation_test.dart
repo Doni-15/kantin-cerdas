@@ -20,8 +20,8 @@ void main() {
           final json = status.toJson();
           final caps = json['conversation_context_capabilities'] as Map?;
           expect(caps, isNotNull);
-          expect(caps!['supported_versions'], [1, 2]);
-          expect(caps['preferred_version'], 2);
+          expect(caps!['supported_versions'], [1, 2, 3]);
+          expect(caps['preferred_version'], 3);
           expect(h.store.reserveCalls, 0);
           expect(h.transport.recordedRequests, isEmpty);
         },
@@ -295,7 +295,7 @@ void main() {
             throwsFormatException,
           );
           expect(
-            () => AiConversationContext.fromJson({'v': 3, 'state': null}),
+            () => AiConversationContext.fromJson({'v': 4, 'state': null}),
             throwsFormatException,
           );
         },

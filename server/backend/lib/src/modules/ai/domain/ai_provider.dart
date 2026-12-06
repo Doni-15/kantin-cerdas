@@ -49,6 +49,7 @@ class AiProviderRequest {
     this.safeBlocks = const {},
     this.maxRecommendations = 5,
     this.preferences = const [],
+    this.preferenceTraits = const [],
     this.conversationEnabled = false,
     this.culinaryTopicHint,
   });
@@ -72,6 +73,7 @@ class AiProviderRequest {
   final Map<String, String> safeBlocks;
   final int maxRecommendations;
   final List<String> preferences;
+  final List<String> preferenceTraits;
   final bool isGeneralCulinaryQuery;
   final bool hasAllergenOrNutritionQuery;
   final bool includeUnavailable;

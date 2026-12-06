@@ -286,10 +286,17 @@ String _formatPriceScopePhrase({
   return '';
 }
 
+String _joinNaturalList(List<String> items) {
+  if (items.isEmpty) return '';
+  if (items.length == 1) return items.single;
+  if (items.length == 2) return '${items[0]} dan ${items[1]}';
+  return '${items.sublist(0, items.length - 1).join(', ')}, dan ${items.last}';
+}
+
 /// Compositional Indonesian realizer for G2-Lite validated discourse metadata.
 /// Model selects discourse focus; PostgreSQL supplies 100% of catalog facts.
-/// Never translates angles into unverified subjective claims (taste/satiety/
-/// portion/guaranteed serving time).
+/// Designed to complement (not duplicate) menu cards with concise, decision-
+/// helpful summaries and relevant qualifiers only.
 String renderGroundedExplanation(
   AiGroundedExplanation plan,
   List<AiMenuRecommendation> cards, {
@@ -311,13 +318,13 @@ String renderGroundedExplanation(
     final c = cards.single;
     final block = _formatBlockSuffix(c.stall.block);
     final statusText = c.isOrderable
-        ? 'dan tercatat dapat dipesan saat ini'
+        ? 'yang tercatat dapat dipesan saat ini'
         : 'yang saat ini ${c.availabilityLabel.toLowerCase()}';
     final lead = plan.selectionRationale == AiG2SelectionRationale.budgetMatch
         ? 'Untuk pilihan yang sesuai anggaran$scopePhrase, kamu bisa mempertimbangkan '
         : 'Pilihan yang cocok$scopePhrase adalah ';
     sentences.add(
-      '$lead${c.name} seharga ${formatIdr(c.price)} dari ${c.stall.name}$block '
+      '$lead${c.name} (${formatIdr(c.price)}) di ${c.stall.name}$block, '
       'kategori ${c.category}, $statusText.',
     );
     if (maxBudget != null && c.price <= maxBudget) {
@@ -331,68 +338,77 @@ String renderGroundedExplanation(
     if (plan.comparisonFocus == AiG2ComparisonFocus.waitEstimate &&
         c.stall.waitMinutes > 0) {
       sentences.add(
-        'Menurut catatan katalog, estimasi antrean stan sekitar ${c.stall.waitMinutes} menit (dapat berubah tergantung kondisi kantin).',
+        'Estimasi antrean stan di katalog sekitar ${c.stall.waitMinutes} menit (bersifat perkiraan dan dapat berubah).',
       );
     }
   } else {
-    final intro = switch (plan.selectionRationale) {
+    final sortedByPrice = List<AiMenuRecommendation>.of(cards)
+      ..sort((a, b) => a.price.compareTo(b.price));
+    final cheapest = sortedByPrice.first;
+    final priciest = sortedByPrice.last;
+    final priceDiff = priciest.price - cheapest.price;
+    final priceSpan = priceDiff == 0
+        ? 'seluruhnya seharga ${formatIdr(cheapest.price)}'
+        : 'dengan rentang harga ${formatIdr(cheapest.price)}–${formatIdr(priciest.price)}';
+    final distinctCats = cards.map((c) => c.category).toSet().toList();
+    final distinctStalls = cards.map((c) => c.stall.name).toSet().toList();
+
+    final lead = switch (plan.selectionRationale) {
       AiG2SelectionRationale.budgetMatch =>
-        'Berikut ${cards.length} pilihan terverifikasi yang sesuai kriteria$scopePhrase:',
-      AiG2SelectionRationale.categoryVariety =>
-        'Berikut ${cards.length} pilihan dari beberapa kategori berbeda$scopePhrase yang bisa kamu pertimbangkan:',
-      AiG2SelectionRationale.stallVariety =>
-        'Berikut ${cards.length} pilihan dari beberapa kantin berbeda$scopePhrase:',
+        'Ada ${cards.length} pilihan yang sesuai anggaran$scopePhrase, $priceSpan.',
+      AiG2SelectionRationale.categoryVariety when distinctCats.length >= 2 =>
+        'Ada ${cards.length} pilihan lintas kategori (${_joinNaturalList(distinctCats)})$scopePhrase, $priceSpan.',
+      AiG2SelectionRationale.stallVariety when distinctStalls.length >= 2 =>
+        'Ada ${cards.length} pilihan dari ${distinctStalls.length} kantin berbeda$scopePhrase, $priceSpan.',
       AiG2SelectionRationale.comparisonPick =>
-        'Kamu bisa membandingkan ${cards.length} pilihan terverifikasi berikut$scopePhrase:',
-      _ =>
-        'Berikut ${cards.length} pilihan terverifikasi$scopePhrase yang tersedia:',
+        'Berikut ${cards.length} pilihan terverifikasi$scopePhrase yang bisa kamu bandingkan, $priceSpan.',
+      _ => 'Ada ${cards.length} pilihan terverifikasi$scopePhrase, $priceSpan.',
     };
+    sentences.add(lead);
 
-    final itemSummaries = <String>[];
-    for (var i = 0; i < cards.length; i++) {
-      final c = cards[i];
-      final block = _formatBlockSuffix(c.stall.block);
-      final availability = c.isOrderable
-          ? 'dapat dipesan'
-          : c.availabilityLabel.toLowerCase();
-      final prefix = i == 0
-          ? ''
-          : i == cards.length - 1
-          ? 'serta '
-          : 'sedangkan ';
-      itemSummaries.add(
-        '$prefix${c.name} (${formatIdr(c.price)}, ${c.category} di ${c.stall.name}$block, $availability)',
-      );
-    }
-    sentences.add('$intro ${itemSummaries.join('; ')}.');
-
+    // Concise decision-helping contrast/grouping without duplicating full card tuples.
     switch (plan.comparisonFocus) {
       case AiG2ComparisonFocus.price:
-        final sorted = List<AiMenuRecommendation>.of(cards)
-          ..sort((a, b) => a.price.compareTo(b.price));
-        final cheapest = sorted.first;
-        final priciest = sorted.last;
-        final diff = priciest.price - cheapest.price;
-        if (diff == 0) {
-          sentences.add(
-            'Seluruh pilihan tersebut memiliki harga yang sama yaitu ${formatIdr(cheapest.price)}.',
-          );
+        if (priceDiff == 0) {
+          if (cards.length <= 3) {
+            sentences.add(
+              'Pilihannya adalah ${_joinNaturalList(cards.map((c) => c.name).toList())}; detail lengkap tersedia pada kartu di bawah.',
+            );
+          } else {
+            sentences.add(
+              'Karena harganya sama, kamu bisa mempertimbangkan jenis menu atau lokasi kantin pada kartu di bawah.',
+            );
+          }
         } else {
           sentences.add(
-            'Untuk perbandingan harga, opsi paling hemat adalah ${cheapest.name} (${formatIdr(cheapest.price)}), lebih rendah ${formatIdr(diff)} dibanding ${priciest.name}.',
+            'Opsi paling hemat adalah ${cheapest.name} (${formatIdr(cheapest.price)} di ${cheapest.stall.name}), '
+            'lebih rendah ${formatIdr(priceDiff)} dibanding ${priciest.name} (${formatIdr(priciest.price)}).',
           );
         }
       case AiG2ComparisonFocus.category:
-        final cats = cards.map((c) => c.category).toSet().toList();
-        sentences.add(
-          cats.length > 1
-              ? 'Pilihan ini mencakup kategori ${cats.join(', ')}.'
-              : 'Semua pilihan tersebut berada pada kategori ${cats.single}.',
-        );
+        if (distinctCats.length > 1) {
+          final grouped = <String>[];
+          for (final cat in distinctCats.take(3)) {
+            final names = cards
+                .where((c) => c.category == cat)
+                .map((c) => c.name)
+                .toSet()
+                .take(2)
+                .toList();
+            grouped.add('$cat (${_joinNaturalList(names)})');
+          }
+          sentences.add(
+            'Berdasarkan kategori, tersedia ${_joinNaturalList(grouped)}.',
+          );
+        } else {
+          sentences.add(
+            'Seluruh pilihan berada di kategori ${distinctCats.single}; kamu bisa bandingkan harga dan kantinnya pada kartu di bawah.',
+          );
+        }
       case AiG2ComparisonFocus.stall:
-        final stalls = cards.map((c) => c.stall.name).toSet().toList();
         sentences.add(
-          'Menu berasal dari ${stalls.length} kantin berbeda (${stalls.join(', ')}).',
+          'Pilihan berasal dari ${_joinNaturalList(distinctStalls.take(4).toList())}, '
+          'dengan opsi termurah ${cheapest.name} (${formatIdr(cheapest.price)} di ${cheapest.stall.name}).',
         );
       case AiG2ComparisonFocus.waitEstimate:
         final withWait = cards.where((c) => c.stall.waitMinutes > 0).toList();
@@ -405,26 +421,49 @@ String renderGroundedExplanation(
           sentences.add(
             fastest.stall.waitMinutes == slowest.stall.waitMinutes
                 ? 'Estimasi antrean stan pada katalog tercatat sekitar ${fastest.stall.waitMinutes} menit (bersifat perkiraan dan dapat berubah).'
-                : 'Estimasi antrean stan di katalog berkisar ${fastest.stall.waitMinutes}–${slowest.stall.waitMinutes} menit (bersifat perkiraan dan dapat berubah).',
+                : 'Estimasi antrean stan di katalog berkisar ${fastest.stall.waitMinutes}–${slowest.stall.waitMinutes} menit, '
+                      'paling singkat di ${fastest.stall.name} sekitar ${fastest.stall.waitMinutes} menit (bersifat perkiraan dan dapat berubah).',
           );
         }
       case AiG2ComparisonFocus.none:
-        break;
+        if (cards.length <= 3) {
+          sentences.add(
+            'Pilihannya meliputi ${_joinNaturalList(cards.map((c) => '${c.name} (${formatIdr(c.price)})').toList())}.',
+          );
+        } else if (priceDiff > 0) {
+          sentences.add(
+            'Untuk opsi paling hemat, kamu bisa melihat ${cheapest.name} (${formatIdr(cheapest.price)}) pada kartu menu di bawah.',
+          );
+        }
+    }
+
+    final unavailableCards = cards.where((c) => !c.isOrderable).toList();
+    if (unavailableCards.isNotEmpty) {
+      sentences.add(
+        'Sebagian pilihan (${_joinNaturalList(unavailableCards.take(3).map((c) => c.name).toList())}) saat ini tidak dapat dipesan dan ditampilkan sebagai informasi.',
+      );
     }
   }
 
-  final hasTasteOrPortion =
-      plan.qualifiers.contains(AiG2Qualifier.tasteUnverified) ||
-      plan.qualifiers.contains(AiG2Qualifier.portionUnverified);
-  if (hasTasteOrPortion) {
+  final hasTaste = plan.qualifiers.contains(AiG2Qualifier.tasteUnverified);
+  final hasPortion = plan.qualifiers.contains(AiG2Qualifier.portionUnverified);
+  if (hasTaste && hasPortion) {
     sentences.add(
       'Catatan: detail rasa dan porsi tidak tercatat di katalog sehingga bisa dikonfirmasi langsung ke penjual.',
+    );
+  } else if (hasTaste) {
+    sentences.add(
+      'Catatan: detail rasa tidak tercatat di katalog sehingga bisa dikonfirmasi langsung ke penjual.',
+    );
+  } else if (hasPortion) {
+    sentences.add(
+      'Catatan: ukuran porsi tidak tercatat di katalog sehingga bisa dikonfirmasi langsung ke penjual.',
     );
   }
   if (plan.qualifiers.contains(AiG2Qualifier.prepTimeEstimateOnly) &&
       plan.comparisonFocus != AiG2ComparisonFocus.waitEstimate) {
     sentences.add(
-      'Estimasi waktu tunggu pada katalog merupakan perkiraan stan dan dapat berubah.',
+      'Catatan: estimasi waktu tunggu pada katalog merupakan perkiraan stan dan dapat berubah.',
     );
   }
 

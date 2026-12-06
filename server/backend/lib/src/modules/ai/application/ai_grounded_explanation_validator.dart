@@ -12,8 +12,10 @@ AiGroundedExplanation sanitizeGroundedExplanation(
   int? minPrice,
   required int? maxBudget,
   required List<String> preferences,
+  List<String> preferenceTraits = const [],
   required String? category,
   String? stallName,
+  String? prompt,
 }) {
   if (cards.isEmpty) return const AiGroundedExplanation();
 
@@ -56,21 +58,60 @@ AiGroundedExplanation sanitizeGroundedExplanation(
     _ => AiG2ComparisonFocus.none,
   };
 
-  final qualifiers = <AiG2Qualifier>[];
+  final lowerPrompt = (prompt ?? '').toLowerCase();
+  const tasteTraits = {
+    'berkuah',
+    'kering',
+    'hangat',
+    'dingin',
+    'segar',
+    'pedas',
+    'tidak_pedas',
+    'manis',
+    'gurih',
+    'renyah',
+    'ringan',
+    'goreng',
+    'bakar',
+    'rebus',
+    'kukus',
+  };
+  const portionTraits = {'mengenyangkan', 'porsi_besar'};
+  const prepTraits = {'cepat_saji', 'praktis', 'dibawa_pulang'};
+
+  final hasTasteCue =
+      preferences.contains('taste') ||
+      preferenceTraits.any(tasteTraits.contains) ||
+      RegExp(
+        r'\b(?:rasa|pedas|pedes|manis|gurih|segar|seger|renyah|krispi|berkuah|kuah|hangat|anget|dingin|enak|tidak\s+pedas)\b',
+      ).hasMatch(lowerPrompt);
+  final hasPortionCue =
+      preferences.contains('satiety') ||
+      preferenceTraits.any(portionTraits.contains) ||
+      RegExp(
+        r'\b(?:porsi|kenyang|mengenyangkan|lapar|laper|belum\s+makan|keroncongan|jumbo)\b',
+      ).hasMatch(lowerPrompt);
   final hasPrepCue =
       focus == AiG2ComparisonFocus.waitEstimate ||
       preferences.contains('convenience') ||
-      preferences.contains('meal_context');
+      preferenceTraits.any(prepTraits.contains) ||
+      RegExp(
+        r'\b(?:cepat|buru[- ]buru|antre|antrean|waktu\s+tunggu|lama|praktis|sebentar)\b',
+      ).hasMatch(lowerPrompt);
+
+  final qualifiers = <AiG2Qualifier>[];
   for (final q in plan.qualifiers) {
     final allowed = switch (q) {
-      AiG2Qualifier.tasteUnverified || AiG2Qualifier.portionUnverified => true,
-      AiG2Qualifier.prepTimeEstimateOnly => hasPrepCue || hasWaitEstimates,
+      AiG2Qualifier.tasteUnverified => hasTasteCue,
+      AiG2Qualifier.portionUnverified => hasPortionCue,
+      AiG2Qualifier.prepTimeEstimateOnly => hasPrepCue && hasWaitEstimates,
     };
     if (allowed && !qualifiers.contains(q)) {
       qualifiers.add(q);
     }
   }
   if (focus == AiG2ComparisonFocus.waitEstimate &&
+      hasWaitEstimates &&
       !qualifiers.contains(AiG2Qualifier.prepTimeEstimateOnly)) {
     qualifiers.add(AiG2Qualifier.prepTimeEstimateOnly);
   }

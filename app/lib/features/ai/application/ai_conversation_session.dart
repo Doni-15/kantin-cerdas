@@ -33,31 +33,40 @@ final class AiConversationSession {
   int negotiatedVersionFor(AiConversationScope scope) =>
       _capabilityScope == scope ? _negotiatedVersion : 1;
 
-  void updateCapability(
+  /// Updates negotiated protocol capability to the highest mutually supported
+  /// version (`1`, `2`, or `3`) and reconciles any active context.
+  /// Returns `true` if downgrading had to fail closed because v2-only hard
+  /// constraints could not be represented in v1 (so the UI can notify the user).
+  bool updateCapability(
     AiConversationScope scope, {
     required int preferredVersion,
   }) {
-    final target = preferredVersion == 2 ? 2 : 1;
+    final target = preferredVersion == 3
+        ? 3
+        : preferredVersion == 2
+        ? 2
+        : 1;
     _capabilityScope = scope;
     _negotiatedVersion = target;
     if (_scope == scope) {
-      if (target == 2 && _context.version == 1) {
+      if (target > _context.version) {
         _context =
-            _context.upgradeToV2() ??
-            AiConversationContextDto.empty(version: 2);
-      } else if (target == 1 && _context.version == 2) {
-        final downgraded = _context.downgradeToV1();
+            _context.upgradeToVersion(target) ??
+            AiConversationContextDto.empty(version: target);
+      } else if (target < _context.version) {
+        final downgraded = _context.downgradeToVersion(target);
         if (downgraded == null) {
           clear();
-        } else {
-          _context = downgraded;
+          return true;
         }
+        _context = downgraded;
       }
     }
+    return false;
   }
 
-  /// Called on backend rollback (`400 INVALID_INPUT` when sending v2).
-  /// Immediately pins active scope to v1 and clears context without retry.
+  /// Called on confirmed backend rollback to v1-only when capability cannot be
+  /// upgraded. Immediately pins active scope to v1 and clears context without retry.
   void downgradeOnRollback(AiConversationScope scope) {
     _capabilityScope = scope;
     _negotiatedVersion = 1;
@@ -97,10 +106,11 @@ final class AiConversationSession {
     int targetVersion,
   ) {
     if (ctx.version == targetVersion) return ctx;
-    if (targetVersion == 2) {
-      return ctx.upgradeToV2() ?? AiConversationContextDto.empty(version: 2);
+    if (targetVersion > ctx.version) {
+      return ctx.upgradeToVersion(targetVersion) ??
+          AiConversationContextDto.empty(version: targetVersion);
     }
-    final downgraded = ctx.downgradeToV1();
+    final downgraded = ctx.downgradeToVersion(targetVersion);
     if (downgraded != null) return downgraded;
     // Fail closed when v2-only hard constraints cannot be represented in v1.
     _anchor = null;
@@ -152,15 +162,15 @@ final class AiConversationSession {
     }
     final targetVersion = negotiatedVersionFor(scope);
     if (next.version != targetVersion) {
-      if (targetVersion == 1) {
-        final downgraded = next.downgradeToV1();
+      if (targetVersion < next.version) {
+        final downgraded = next.downgradeToVersion(targetVersion);
         if (downgraded == null) {
           clear();
           return;
         }
         next = downgraded;
       } else {
-        final upgraded = next.upgradeToV2();
+        final upgraded = next.upgradeToVersion(targetVersion);
         if (upgraded == null) {
           clear();
           return;
