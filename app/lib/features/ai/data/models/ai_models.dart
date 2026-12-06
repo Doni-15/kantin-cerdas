@@ -279,7 +279,7 @@ class AiStatusSnapshotDto {
         final parsed =
             rawSupported
                 .whereType<int>()
-                .where((v) => v == 1 || v == 2)
+                .where((v) => v == 1 || v == 2 || v == 3)
                 .toSet()
                 .toList()
               ..sort();
@@ -290,8 +290,8 @@ class AiStatusSnapshotDto {
       final rawPreferred = capsRaw['preferred_version'];
       if (rawPreferred is int && supportedVersions.contains(rawPreferred)) {
         preferredVersion = rawPreferred;
-      } else if (supportedVersions.contains(2)) {
-        preferredVersion = 2;
+      } else if (supportedVersions.isNotEmpty) {
+        preferredVersion = supportedVersions.last;
       }
     }
     return AiStatusSnapshotDto(
@@ -321,6 +321,17 @@ class AiStatusSnapshotDto {
 
   bool get supportsContextV2 =>
       supportedContextVersions.contains(2) && preferredContextVersion >= 2;
+
+  int get negotiatedContextVersion {
+    if (supportedContextVersions.contains(preferredContextVersion) &&
+        preferredContextVersion >= 1 &&
+        preferredContextVersion <= 3) {
+      return preferredContextVersion;
+    }
+    if (supportedContextVersions.contains(3)) return 3;
+    if (supportedContextVersions.contains(2)) return 2;
+    return 1;
+  }
 }
 
 /// Respons endpoint `GET /v1/ai/recommendations` (mode Catalog Fallback, 0 kuota AI).

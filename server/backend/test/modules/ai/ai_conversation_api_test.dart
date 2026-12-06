@@ -30,7 +30,7 @@ void main() {
       );
       expect(
         () => readAiConversationContext({
-          'conversation_context': {'v': 3, 'state': null},
+          'conversation_context': {'v': 4, 'state': null},
         }),
         throwsA(isA<Exception>()),
       );

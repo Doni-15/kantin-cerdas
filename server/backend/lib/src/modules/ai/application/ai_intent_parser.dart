@@ -19,12 +19,22 @@ class AiIntent {
     this.kind, {
     this.query,
     this.preferences = const [],
+    this.preferenceTraits = const [],
+    this.removedPreferenceTraits = const [],
+    this.clearPreferences = false,
+    this.isOpenRecommendation = false,
+    this.hasExplicitEntity = false,
     this.requestedCount,
     this.clarification,
   });
   final AiIntentKind kind;
   final AiCatalogQuery? query;
   final List<String> preferences;
+  final List<String> preferenceTraits;
+  final List<String> removedPreferenceTraits;
+  final bool clearPreferences;
+  final bool isOpenRecommendation;
+  final bool hasExplicitEntity;
   final int? requestedCount;
   final String? clarification;
 }
@@ -38,7 +48,7 @@ final _count = RegExp(
   r'\b(\d{1,5})\s+(?:pilihan\s+)?(?:menu|makanan|minuman|camilan|rekomendasi)\b',
 );
 final _recommendation = RegExp(
-  r'\b(rekomendasi(?:kan)?|sarankan|saran|pilihan|pilihkan|cocok|menurut|favorit|butuh|ingin|pengen|enaknya|ada\s+ide|kira-kira|(?:makan|minum)\s+apa)\b',
+  r'\b(rekomendasi(?:kan)?|sarankan|saran|pilihan|pilihkan|cocok|cocoknya|menurut|favorit|butuh|ingin|pengen|enaknya|mending|bagusnya|ada\s+ide|kira-kira|(?:makan|minum|beli|jajan)\s+apa)\b',
 );
 final _catalogAnchor = RegExp(
   r'^(?:apakah\s+)?ada\b|\b(menu|kantin|katalog|makanan|minuman|camilan|harga|pesan|cari|carikan|tampilkan|daftar|lihat|tersedia|stok)\b',
@@ -70,10 +80,10 @@ final _preferenceSlots = <String, RegExp>{
     r'\b(?:mengenyangkan|kenyang|lapar|porsi besar|tidak mudah lapar)\b',
   ),
   'taste': RegExp(
-    r'\b(?:pedas|manis|gurih|segar|enak|ringan|renyah|tidak pedas|hangat|dingin|berkuah)\b',
+    r'\b(?:pedas|manis|gurih|segar|enak|ringan|renyah|krispi|crispy|garing|tidak pedas|hangat|panas|dingin|adem|berkuah|kuah|kering|gorengan|digoreng|dibakar|rebusan|direbus|kukusan|dikukus)\b',
   ),
   'subjective': RegExp(
-    r'\b(?:cocok|sehat|favorit|menurutmu|menurut|bandingkan|terbaik|enaknya)\b',
+    r'\b(?:cocok|cocoknya|sehat|favorit|menurutmu|menurut|bandingkan|terbaik|enaknya|mending|bagusnya)\b',
   ),
 };
 
@@ -281,6 +291,40 @@ AiIntent classifyAiIntent(
     );
   }
 
+  // Extract soft-preference removal/clear cues BEFORE exclusion & ambiguity
+  // guards. Requires explicit conversational drop phrasing ("gak usah yang ...",
+  // "bukan yang ...") so catalog exclusions ("bukan gorengan") stay in _excludeBukan.
+  var removedPreferenceTraits = const <String>[];
+  var clearPreferences = false;
+  if (literal == null &&
+      !highest &&
+      !lowest &&
+      !analysis.isAllergenOrNutritionQuery) {
+    final removed = extractRemovedPreferenceTraits(remaining);
+    removedPreferenceTraits = removed.removed;
+    remaining = removed.remaining;
+    // Fail closed on any remaining negated/avoided attribute (e.g. "tidak dingin",
+    // "gak manis", "tidak berkuah", "tidak digoreng", "tidak terlalu pedas",
+    // "pantang pedas", "hindari pedas", "bukan pedas", "gak mau manis") so it
+    // NEVER inverts into a positive soft trait or gets silently swallowed!
+    if (hasUnrepresentableNegatedTrait(remaining)) {
+      return const AiIntent(
+        AiIntentKind.clarify,
+        clarification:
+            'Katalog belum mencatat detail atribut tersebut secara pasti untuk mengecualikannya. Sebutkan nama menu, kategori, atau pengecualian nama menu (misalnya "selain ...") yang diinginkan.',
+      );
+    }
+    if (isPreferenceClearIntent(remaining)) {
+      clearPreferences = true;
+      remaining = remaining.replaceAll(
+        RegExp(
+          r'\b(?:tanpa\s+preferensi|hapus\s+preferensi|bebas\s+apa\s+aja|apa\s+aja\s+deh|terserah\s+apa\s+aja)\b',
+        ),
+        ' , ',
+      );
+    }
+  }
+
   // Extract safe catalog exclusions ("selain siomay", "bukan camilan", "tanpa es")
   // BEFORE category detection so excluded categories do not create false
   // multi-category ambiguity. Keep "tanpa <ingredient>" blocked below!
@@ -349,12 +393,19 @@ AiIntent classifyAiIntent(
   }
   remaining = remaining.replaceAll(_category, ' ');
 
+  final preferenceTraits =
+      (!highest &&
+          !lowest &&
+          literal == null &&
+          !analysis.isAllergenOrNutritionQuery)
+      ? extractPreferenceTraits(remaining)
+      : const <String>[];
   final preferences = <String>[];
   if (!highest && !lowest) {
     for (final slot in _preferenceSlots.entries) {
       if (slot.value.hasMatch(remaining)) {
         preferences.add(slot.key);
-        remaining = remaining.replaceAll(slot.value, ' ');
+        remaining = remaining.replaceAll(slot.value, ' , ');
       }
     }
   }
@@ -423,7 +474,7 @@ AiIntent classifyAiIntent(
     );
   }
 
-  final keyword =
+  final rawKeyword =
       literal?.trim() ??
       (alternativeKeywords.isNotEmpty
           ? ''
@@ -433,6 +484,27 @@ AiIntent classifyAiIntent(
               remaining,
               stripAvailabilityWords: analysis.includeUnavailable,
             ));
+
+  final resolvedSubject = _resolveSubjectOrOpenRecommendation(
+    lower: lower,
+    remaining: remaining,
+    rawKeyword: rawKeyword,
+    category: category,
+    categories: categories,
+    hasBudgetConstraint:
+        analysis.maxBudget != null || analysis.minPrice != null,
+    eligibleForOpenResolution:
+        !catalogOnly &&
+        literal == null &&
+        alternativeKeywords.isEmpty &&
+        !highest &&
+        !lowest &&
+        !analysis.isAllergenOrNutritionQuery,
+  );
+  final keyword = resolvedSubject.keyword;
+  final isOpenRecommendation = resolvedSubject.isOpenRecommendation;
+  category = resolvedSubject.category;
+
   if (keyword.length > 500 || (stallName?.length ?? 0) > 120) {
     return const AiIntent(
       AiIntentKind.clarify,
@@ -468,7 +540,11 @@ AiIntent classifyAiIntent(
   final hybrid =
       !catalogOnly &&
       (analysis.isAllergenOrNutritionQuery ||
+          isOpenRecommendation ||
           preferences.isNotEmpty ||
+          preferenceTraits.isNotEmpty ||
+          removedPreferenceTraits.isNotEmpty ||
+          clearPreferences ||
           alternativeKeywords.isNotEmpty ||
           (_recommendation.hasMatch(lower) &&
               !highest &&
@@ -498,7 +574,11 @@ AiIntent classifyAiIntent(
       ? AiIntentKind.recommendation
       : AiIntentKind.deterministic;
   final explicitRecSignal =
+      isOpenRecommendation ||
       preferences.isNotEmpty ||
+      preferenceTraits.isNotEmpty ||
+      removedPreferenceTraits.isNotEmpty ||
+      clearPreferences ||
       categories.length > 1 ||
       (_recommendation.hasMatch(lower) &&
           !highest &&
@@ -533,7 +613,213 @@ AiIntent classifyAiIntent(
     kind,
     query: query,
     preferences: preferences,
+    preferenceTraits: preferenceTraits,
+    removedPreferenceTraits: removedPreferenceTraits,
+    clearPreferences: clearPreferences,
+    isOpenRecommendation: isOpenRecommendation,
+    hasExplicitEntity: literal != null || resolvedSubject.hasExplicitEntity,
     requestedCount: count,
+  );
+}
+
+final _explicitEntityAfterRequestVerb = RegExp(
+  r'\b(?:pengen|ingin|mau|cari|carikan|rekomendasi(?:kan)?|sarankan|saran|beli|ada|makan|minum)\s+(?:banget\s+|sekali\s+)?(?:makan\s+|minum\s+)?([a-z0-9]+(?:\s+[a-z0-9]+){0,3}?)(?=\s+(?:apa|apaan|ya|yah|nih|dong|sih|deh|aja|saja|gak|ga|nggak|tidak|habis|abis|setelah|sesudah|sebelum|buat|untuk|waktu|pas|saat|di|dari|sejak|maks|maksimal|max|budget|anggaran|uang|dana|duit|dompet|rp|selain|kecuali|bukan|yang|tapi|tetapi|namun|soalnya|karena|padahal|hari|ini|sekarang|tadi)\b|\s*[?!.,;]|$)',
+);
+
+final _preVerbalEntityPattern = RegExp(
+  r'\b([a-z0-9]+(?:\s+[a-z0-9]+){0,2}?)\s+(?:ada\s+(?:gak|ga|nggak|tidak|kah|ya)\b|apa\s+yang\b)',
+);
+
+final _pastOrBoredMealClause = RegExp(
+  r'^(?:(?:aku|saya|gue|gw)\s+)?(?:(?:tadi(?:\s+(?:pagi|siang|sore|malam))?|baru(?:\s+aja)?|barusan|sudah|udah|belum|habis|abis|(?:(?:lagi|sedang|agak|mulai)\s+)?(?:bosan|bosen)(?:\s+(?:banget|sekali))?)\s+){1,3}(?:makan|minum|sarapan)\b',
+);
+
+final _openInterrogativeSelection = RegExp(
+  r'\b(?:(?:enaknya|mending|cocoknya|bagusnya|kira-kira|bingung(?:\s+mau)?|(?:gak|ga|nggak|tidak)\s+tahu(?:\s+mau)?)\s+(?:(?:mau|ingin|harus|bisa)\s+)?(?:makan|minum|beli|pilih|jajan|pesan)?\s*apa\b|(?:makan|minum|beli|jajan)\s+apa(?:\s+(?:ya|yah|nih|dong|sih|deh|enaknya|bagusnya|cocoknya|hari\s+ini))?\b)',
+);
+
+final _physiologicalMealState = RegExp(
+  r'\b(?:belum\s+(?:makan|sarapan)|perut\b[^,.;!?]{0,24}\b(?:bunyi|keroncongan|kosong|lapar|keruyukan|minta\s+diisi)|lapar|keroncongan|haus|tenggorokan\s+kering|bosan\s+(?:sama\s+)?menu)\b',
+);
+
+const _nonEntityTargetWords = <String>{
+  'apa',
+  'apaan',
+  'apapun',
+  'apa-apa',
+  'sesuatu',
+  'ide',
+  'menu',
+  'makanan',
+  'minuman',
+  'camilan',
+  'makan',
+  'minum',
+  'beli',
+  'jajan',
+  'pilih',
+  'pilihan',
+  'rekomendasi',
+  'saran',
+  'biasa',
+  'sama',
+  'itu',
+  'ini',
+  'lain',
+  'lainnya',
+  'baru',
+  'aja',
+  'saja',
+  'dong',
+  'deh',
+  'nih',
+  'ya',
+  'yah',
+  'sih',
+  'banget',
+  'sekali',
+  'lagi',
+  'tadi',
+  'hari',
+  'pagi',
+  'siang',
+  'sore',
+  'malam',
+  'seharian',
+  'berat',
+  'ringan',
+  'terus',
+  'bareng',
+  'temen',
+  'teman',
+  'dulu',
+  'juga',
+  'cuma',
+  'hanya',
+  'tinggal',
+  'jadi',
+  'doang',
+};
+
+/// Separates explicit catalog dish entities from open conversational need
+/// narratives across multi-clause Indonesian requests:
+/// - Preserves explicit entities even inside open interrogatives ("enaknya makan ayam apa?"),
+///   existence checks ("ada ramen gak?", "sushi ada gak?"), pre-verbal questions
+///   ("nasi apa yang enak?"), or long situational narratives ("belum makan dari pagi..., pengen sushi salmon").
+/// - Skips past/negative/boredom meal clauses ("belum makan seharian", "bosan makan nasi",
+///   "tadi pagi udah makan ayam") so rejected or past meals are never captured as desired dishes.
+/// - Clears narrative-only residue ONLY when zero concrete entity is targeted AND
+///   a positive open-need signal is present.
+({
+  String keyword,
+  String? category,
+  bool isOpenRecommendation,
+  bool hasExplicitEntity,
+})
+_resolveSubjectOrOpenRecommendation({
+  required String lower,
+  required String remaining,
+  required String rawKeyword,
+  required String? category,
+  required Set<String> categories,
+  required bool hasBudgetConstraint,
+  required bool eligibleForOpenResolution,
+}) {
+  if (!eligibleForOpenResolution) {
+    return (
+      keyword: rawKeyword,
+      category: category,
+      isOpenRecommendation: false,
+      hasExplicitEntity: false,
+    );
+  }
+
+  final clauses = remaining
+      .split(
+        RegExp(r'[.!?;,\n]+|\b(?:tapi|tetapi|namun|soalnya|karena|padahal)\b'),
+      )
+      .map((c) => c.trim())
+      .where((c) => c.isNotEmpty)
+      .toList();
+
+  // Check 1: Detect any concrete explicit dish entity attached to a request/existence verb,
+  // skipping past/negative/boredom clauses ("belum makan...", "bosan makan nasi", "udah makan ayam").
+  final explicitEntities = <String>[];
+  void collectEntity(String? rawPhrase) {
+    if (rawPhrase == null) return;
+    final cleaned = _cleanSubjectTokens(rawPhrase);
+    final tokens = cleaned
+        .split(RegExp(r'\s+'))
+        .where((t) => t.length >= 2 && !_nonEntityTargetWords.contains(t))
+        .toList();
+    if (tokens.isNotEmpty) {
+      final phrase = tokens.join(' ');
+      if (!explicitEntities.contains(phrase)) {
+        explicitEntities.add(phrase);
+      }
+    }
+  }
+
+  for (final clause in clauses) {
+    if (_pastOrBoredMealClause.hasMatch(clause)) continue;
+    for (final m in _explicitEntityAfterRequestVerb.allMatches(clause)) {
+      collectEntity(m.group(1));
+    }
+    for (final m in _preVerbalEntityPattern.allMatches(clause)) {
+      collectEntity(m.group(1));
+    }
+  }
+
+  final hasOpenInterrogative = _openInterrogativeSelection.hasMatch(lower);
+  final hasPhysiologicalNeed =
+      hasBudgetConstraint && _physiologicalMealState.hasMatch(lower);
+
+  if (explicitEntities.isNotEmpty) {
+    // Isolate ONLY the explicit dish target and NEVER override category with
+    // narrative inferredCategory (e.g. "Belum makan dari pagi, beli jus alpukat"
+    // must keep category=null, not force category='makanan'!).
+    final isolatedEntity = explicitEntities.join(' ');
+    return (
+      keyword: isolatedEntity,
+      category: category,
+      isOpenRecommendation: false,
+      hasExplicitEntity: true,
+    );
+  }
+
+  // Infer broad category only for open entity-less recommendations when
+  // unambiguous and not already specified.
+  String? inferredCategory = category;
+  if (inferredCategory == null && categories.length <= 1) {
+    final asksFood = RegExp(
+      r'\b(?:makan|belum\s+makan|belum\s+sarapan|perut|lapar|keroncongan)\b',
+    ).hasMatch(lower);
+    final asksDrink = RegExp(r'\b(?:minum|haus|tenggorokan)\b').hasMatch(lower);
+    final asksSnack = RegExp(r'\b(?:jajan|ngemil)\b').hasMatch(lower);
+    if (asksFood && !asksDrink) {
+      inferredCategory = 'makanan';
+    } else if (asksDrink && !asksFood) {
+      inferredCategory = 'minuman';
+    } else if (asksSnack && !asksFood && !asksDrink) {
+      inferredCategory = 'camilan';
+    }
+  }
+
+  // Check 2: Zero explicit dish entity + positive open-need structural signal.
+  if (hasOpenInterrogative || hasPhysiologicalNeed) {
+    return (
+      keyword: '',
+      category: inferredCategory,
+      isOpenRecommendation: true,
+      hasExplicitEntity: false,
+    );
+  }
+
+  return (
+    keyword: rawKeyword,
+    category: category,
+    isOpenRecommendation: false,
+    hasExplicitEntity: false,
   );
 }
 
@@ -573,7 +859,7 @@ AiCatalogQuery? parseCatalogIntent(AiInputAnalysis analysis) {
 
 String _safetyCatalogKeyword(String text) {
   final safety = RegExp(
-    r'\b(?:aman|bebas|alergi(?:nya)?|alergen(?:nya)?|kandungan(?:nya)?|nutrisi(?:nya)?|gizi(?:nya)?|kalori(?:nya)?|protein(?:nya)?|tinggi\s+protein|halal|gluten|sertifikasi(?:nya)?)\b',
+    r'\b(?:aman|bebas|alergi(?:nya)?|alergen(?:nya)?|kandungan(?:nya)?|nutrisi(?:nya)?|gizi(?:nya)?|kalori(?:nya)?|protein(?:nya)?|tinggi\s+protein|halal|gluten|sertifikasi(?:nya)?|vegetarian|vegan|plant[- ]?based|maag|asam\s+lambung|diabetes|hipertensi|rendah\s+(?:gula|garam|lemak|kalori|kolesterol|natrium)|tanpa\s+(?:msg|micin|santan|gula|garam|minyak|pengawet|bawang|telur|susu|tepung)|(?:tidak|gak|ga|nggak|ngga|enggak)\s+boleh)\b',
   ).firstMatch(text);
   final product = safety == null ? text : text.substring(0, safety.start);
   return product

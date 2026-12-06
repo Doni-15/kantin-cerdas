@@ -21,6 +21,9 @@ String? _readAccountId(Ref ref) => ref.read(authControllerProvider).account?.id;
 /// Sepenuhnya read-only terhadap katalog: tidak memiliki aksi tambah keranjang
 /// atau checkout otomatis (`AI-005`).
 class AiAssistantController extends Notifier<AiAssistantState> {
+  static const _unrepresentableDowngradeNotice =
+      'Filter lanjutan sebelumnya tidak dapat dipertahankan pada versi layanan saat ini. Silakan sebutkan kembali filter yang diinginkan.';
+
   final _conversation = AiConversationSession();
   int _seq = 0;
   int _statusReqSeq = 0;
@@ -31,6 +34,10 @@ class AiAssistantController extends Notifier<AiAssistantState> {
   Future<void>? _statusFlight;
   int? _statusFlightEpoch;
   int? _statusLoadedEpoch;
+  int? _pending400CheckVersion;
+  AiConversationScope? _pending400CheckScope;
+  int? _pending400CheckGeneration;
+  int? _pending400MinStatusReqSeq;
   DateTime _now() => ref.read(aiStatusClockProvider)();
   String _jakartaDay(DateTime now) => now
       .toUtc()
@@ -40,21 +47,32 @@ class AiAssistantController extends Notifier<AiAssistantState> {
   String? _hydratedAccountId;
   String? _hydratingAccountId;
 
+  void _clearPending400Check() {
+    _pending400CheckVersion = null;
+    _pending400CheckScope = null;
+    _pending400CheckGeneration = null;
+    _pending400MinStatusReqSeq = null;
+  }
+
   @override
   AiAssistantState build() {
+    _clearPending400Check();
     _conversation.resetCapabilityAndClear();
     ref.listen(
       authControllerProvider.select((s) => (s.account?.id, s.verifiedRole)),
-      (_, _) => _conversation.resetCapabilityAndClear(),
+      (_, _) {
+        _clearPending400Check();
+        _conversation.resetCapabilityAndClear();
+      },
     );
-    ref.listen(
-      kcAppConfigProvider.select((s) => s.apiBaseUrl),
-      (_, _) => _conversation.resetCapabilityAndClear(),
-    );
-    ref.listen(
-      kcOwnerInCustomerModeProvider,
-      (_, _) => _conversation.resetCapabilityAndClear(),
-    );
+    ref.listen(kcAppConfigProvider.select((s) => s.apiBaseUrl), (_, _) {
+      _clearPending400Check();
+      _conversation.resetCapabilityAndClear();
+    });
+    ref.listen(kcOwnerInCustomerModeProvider, (_, _) {
+      _clearPending400Check();
+      _conversation.resetCapabilityAndClear();
+    });
     _statusReqSeq = 0;
     _quotaSeq = 0;
     _historyGen = 0;
@@ -185,11 +203,52 @@ class AiAssistantController extends Notifier<AiAssistantState> {
     try {
       final status = await _repo.getStatus(bearerToken: token);
       if (!_isEpochActive(capturedEpoch) || reqId != _statusReqSeq) return;
+      String? downgradeNotice;
       if (capturedScope == _conversationScope) {
-        _conversation.updateCapability(
-          capturedScope,
-          preferredVersion: status.supportsContextV2 ? 2 : 1,
-        );
+        final negotiated = status.negotiatedContextVersion;
+        // H3: Only consume _pending400Check* if this status response started
+        // AFTER the 400 occurred (reqId >= _pending400MinStatusReqSeq). A stale
+        // pre-400 in-flight status call MUST NOT steal the rollback check!
+        final isPost400Refresh =
+            _pending400CheckScope == capturedScope &&
+            _pending400CheckVersion != null &&
+            reqId >= (_pending400MinStatusReqSeq ?? 0);
+        if (isPost400Refresh) {
+          final pendingVer = _pending400CheckVersion!;
+          final pendingGen = _pending400CheckGeneration;
+          _clearPending400Check();
+          if (negotiated < pendingVer) {
+            // Confirmed protocol rollback (e.g. v3 -> v2 or v3/v2 -> v1):
+            // preserve representable hard constraints; fail closed with user
+            // notice only if unrepresentable v2-only constraints exist.
+            final failedClosed = _conversation.updateCapability(
+              capturedScope,
+              preferredVersion: negotiated,
+            );
+            if (failedClosed) {
+              downgradeNotice = _unrepresentableDowngradeNotice;
+            }
+          } else {
+            // Ordinary HTTP 400 (NOT a protocol rollback): keep highest
+            // negotiated capability and fail-closed clear rejected context.
+            _conversation.updateCapability(
+              capturedScope,
+              preferredVersion: negotiated,
+            );
+            if (pendingGen == null ||
+                _conversation.accepts(capturedScope, pendingGen)) {
+              _conversation.clear();
+            }
+          }
+        } else if (_pending400CheckVersion == null) {
+          final failedClosed = _conversation.updateCapability(
+            capturedScope,
+            preferredVersion: negotiated,
+          );
+          if (failedClosed) {
+            downgradeNotice = _unrepresentableDowngradeNotice;
+          }
+        }
       }
       _statusLoadedAt = _now();
       _statusLoadedEpoch = capturedEpoch;
@@ -199,11 +258,24 @@ class AiAssistantController extends Notifier<AiAssistantState> {
             ? _newerQuota(status.quota)
             : state.verifiedQuota,
         isLoadingStatus: false,
+        errorMessage: downgradeNotice ?? state.errorMessage,
       );
     } on KcApiException catch (error) {
       if (!_isEpochActive(capturedEpoch) || reqId != _statusReqSeq) return;
       if (error.statusCode == 401 && capturedScope == _conversationScope) {
+        _clearPending400Check();
         _conversation.resetCapabilityAndClear();
+      } else if (_pending400CheckScope == capturedScope &&
+          _pending400CheckVersion != null &&
+          reqId >= (_pending400MinStatusReqSeq ?? 0)) {
+        final pendingGen = _pending400CheckGeneration;
+        _clearPending400Check();
+        // Status verification failed after a 400 INVALID_INPUT: fail closed so
+        // an unverified high-version context cannot loop.
+        if (pendingGen == null ||
+            _conversation.accepts(capturedScope, pendingGen)) {
+          _conversation.clear();
+        }
       }
       // Jangan pernah mengarang kuota ketika fetch gagal.
       state = state.copyWith(
@@ -214,6 +286,16 @@ class AiAssistantController extends Notifier<AiAssistantState> {
       );
     } catch (_) {
       if (!_isEpochActive(capturedEpoch) || reqId != _statusReqSeq) return;
+      if (_pending400CheckScope == capturedScope &&
+          _pending400CheckVersion != null &&
+          reqId >= (_pending400MinStatusReqSeq ?? 0)) {
+        final pendingGen = _pending400CheckGeneration;
+        _clearPending400Check();
+        if (pendingGen == null ||
+            _conversation.accepts(capturedScope, pendingGen)) {
+          _conversation.clear();
+        }
+      }
       state = state.copyWith(
         isLoadingStatus: false,
         errorMessage: preserveError
@@ -251,6 +333,7 @@ class AiAssistantController extends Notifier<AiAssistantState> {
     if (_isClearing || state.isSending || _epoch.isTerminating) return;
     _isClearing = true;
     _historyGen++;
+    _clearPending400Check();
     _conversation.clear();
     final targetId = (accountId ?? _readAccountId(ref) ?? _hydratedAccountId)
         ?.trim();
@@ -390,23 +473,51 @@ class AiAssistantController extends Notifier<AiAssistantState> {
           error.statusCode == 429 ||
           error.statusCode == 408 ||
           (error.statusCode == 409 && error.code == 'AUTH_RETRY_REQUIRED');
-      final isV2Rollback =
+      final isPotentialProtocolMismatch =
           error.statusCode == 400 &&
           error.code == 'INVALID_INPUT' &&
-          context.version == 2;
+          context.version > 1;
       final sameScope = scope == _conversationScope;
-      if (isV2Rollback &&
+      final shouldVerifyProtocolMismatch =
+          isPotentialProtocolMismatch &&
           sameScope &&
-          _conversation.accepts(scope, generation)) {
-        // Backend rollback to v1-only: immediately downgrade capability cache
-        // to v1, clear active context, and refresh capability via zero-quota
-        // GET /v1/ai/status. NEVER auto-retry POST /v1/ai/chat.
-        _conversation.downgradeOnRollback(scope);
-      } else if (error.statusCode == 401 && sameScope) {
+          _conversation.accepts(scope, generation);
+      if (shouldVerifyProtocolMismatch) {
+        // Ordinary HTTP 400 is NOT proof of protocol rollback. Trigger and
+        // await a zero-quota GET /v1/ai/status refresh while keeping isSending
+        // locked so concurrent rapid taps cannot fire unfiltered POSTs or drop
+        // an unrepresentable-downgrade notice. NEVER auto-retry POST.
+        _pending400CheckVersion = context.version;
+        _pending400CheckScope = scope;
+        _pending400CheckGeneration = generation;
+        _pending400MinStatusReqSeq = _statusReqSeq + 1;
+        state = state.copyWith(
+          messages: state.messages
+              .where((m) => m.id != userMessage.id)
+              .toList(),
+          errorMessage: error.safeUserMessage,
+        );
+        try {
+          await _refreshAfterUncertain(capturedEpoch, accountId, token);
+        } finally {
+          if (_isEpochActive(capturedEpoch)) {
+            if (_pending400CheckVersion != null &&
+                _pending400CheckScope == _conversationScope) {
+              _clearPending400Check();
+              _conversation.clear();
+            }
+            state = state.copyWith(isSending: false);
+          }
+        }
+        return false;
+      }
+      if (error.statusCode == 401 && sameScope) {
+        _clearPending400Check();
         _conversation.resetCapabilityAndClear();
       } else if (!isTransientError &&
           sameScope &&
           _conversation.accepts(scope, generation)) {
+        _clearPending400Check();
         _conversation.clear();
       }
       // Hapus bubble user yang belum terkirim agar user bisa kirim ulang tanpa kehilangan teks.
@@ -415,7 +526,7 @@ class AiAssistantController extends Notifier<AiAssistantState> {
         messages: state.messages.where((m) => m.id != userMessage.id).toList(),
         errorMessage: error.safeUserMessage,
       );
-      if (error.isNetworkError || error.isTimeout || isV2Rollback) {
+      if (error.isNetworkError || error.isTimeout) {
         unawaited(_refreshAfterUncertain(capturedEpoch, accountId, token));
       }
       return false;

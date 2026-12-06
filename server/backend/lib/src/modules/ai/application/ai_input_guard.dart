@@ -333,8 +333,9 @@ class AiInputGuard {
   static ({int? value, bool strict}) _budgetValueWithStrictness(
     RegExpMatch match,
   ) {
-    final value = _parseAmount(match.group(2) ?? '', match.group(3) ?? '');
-    if (value == null) return (value: null, strict: false);
+    final suffix = match.group(3) ?? match.group(4) ?? '';
+    final value = _parseAmount(match.group(2) ?? '', suffix);
+    if (value == null || value <= 0) return (value: null, strict: false);
     final operator = (match.group(1) ?? '').trim().toLowerCase().replaceAll(
       RegExp(r'\s+'),
       ' ',
@@ -346,9 +347,7 @@ class AiInputGuard {
       '<',
       'kurang dari',
     }.contains(operator)) {
-      return value == 0
-          ? (value: null, strict: true)
-          : (value: value - 1, strict: true);
+      return (value: value - 1, strict: true);
     }
     return (value: value, strict: false);
   }
@@ -465,12 +464,12 @@ final _minPricePattern = RegExp(
 );
 
 final _budgetPattern = RegExp(
-  r'(\brp\.?\s*|\bmaks(?:imal)?\s*|\bmax\s*|\bbudget(?:ku|mu|nya)?\s*:?\s*|\banggaran(?:ku|mu|nya)?\s*:?\s*|\buang(?:ku|nya)?\s*|\bdana(?:ku|nya)?\s*|\bdibawah\s*|\bdi\s+bawah\s*|\bkurang\s+dari\s*|\b(?:tidak|gak|ga|nggak|ngga|enggak)\s+lebih\s+dari\s*|\bunder\s*|<=?\s*)(?:rp\.?\s*)?(\d[\d.,]*\d|\d)\s*(ribuan|ribu|rb|k)?\b',
+  r'(\brp\.?\s*|\bmaks(?:imal)?(?:nya)?\s*(?:(?:jadi|menjadi|ke)\s+)?|\bmax\s*|\b(?:budget|anggaran|uang|dana|duit|dompet|batas)(?:ku|mu|nya)?\s*:?\s*(?:(?:lagi\s+|sedang\s+|aku\s+|saya\s+|cukup\s+)?(?:cuma|cuman|hanya|tinggal|ada|jadi|menjadi|ke|sekitar|mepet|mentok|tipis|pas|naik|turun|berubah|tambah|kurang)\s*){0,3}|\bdibawah\s*|\bdi\s+bawah\s*|\bkurang\s+dari\s*|\b(?:tidak|gak|ga|nggak|ngga|enggak)\s+lebih\s+dari\s*|\bunder\s*|<=?\s*)(?:rp\.?\s*)?(\d[\d.,]*\d|\d)(?:\s*(ribuan|ribu|rb|k)(?:\s+rupiah)?\b|\s*(rupiah)\b|\b(?!\s+(?:pilihan|menu|makanan|minuman|camilan|rekomendasi|porsi|item)\b))(?:\s+doang\b)?',
   caseSensitive: false,
 );
 
 final _standaloneCasualBudgetPattern = RegExp(
-  r'(?<![\d.,-])(\d+(?:[.,]\d{1,2})?)\s*(ribuan|ribu|rb|k)\b',
+  r'(?<![\d.,-])(\d+(?:[.,]\d{1,2})?)\s*(ribuan|ribu|rb|k)(?:\s+rupiah)?\b(?:\s+doang\b)?',
   caseSensitive: false,
 );
 
@@ -480,12 +479,12 @@ final _malformedCasualBudgetPattern = RegExp(
 );
 
 final _qualitativeBudgetPattern = RegExp(
-  r'\b(?:(?:budget|anggaran|kantong)\s+(?:mahasiswa|pelajar|anak\s+kos|tipis|terbatas|hemat|pas-?pasan)|uang\s+(?:pas-?pasan|terbatas|tipis)|dana\s+(?:terbatas|tipis)|tanggal\s+tua)\b',
+  r'\b(?:(?:budget|anggaran|kantong|dompet|duit)(?:ku|mu|nya)?\s+(?:(?:lagi|sedang)\s+)?(?:mahasiswa|pelajar|anak\s+kos|tipis|mepet|terbatas|hemat|pas-?pasan)|uang(?:ku|nya)?\s+(?:(?:lagi|sedang)\s+)?(?:pas-?pasan|terbatas|tipis|mepet)|dana(?:ku|nya)?\s+(?:(?:lagi|sedang)\s+)?(?:terbatas|tipis|mepet)|tanggal\s+tua)\b',
   caseSensitive: false,
 );
 
 final _budgetIntentPattern = RegExp(
-  r'\b(budget(?:ku|mu|nya)?|anggaran(?:ku|mu|nya)?|uang(?:ku|nya)?|dana(?:ku|nya)?|maksimal|maks|max|di\s+bawah|dibawah|kurang\s+dari|minimal|di\s+atas|diatas|lebih\s+dari)\b|\bantara\s+(?:rp|\d)|\brp\b|[<>]\s*\d',
+  r'\b(budget(?:ku|mu|nya)?|anggaran(?:ku|mu|nya)?|uang(?:ku|nya)?|dana(?:ku|nya)?|duit(?:ku|nya)?|dompet(?:ku|mu|nya)?|maksimal|maks|max|di\s+bawah|dibawah|kurang\s+dari|minimal|di\s+atas|diatas|lebih\s+dari)\b|\bantara\s+(?:rp|\d)|\brp\b|[<>]\s*\d',
   caseSensitive: false,
 );
 
@@ -510,7 +509,7 @@ final _budgetRemovalPattern = RegExp(
 );
 
 final _foodSafetyPattern = RegExp(
-  r'\b(?:(?:alergi|alergen|gluten|laktosa|kalori|nutrisi|gizi|protein|kolesterol|natrium|sodium|halal|haram|babi|sertifikat|sertifikasi)(?:nya)?|aman untuk|bebas dari|bebas\s+kacang|tanpa\s+kacang)\b',
+  r'\b(?:(?:alergi|alergen|gluten|laktosa|kalori|nutrisi|gizi|protein|kolesterol|natrium|sodium|halal|haram|babi|sertifikat|sertifikasi|vegetarian|vegan|maag|diabetes|hipertensi)(?:nya)?|asam\s+lambung|plant[- ]?based|aman untuk|bebas dari|bebas\s+kacang|tanpa\s+kacang|rendah\s+(?:gula|garam|lemak|kalori|kolesterol|natrium)|tanpa\s+(?:msg|micin|santan|gula|garam|minyak|pengawet|bawang|telur|susu|tepung)|(?:tidak|gak|ga|nggak|ngga|enggak)\s+boleh\s+[a-z]+)\b',
   caseSensitive: false,
 );
 
