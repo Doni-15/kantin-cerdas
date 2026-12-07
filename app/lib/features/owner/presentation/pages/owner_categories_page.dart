@@ -8,7 +8,7 @@ import 'package:kantin_cerdas/shared/widgets/kc_loading_state.dart';
 import 'package:kantin_cerdas/shared/widgets/kc_primary_button.dart';
 import 'package:kantin_cerdas/theme/kc_theme_exports.dart';
 
-/// UI-OWNER-003 — Pengelolaan Kategori Menu Clean (STATUS: DRAFT).
+/// UI-OWNER-003 — Pengelolaan Kategori Menu Clean.
 ///
 /// Tambah/ubah kategori via modal bottom sheet. Hapus kategori HANYA diizinkan
 /// bila kosong dari menu aktif maupun menu arsip (`OWNER-004A`).

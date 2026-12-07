@@ -34,7 +34,7 @@ Middleware requestBodyGuard({required ServerConfig serverConfig}) {
         );
       }
 
-      // Content-Length and Transfer-Encoding must not be combined.
+      // Header Content-Length dan Transfer-Encoding tidak boleh digunakan bersamaan.
       if (contentLengthHeader != null && transferEncoding != null) {
         return ApiResponse.error(
           statusCode: 400,
@@ -52,13 +52,12 @@ Middleware requestBodyGuard({required ServerConfig serverConfig}) {
         var bodyTooLarge = false;
         var serverBusy = false;
 
-        // Inspect and consume the complete stream, even after a rejection.
-        // This prevents the connection from closing while the client is
-        // still sending the remaining request body.
+        // Periksa dan konsumsi stream hingga tuntas, termasuk setelah ditolak,
+        // agar koneksi tidak terputus saat klien masih mengirim sisa request body.
         await for (final chunk in request.read()) {
           if (chunk.isEmpty) continue;
 
-          // Acquire a concurrency slot only when body data is received.
+          // Ambil slot konkurensi hanya ketika data body benar-benar diterima.
           if (!acquiredSlot && !serverBusy) {
             if (activeBodyRequests >= serverConfig.maxConcurrentBodyRequests) {
               serverBusy = true;
@@ -69,7 +68,7 @@ Middleware requestBodyGuard({required ServerConfig serverConfig}) {
             acquiredSlot = true;
           }
 
-          // Discard remaining chunks after the request has been rejected.
+          // Buang sisa chunk setelah permintaan ditolak.
           if (serverBusy || bodyTooLarge) continue;
 
           totalBytes += chunk.length;
@@ -105,7 +104,7 @@ Middleware requestBodyGuard({required ServerConfig serverConfig}) {
           body: Stream<List<int>>.value(body),
         );
 
-        // Keep the slot until downstream processing has completed.
+        // Pertahankan slot hingga pemrosesan handler downstream selesai.
         return await innerHandler(guardedRequest);
       } finally {
         if (acquiredSlot) {

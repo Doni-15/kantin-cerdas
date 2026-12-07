@@ -11,7 +11,7 @@
 | Keranjang | Akun, kantin ID, baris item+jumlah+catatan, catatan pesanan umum, versi, snapshot harga yang dilihat | Persist per akun; tidak campur dua kantin. |
 | Order | ID stabil, nomor representasi, kantin, customer, snapshot item/harga/catatan, total, status, pembayaran, alasan dan event history | Immutability; kode batang hanya untuk lookup; baca sesuai role. |
 | Pengajuan Owner | ID, pemohon, nama rencana kantin, lokasi, alasan, status keputusan, alasan ditolak, indikator pesanan aktif | Admin cuma membaca indikator, bukan detail order. |
-| Kuota Assistant | tanggal Jakarta, jumlah tersisa per Customer, limit proyek, availability fallback | UI tidak menghitung sebagai sumber kebenaran. |
+| Kuota Bow Wow | tanggal Jakarta, sisa user-visible tokens (dari 4.000/hari), waktu reset 00.00 WIB, status ketersediaan provider | UI tidak menghitung kuota secara lokal sebagai sumber kebenaran. |
 
 ## Perbedaan `Belum ada` vs `Error`
 

@@ -133,13 +133,13 @@ void main() {
         throwsFormatException,
       );
 
-      // Worker defaults to true when FCM_ENABLED=true and worker is unset
+      // Worker default aktif ketika FCM_ENABLED=true dan variabel worker tidak diset.
       final defaultWorkerOn = NotificationsConfig.fromEnv(
         EnvConfig.fromMap(validFcmEnabledEnv()..remove('FCM_WORKER_ENABLED')),
       );
       expect(defaultWorkerOn.fcmWorkerEnabled, isTrue);
 
-      // Worker can still be explicitly disabled even when FCM_ENABLED=true
+      // Worker tetap dapat dinonaktifkan secara eksplisit meskipun FCM_ENABLED=true.
       final explicitWorkerOff = NotificationsConfig.fromEnv(
         EnvConfig.fromMap(
           validFcmEnabledEnv(overrides: {'FCM_WORKER_ENABLED': 'false'}),

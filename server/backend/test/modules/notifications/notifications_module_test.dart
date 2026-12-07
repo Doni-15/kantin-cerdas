@@ -131,7 +131,7 @@ void main() {
           DateTime.parse(payload.data['expires_at']!),
           now.add(const Duration(minutes: 2)),
         );
-        // Zero sensitive fields in payload
+        // Tidak ada field sensitif pada payload.
         expect(encoded, isNot(contains('email')));
         expect(encoded, isNot(contains('phone')));
         expect(encoded, isNot(contains('address')));
@@ -312,7 +312,7 @@ void main() {
         expect(store.completedOutcomes['d-ok'], FcmDeliveryOutcome.sent);
         expect(store.completedOutcomes['d-bad'], FcmDeliveryOutcome.skipped);
 
-        // Second tick recovers transient retry -> sent
+        // Tick kedua memulihkan retry sementara menjadi terkirim.
         final report2 = await worker.processPendingBatch(
           now: t0.add(const Duration(seconds: 30)),
         );
@@ -367,7 +367,7 @@ void main() {
     'Pure-Dart RS256 signer, HttpFcmTransport & SupabaseHttpRealtimeBroadcaster',
     () {
       test('computes valid FIPS 180-4 SHA-256 and mathematical RS256 signature', () {
-        // Standard FIPS 180-4 SHA-256 test vector for "abc"
+        // Vektor uji standar FIPS 180-4 SHA-256 untuk input "abc".
         final digest = sha256Digest(Uint8List.fromList(utf8.encode('abc')));
         final hex = digest
             .map((b) => b.toRadixString(16).padLeft(2, '0'))
@@ -377,7 +377,7 @@ void main() {
           'ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad',
         );
 
-        // Programmatic mathematical RSA-512 test vector (two synthetic primes, not a credential)
+        // Vektor uji matematis RSA-512 terprogram (dua bilangan prima sintetis, bukan kredensial).
         final p = BigInt.parse(
           'c3b8e3e60878a5d897b3df1a3a9d6a0a0d6a4c5e3a6e0b79d2f5d0f21f9f0e21',
           radix: 16,
@@ -386,7 +386,7 @@ void main() {
           'd1b79b6f0e3a8f1d45b2f8c9e2a4b6d8f0c2e4a6b8d0f2a4c6e8b0d2f4a6c8e3',
           radix: 16,
         );
-        // Use deterministic probable primes derived from fixed bases for math round-trip:
+        // Gunakan bilangan prima probabilistik deterministik dari basis tetap untuk uji round-trip matematis:
         final primeP = _nextSimplePrime(p);
         final primeQ = _nextSimplePrime(q);
         final n = primeP * primeQ;
@@ -410,7 +410,7 @@ void main() {
         final parts = jwt.split('.');
         expect(parts.length, 3);
 
-        // Verify RSA signature mathematically: s^e mod n ends with SHA-256(signingInput)
+        // Verifikasi tanda tangan RSA secara matematis: s^e mod n berakhiran SHA-256(signingInput).
         final sigBytes = base64Url.decode(base64Url.normalize(parts[2]));
         var sigInt = BigInt.zero;
         for (final b in sigBytes) {
@@ -849,7 +849,7 @@ void main() {
               },
             );
 
-        // Push a live signal after stream connects
+        // Kirim sinyal langsung setelah stream terhubung.
         await Future<void>.delayed(const Duration(milliseconds: 25));
         notifStore.addOrderSignal(
           orderId: _order1Id,
@@ -859,13 +859,13 @@ void main() {
           toStatus: 'selesai',
         );
 
-        // Wait for broker poll to deliver the live signal
+        // Tunggu poll broker mengirimkan sinyal langsung.
         await Future<void>.delayed(const Duration(milliseconds: 100));
 
-        // Now revoke Customer A's session (simulating logout or admin deactivation — R2)
+        // Cabut sesi Customer A (simulasi logout atau penonaktifan oleh Admin — R2).
         auth.revokeToken('tok-cust-a');
 
-        // Wait for session recheck to emit session_revoked and close stream cleanly
+        // Tunggu revalidasi sesi memancarkan session_revoked dan menutup stream dengan bersih.
         await done.future.timeout(const Duration(seconds: 2));
         await sub.cancel();
 
@@ -880,7 +880,7 @@ void main() {
     test(
       'R2 two devices on same account: logout on Device A revokes A, rotates topic, while Device B keeps receiving signals',
       () async {
-        // Both tokens belong to Customer A
+        // Kedua token dimiliki Customer A.
         auth.addSessionToken('tok-cust-a-dev1', _custAId, AccountRole.customer);
         auth.addSessionToken('tok-cust-a-dev2', _custAId, AccountRole.customer);
 
@@ -911,7 +911,7 @@ void main() {
 
         await Future<void>.delayed(const Duration(milliseconds: 30));
 
-        // Device A logs out: revoke device + rotate topic + revoke Device A's JWT
+        // Perangkat A logout: cabut perangkat + rotasi topik + cabut JWT Perangkat A.
         final revokeResp = await send(
           'DELETE',
           '/devices/dev-a?rotate_topic=true',
@@ -922,7 +922,7 @@ void main() {
 
         await doneA.future.timeout(const Duration(seconds: 2));
 
-        // Emit a new signal AFTER Device A logged out
+        // Terbitkan sinyal baru setelah Perangkat A logout.
         notifStore.addOrderSignal(
           orderId: _order1Id,
           stallId: _stallAId,
@@ -935,11 +935,11 @@ void main() {
         await subA.cancel();
         await subB.cancel();
 
-        // Device A was revoked and NEVER received the post-logout siap_diambil signal!
+        // Perangkat A yang sudah dicabut tidak menerima sinyal siap_diambil pasca-logout.
         expect(bufA.toString(), contains('event: session_revoked'));
         expect(bufA.toString(), isNot(contains('"to_status":"siap_diambil"')));
 
-        // Device B stayed authorized, saw topic_rotated, AND received siap_diambil!
+        // Perangkat B tetap sah, menerima topic_rotated, dan menerima sinyal siap_diambil.
         expect(bufB.toString(), contains('event: topic_rotated'));
         expect(bufB.toString(), contains('"to_status":"siap_diambil"'));
       },
@@ -947,9 +947,7 @@ void main() {
   });
 }
 
-// =============================================================================
-// Synthetic mathematical RSA helpers (test-only; never real credentials)
-// =============================================================================
+// Helper matematis RSA sintetis (khusus pengujian, bukan kredensial nyata)
 BigInt _nextSimplePrime(BigInt start) {
   var candidate = start.isEven ? start + BigInt.one : start;
   while (!_isProbablePrime(candidate)) {
@@ -1047,9 +1045,7 @@ Uint8List _encodeSyntheticPkcs8Der(BigInt n, BigInt e, BigInt d) {
   return Uint8List.fromList(pkcs8);
 }
 
-// =============================================================================
-// Fakes & Stubs
-// =============================================================================
+// Fake dan stub pengujian
 class _StubOAuthTokenProvider extends GoogleOAuth2TokenProvider {
   _StubOAuthTokenProvider(this._token)
     : super(
@@ -1248,7 +1244,7 @@ class _FakeNotificationStore implements NotificationStore {
       deactivatedDeliveries.add(deliveryId);
     }
     if (outcome == FcmDeliveryOutcome.retryable) {
-      // Re-enqueue for subsequent tick verification
+      // Masukkan kembali ke antrean untuk verifikasi tick berikutnya.
       _pendingQueue.add(
         PendingPushDelivery(
           deliveryId: deliveryId,

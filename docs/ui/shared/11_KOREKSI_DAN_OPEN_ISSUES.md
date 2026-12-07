@@ -18,9 +18,9 @@
 
 ## Terbuka / perlu keputusan atau uji, JANGAN DIKLAIM FINAL
 
-- **AUTH-005/AUTH-005A:** baseline LOCKED melarang auto-link; dokumen 04 (1) memuat **usulan amendemen** untuk Supabase automatic identity linking. Arah teknis bukan pengesahan bisnis; lakukan keputusan dan uji keamanan sebelum integrasi final.
-- **AI model/Free Tier:** model bernama “Gemini 3.5 Flash-Lite” terdapat pada business spec, tetapi ketersediaan dan syarat layanan harus diverifikasi ketika integrasi; jangan menagih Rp otomatis.
-- **AI pengguna <18 dan data sensitif:** validasi syarat layanan dan content filtering sebelum mengaktifkan chat AI. Fallback katalog dapat tetap aktif.
+- **AUTH-005/AUTH-005A:** Amendemen `KC-AUTH-AMEND-2026-11-20-01` (lihat `docs/development/09_Keputusan_dan_Perubahan.md`) mengizinkan Supabase automatic identity linking dengan syarat pengujian hosted A1–A4 lulus sebelum produksi.
+- **AI Bow Wow & Free Tier:** Model `gemini-3.5-flash-lite` dan 6 gerbang aktivasi fail-closed wajib diverifikasi sebelum aktivasi produksi; tidak boleh menagih biaya otomatis.
+- **AI pengguna <18 dan data sensitif:** Validasi syarat layanan, kelayakan audiens, dan kebijakan privasi (`PRIV-DEC-03`) sebelum mengaktifkan Bow Wow di produksi. Saat nonaktif, pengguna diarahkan ke Pencarian Kantin utama tanpa legacy conversational fallback.
 - **Google Play:** alur permintaan penghapusan akun dari app dan web perlu keputusan tersendiri sebelum distribusi; tidak otomatis disisipkan ke profil tanpa desain.
 - **Catatan sama/berbeda di keranjang:** saran penggabungan per `menu+catatan` pernah dibahas, **belum LOCKED**; kontrak item identity/merge perlu ditetapkan agar UI/backend sama.
 - **Status visual DRAFT:** UI-AUTH selain Login, Customer 003–011, Owner 001–008, Admin 001–005, AI-001. Tidak boleh diberi cap LOCKED hanya karena user berkata “lanjutkan”.

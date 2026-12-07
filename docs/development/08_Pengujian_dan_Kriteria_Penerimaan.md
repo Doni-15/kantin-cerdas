@@ -1,12 +1,12 @@
 # Kantin Cerdas · Pengujian dan kriteria penerimaan Android
 
-Edisi 19 November 2026. Gunakan dokumen ini untuk menguji aplikasi Flutter dan backend melalui alur pengguna. Daftar di bagian terakhir memetakan setiap aturan bisnis ke skenarionya. Status awal seluruh uji aplikasi adalah **belum dijalankan**.
+Edisi kerja 19 November 2026 (diperbarui catatan sinkronisasi v2.0.3). Gunakan dokumen ini untuk menguji aplikasi Flutter dan backend melalui alur pengguna. Daftar di bagian terakhir memetakan setiap aturan bisnis ke skenarionya. Pengujian otomatis lokal (Flutter, Dart Backend, dan PostgreSQL disposable) telah tersedia, sedangkan bukti QA hosted dan perangkat fisik dicatat terpisah pada tabel bukti.
 
 ## Hasil yang sudah tersedia
 
 | Objek | Hasil dan batas bukti |
 |---|---|
-| Branch rebuild/clean-start saat inspeksi | Titik masuk aplikasi dan tes widget yang diperiksa masih berupa penghitung bawaan Flutter. Belum tersedia hasil alur bisnis ujung ke ujung. [Titik masuk](https://github.com/Doni-15/kantin-cerdas/blob/rebuild/clean-start/app/lib/main.dart) · [Tes widget](https://github.com/Doni-15/kantin-cerdas/blob/rebuild/clean-start/app/test/widget_test.dart) |
+| Implementasi v2.0.3 pada `main` | Seluruh modul Auth, Katalog, Customer, Owner, Admin, Realtime/SSE, dan asisten AI Bow Wow telah terimplementasi beserta unit/widget/API/SQL tests. Verifikasi perangkat fisik Android, QA hosted A1–A4, dan evaluasi live layanan eksternal tetap memerlukan eksekusi terpisah. |
 | Format Code 128 | Tiga contoh nomor, masing-masing dalam tiga ukuran gambar, menghasilkan 9/9 pembacaan persis termasuk nol awal. Pembacaan dari layar atau kamera perangkat fisik masih menunggu P1. |
 | Model status | Enam status akhir menurut spesifikasi terkini adalah Selesai, Dibatalkan, Ditolak, Gagal Dipenuhi, Tidak Diambil, dan Gagal Diambil. Verifikasi implementasi Gagal Diambil melalui O4. |
 | Perilaku layanan Auth dan Realtime | Dokumentasi vendor menjelaskan penautan otomatis dan cache izin. A1–A4 dan R2 menguji dampaknya pada konfigurasi proyek. |
@@ -17,7 +17,7 @@ Gunakan proyek pengujian dengan konfigurasi Auth, SMTP, database, Realtime, work
 
 ## Skenario integrasi prioritas
 
-A1–A3 mengikuti [KC-AUTH-AMEND-2026-11-20-01](Kantin_Cerdas_AUTH_005A_Amendment_Final/AMENDEMEN_AUTH_005_005A_2026-11-20.md). Kelulusan hosted A1–A4 masih menunggu QA.
+A1–A3 mengikuti [KC-AUTH-AMEND-2026-11-20-01](09_Keputusan_dan_Perubahan.md#keputusan-teknis-yang-menjadi-acuan). Kelulusan hosted A1–A4 masih menunggu QA.
 
 | Uji | Persiapan dan tindakan | Kriteria penerimaan |
 |---|---|---|
@@ -37,7 +37,7 @@ A1–A3 mengikuti [KC-AUTH-AMEND-2026-11-20-01](Kantin_Cerdas_AUTH_005A_Amendmen
 | M2 · Regresi perubahan akses | Picu tindakan perubahan akses dari UI Admin, pantau state Riverpod dan permintaan backend sampai respons tampil. | Tidak terjadi CircularDependencyError. Controller tidak membaca provider turunan yang mengamati controller itu sendiri. Satu konfirmasi yang sah menghasilkan satu mutasi logis. |
 | R1 · Push dan pemulihan | Picu tujuh kejadian pada dokumen 07 serta Selesai dan Gagal Diambil. Simulasikan FCM gagal, izin notifikasi ditolak, aplikasi di latar, dan worker berhenti setelah mengirim sebelum memperbarui antrean. | Penerima sesuai matriks. Selesai dan Gagal Diambil tidak menghasilkan push. Duplikat tidak menyebabkan aksi bisnis ganda. Pesanan tetap tersimpan. Saat kembali online aplikasi membaca status terbaru. |
 | R2 · Pencabutan akses | Login akun yang sama di dua HP. Logout satu perangkat, lalu uji perubahan akun/peran dengan koneksi channel masih terbuka. Periksa perangkat lama, perangkat yang masih sah dan detail melalui Shelf. | Sesi dicabut tidak menerima pembaruan privat baru atau mengambil detail terlindungi. Perangkat sah tetap bekerja sesuai hak terbaru. Antrean lama tidak membocorkan rincian ke perangkat yang sudah kehilangan akses. |
-| G1 · Kuota dan kegagalan AI | Saat tersisa satu pemanggilan, kirim dua permintaan bersamaan. Lewati 00.00 WIB. Simulasikan batas proyek, timeout sesudah pengiriman, hasil tak valid, dan fallback. | Maksimum 10 pemanggilan per Customer per tanggal Jakarta. Permintaan terkirim yang hasilnya tidak pasti dihitung. Fallback tidak memakan kuota. Batas proyek diutamakan dan checkout tetap berjalan. |
+| G1 · Kuota dan kegagalan AI (Bow Wow v2.0.3) | Uji batas 4.000 user-visible tokens/hari per Customer (reset 00.00 WIB, tanpa rollover), idempotency-first saat retry/konkurensi, batas token proyek (`AI_PROJECT_DAILY_TOKEN_CAP`), timeout, dan gerbang fail-closed. | Kuota pengguna dan proyek dihitung terpisah secara atomik; permintaan tak pasti direkonsiliasi aman; tidak ada legacy conversational fallback (diarahkan ke Pencarian Kantin utama) dan checkout tetap berjalan. *(Menggantikan batas 10 panggilan v1.0.)* |
 | G2 · Kualitas rekomendasi | Masukkan batas harga, ubah harga/ketersediaan sebelum kartu ditampilkan, minta menu habis dan tanyakan alergen yang tidak tercatat. | Kartu sesuai katalog terkini dan batas anggaran. Kondisi Habis/Tutup hanya sebagai informasi sesuai permintaan. Ketidakpastian dinyatakan. AI hanya membuka detail, tanpa mutasi keranjang atau pesanan. |
 | E1 · Uji lengkap | Daftarkan Customer dan calon Owner, Admin menyetujui Owner, Owner menerbitkan dan membuka kantin. Customer memesan, Owner menerima dan menyiapkan, lalu lakukan serah terima tunai. Ulangi dengan Gemini tidak tersedia. | Nomor, snapshot, timeline dan hasil pembayaran sama pada kedua perangkat setelah aplikasi dibuka ulang. Riwayat dapat dibuka. Tidak diperlukan tindakan Admin untuk menyelesaikan transaksi. |
 
@@ -141,4 +141,4 @@ Setiap baris mengambil skenario dari spesifikasi modul asal. Untuk sebuah aturan
 | AI-005 | Integrasi rekomendasi dan checkout manual | Minta AI memasukkan item/checkout. sistem tidak membuat mutasi transaksi dan menawarkan navigasi detail. |
 | AI-006 | Arsitektur hybrid dan fallback pencarian | Simulasi putus API: fallback katalog bekerja, order tetap bisa dibuat melalui alur normal. |
 | AI-006A | Gemini Flash-Lite Free Tier dan biaya API Rp0 | Periksa konfigurasi proyek Free Tier dan tanpa billing berbayar. jika limit tercapai sistem tidak mengeluarkan biaya API. |
-| AI-006B | Batas 10 panggilan AI harian dan fallback | Uji batas per Customer dan proyek, timeout, respons AI tak valid, serta backend-only search yang tidak memakai kuota. |
+| AI-006B *(Diamendemen v2.0.3)* | Batas kuota AI harian (4.000 token/hari) dan fail-closed | Uji batas 4.000 user-visible tokens per Customer per tanggal `Asia/Jakarta`, batas token proyek terpisah, timeout, dan pengalihan ke fitur Pencarian Kantin utama saat tidak tersedia *(menggantikan batas 10 panggilan & fallback percakapan v1.0)*. |

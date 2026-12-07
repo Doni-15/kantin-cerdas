@@ -47,7 +47,7 @@ bool couldBeConcurrentRegistration(AuthException error) {
   if (error.code != null) {
     return error.code == code && error.message == message;
   }
-  // GoTrue's Dart SDK keeps the raw 5xx body in the retryable error.
+  // SDK Dart GoTrue menyimpan body mentah 5xx di dalam error retryable.
   if (error is! AuthRetryableFetchException || error.message.length > 4096) {
     return false;
   }

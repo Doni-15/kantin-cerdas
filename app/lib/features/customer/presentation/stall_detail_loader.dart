@@ -48,7 +48,7 @@ class _StallDetailLoaderState extends State<StallDetailLoader> with WidgetsBindi
     _expiry=Timer(remaining.isNegative?Duration.zero:remaining,(){
       if(!mounted)return;
       setState(()=>_snapshot=null);
-      // Refresh only the visible route; an obscured route never displays expired data.
+      // Muat ulang hanya route yang sedang terlihat; route tertutup tidak menampilkan data kedaluwarsa.
       if(ModalRoute.of(context)?.isCurrent??false) unawaited(_fetch(false));
     });
   }

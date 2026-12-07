@@ -4,7 +4,7 @@ import 'package:kantin_cerdas/features/auth/presentation/widgets/auth_step_heade
 import 'package:kantin_cerdas/shared/widgets/kc_primary_button.dart';
 import 'package:kantin_cerdas/theme/kc_theme_exports.dart';
 
-/// UI-AUTH-002B — Pendaftaran Langkah 2: Foto Profil Wajib (STATUS: DRAFT).
+/// UI-AUTH-002B — Pendaftaran Langkah 2: Foto Profil Wajib.
 ///
 /// Layar murni UI tanpa panggilan layanan eksternal atau pemilih berkas perangkat.
 /// Avatar placeholder tidak dihitung sebagai foto profil yang valid dan

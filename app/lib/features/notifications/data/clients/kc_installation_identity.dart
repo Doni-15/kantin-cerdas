@@ -3,7 +3,7 @@ import 'dart:async';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
-/// Loads the random Android installation identifier used to register push.
+/// Memuat identifier acak instalasi Android yang digunakan untuk registrasi push.
 class KcInstallationIdentity {
   const KcInstallationIdentity();
 

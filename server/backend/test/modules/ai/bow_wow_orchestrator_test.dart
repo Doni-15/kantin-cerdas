@@ -81,7 +81,7 @@ void main() {
         'opaque-sig-abc123XYZ==',
       );
 
-      // Re-encoding raw model turn must echo thoughtSignature verbatim!
+      // Pengkodean ulang raw model turn wajib mengembalikan thoughtSignature secara utuh.
       final encoded = buildGeminiGeneratePayload(
         AiLlmTurnRequest(
           systemInstruction: 'Bow Wow',
@@ -156,7 +156,7 @@ void main() {
             );
           }
 
-          // Verify step 2 request includes verbatim thoughtSignature AND both function responses!
+          // Pastikan permintaan langkah 2 menyertakan thoughtSignature utuh dan kedua functionResponse.
           expect(req.contents, hasLength(3));
           expect(
             req.contents[1].parts[0]['thoughtSignature'],
@@ -500,7 +500,7 @@ void main() {
       );
       expect(states, ['unknown_outcome']);
 
-      // Local RPM block rejects BEFORE DB registration (zero DB writes, zero provider calls)!
+      // Penolakan RPM lokal terjadi sebelum registrasi DB (0 penulisan DB, 0 panggilan provider).
       var rpmBeginCalls = 0;
       final tinyBreaker = _defaultBreaker(rpmLimit: 1);
       tinyBreaker.tryAcquireSlot(); // exhaust 1 slot
@@ -545,7 +545,7 @@ void main() {
       );
       expect(rpmBeginCalls, 0);
 
-      // Definitively not dispatched (e.g. provider disabled right after begin) records `not_dispatched`!
+      // Permintaan yang dipastikan belum terkirim (mis. provider nonaktif tepat setelah begin) dicatat `not_dispatched`.
       final notDispStates = <String>[];
       final orch3 = BowWowOrchestrator(
         provider: ScriptedBowWowProvider(

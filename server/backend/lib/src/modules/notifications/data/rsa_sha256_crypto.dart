@@ -1,7 +1,7 @@
 import 'dart:convert';
 import 'dart:typed_data';
 
-/// Parsed RSA private key parameters `(modulus, privateExponent)` for RS256.
+/// Parameter private key RSA hasil parsing `(modulus, privateExponent)` untuk RS256.
 class RsaPrivateKeyMaterial {
   const RsaPrivateKeyMaterial({
     required this.modulus,
@@ -13,7 +13,7 @@ class RsaPrivateKeyMaterial {
 
   int get modulusByteLength => (modulus.bitLength + 7) ~/ 8;
 
-  /// Parses PEM-encoded PKCS#8 or PKCS#1 RSA private keys without third-party packages.
+  /// Memparsing private key RSA format PEM PKCS#8 atau PKCS#1 tanpa dependensi pihak ketiga.
   factory RsaPrivateKeyMaterial.fromPem(String pem) {
     final lines = pem
         .split(RegExp(r'\r?\n'))
@@ -56,7 +56,7 @@ class RsaPrivateKeyMaterial {
   }
 }
 
-/// Pure-Dart RSASSA-PKCS1-v1_5 + SHA-256 signature bytes.
+/// Byte tanda tangan RSASSA-PKCS1-v1_5 + SHA-256 murni Dart.
 Uint8List signRs256Bytes(Uint8List message, RsaPrivateKeyMaterial key) {
   final k = key.modulusByteLength;
   final hash = sha256Digest(message);
@@ -81,7 +81,7 @@ Uint8List signRs256Bytes(Uint8List message, RsaPrivateKeyMaterial key) {
   return _bigIntToBytes(s, k);
 }
 
-// DER prefix for DigestInfo(SHA-256) per RFC 8017 §9.2.
+// Prefiks DER untuk DigestInfo(SHA-256) sesuai RFC 8017 §9.2.
 const List<int> _sha256DigestInfoPrefix = <int>[
   0x30,
   0x31,
@@ -122,7 +122,7 @@ Uint8List _bigIntToBytes(BigInt value, int length) {
   return out;
 }
 
-/// Pure-Dart FIPS 180-4 SHA-256 digest.
+/// Digest SHA-256 (FIPS 180-4) murni Dart.
 Uint8List sha256Digest(Uint8List data) {
   const k = <int>[
     0x428a2f98,

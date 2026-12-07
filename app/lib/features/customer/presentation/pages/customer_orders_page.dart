@@ -7,7 +7,7 @@ import 'package:kantin_cerdas/shared/widgets/kc_loading_state.dart';
 import 'package:kantin_cerdas/shared/widgets/kc_status_text.dart';
 import 'package:kantin_cerdas/theme/kc_theme_exports.dart';
 
-/// UI-CUSTOMER-007 — Pesanan Aktif dan Riwayat (STATUS: DRAFT).
+/// UI-CUSTOMER-007 — Pesanan Aktif dan Riwayat.
 ///
 /// Tab Aktif (3 status berjalan) & Tab Riwayat (6 status terminal termasuk
 /// `Gagal Diambil`), tanpa barcode di dalam kartu daftar.

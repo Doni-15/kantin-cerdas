@@ -6,7 +6,7 @@ import 'package:kantin_cerdas_backend/src/modules/ai/domain/ai_models.dart';
 import 'package:kantin_cerdas_backend/src/modules/ai/domain/ai_provider.dart';
 import 'package:kantin_cerdas_backend/src/modules/ai/domain/ai_tool_contracts.dart';
 
-/// Builds native Gemini REST `v1beta` `:generateContent` payload with function calling.
+/// Membentuk payload Gemini REST `v1beta` `:generateContent` dengan function calling.
 Map<String, Object?> buildGeminiGeneratePayload(AiLlmTurnRequest request) {
   return {
     'systemInstruction': {
@@ -34,7 +34,7 @@ Map<String, Object?> buildGeminiGeneratePayload(AiLlmTurnRequest request) {
   };
 }
 
-/// Builds native Gemini REST `v1beta` `:countTokens` payload.
+/// Membentuk payload Gemini REST `v1beta` `:countTokens`.
 Map<String, Object?> buildGeminiCountTokensPayload({
   required List<AiLlmContent> contents,
   String? systemInstruction,
@@ -65,7 +65,7 @@ Map<String, Object?> buildGeminiCountTokensPayload({
   };
 }
 
-/// Parses `:countTokens` JSON response (`{"totalTokens": N}`).
+/// Memparsing respons JSON `:countTokens` (`{"totalTokens": N}`).
 int parseGeminiCountTokensResponse(String rawBody) {
   if (rawBody.trim().isEmpty) {
     throw const AiProviderException(
@@ -103,9 +103,9 @@ int parseGeminiCountTokensResponse(String rawBody) {
   );
 }
 
-/// Parses `:generateContent` JSON response preserving exact protocol parts
-/// (`functionCall`, opaque `thoughtSignature`) separately from user-visible text
-/// (`part['thought'] != true`) and non-overlapping `usageMetadata` (REV-009 #5-#6).
+/// Memparsing respons JSON `:generateContent` dengan menjaga bagian protokol
+/// (`functionCall`, `thoughtSignature`) terpisah dari teks balasan pengguna
+/// (`part['thought'] != true`) serta `usageMetadata` yang tidak tumpang tindih.
 AiLlmTurnResponse parseGeminiTurnResponse(String rawBody) {
   if (rawBody.length > geminiResponseMaxBytes ||
       utf8.encode(rawBody).length > geminiResponseMaxBytes) {
@@ -234,8 +234,8 @@ AiLlmTurnResponse parseGeminiTurnResponse(String rawBody) {
       );
     }
     final part = _deepCopyMap(rawPart);
-    // Preserve full raw part verbatim (including `thoughtSignature`, `thought`, `functionCall`)
-    // for multi-step Gemini protocol continuity (REV-009 #5-#6).
+    // Pertahankan raw part secara utuh (termasuk `thoughtSignature`, `thought`, `functionCall`)
+    // demi kontinuitas protokol multi-step Gemini.
     preservedParts.add(part);
 
     final isThought = part['thought'] == true;

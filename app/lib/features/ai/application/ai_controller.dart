@@ -28,12 +28,12 @@ typedef _BowWowScope = ({
   int epoch,
 });
 
-/// Controller Bow Wow AI Assistant (`UI-AI-001`, v2 Multi-Conversation).
+/// Controller modul asisten AI Bow Wow (`UI-AI-001`, multi-percakapan).
 ///
-/// Tanggung jawab terpisah (MC-005):
-/// - Identitas slot draft/percakapan & paginasi pesan -> [AiConversationSlotTracker]
+/// Pembagian tanggung jawab:
+/// - Identitas slot draft/percakapan dan paginasi pesan -> [AiConversationSlotTracker]
 /// - Rekonsiliasi kuota global antar-percakapan -> [reconcileGlobalQuota]
-/// - Validasi judul Unicode & grup tanggal WIB -> `ai_conversation_grouping.dart`
+/// - Validasi judul Unicode dan grup tanggal WIB -> `ai_conversation_grouping.dart`
 /// - Controller ini mengoordinasikan siklus hidup sesi, API, dan sinkronisasi state.
 class AiAssistantController extends Notifier<AiAssistantState> {
   static final Random _random = Random.secure();
@@ -115,11 +115,11 @@ class AiAssistantController extends Notifier<AiAssistantState> {
     }
   }
 
-  /// Exposed for deterministic verification of idempotency key retention on retries.
+  /// Diekspos untuk memverifikasi retensi `Idempotency-Key` saat percobaan ulang.
   String? get pendingIdempotencyKey =>
       _tracker.activeSlot.pendingRetry?.idempotencyKey;
 
-  /// Exposed for deterministic verification of stable draft/conversation slot identity (MC-002).
+  /// Diekspos untuk memverifikasi kestabilan identitas slot draft dan percakapan.
   String get activeSlotKey => _tracker.activeSlotKey;
 
   AiRepository get _repo => ref.read(aiRepositoryProvider);
@@ -204,9 +204,7 @@ class AiAssistantController extends Notifier<AiAssistantState> {
     );
   }
 
-  // ===========================================================================
-  // Local Cache Hydration & Server Reconciliation (MC-004, CHAT-017, CHAT-030)
-  // ===========================================================================
+  // Pemulihan cache lokal dan rekonsiliasi server
 
   /// Memulihkan riwayat percakapan lokal untuk [accountId] tanpa mengirim ulang
   /// pesan ke backend dan tanpa memalsukan `verifiedQuota`.
@@ -293,9 +291,7 @@ class AiAssistantController extends Notifier<AiAssistantState> {
     );
   }
 
-  // ===========================================================================
-  // Authoritative Status & Global Quota Reconciliation (MC-003)
-  // ===========================================================================
+  // Status otoritatif dan rekonsiliasi kuota global
 
   Future<void> ensureStatusLoaded({
     Duration staleAfter = const Duration(seconds: 60),
@@ -412,9 +408,7 @@ class AiAssistantController extends Notifier<AiAssistantState> {
     await loadStatus(bearerToken: token, preserveError: true);
   }
 
-  // ===========================================================================
-  // Conversation History List, Search & Pagination (CHAT-014, 015, 032, MC-004)
-  // ===========================================================================
+  // Daftar riwayat percakapan, pencarian, dan paginasi
 
   Future<void> ensureConversationsLoaded({
     Duration staleAfter = const Duration(seconds: 30),
@@ -487,13 +481,13 @@ class AiAssistantController extends Notifier<AiAssistantState> {
       );
       if (!_isEpochActive(capturedEpoch) || reqSeq != _listReqSeq) return;
 
-      // Filter out any conversations deleted locally while request was in flight (MC-004).
+      // Saring percakapan yang dihapus secara lokal saat permintaan masih berlangsung.
       final freshItems = page.conversations
           .where((c) => !_tracker.isDeleted(c.id))
           .toList();
 
       if (!page.isAuthoritative) {
-        // Non-authoritative stub response (no `conversations` key): finish quietly without wiping active state.
+        // Respons stub non-otoritatif (tanpa key `conversations`): selesai tanpa menghapus state aktif.
         state = state.copyWith(
           isLoadingConversations: false,
           isLoadingMoreConversations: false,
@@ -519,7 +513,7 @@ class AiAssistantController extends Notifier<AiAssistantState> {
         _conversationsLoadedEpoch = capturedEpoch;
       }
 
-      // Sync active title if active conversation appears in the server list.
+      // Sinkronkan judul aktif jika percakapan aktif muncul pada daftar server.
       final active = _tracker.activeSlot;
       if (active.conversationId != null) {
         for (final item in merged) {
@@ -542,7 +536,7 @@ class AiAssistantController extends Notifier<AiAssistantState> {
         conversationsErrorMessage: null,
       );
 
-      // Server-authoritative reconciliation for offline-cached active conversation (CHAT-030, MC-004).
+      // Rekonsiliasi otoritatif server untuk percakapan aktif dari cache offline.
       if (reset &&
           effectiveQuery.isEmpty &&
           active.conversationId != null &&
@@ -638,9 +632,9 @@ class AiAssistantController extends Notifier<AiAssistantState> {
           accountId: accountId,
         );
       }
-      // Network/5xx errors keep offline cache intact without claiming server verification.
+      // Error jaringan/5xx mempertahankan cache offline tanpa menandainya terverifikasi server.
     } catch (_) {
-      // Keep offline cache marked as offline when server cannot be reached.
+      // Pertahankan penanda cache offline saat server tidak dapat dijangkau.
     }
   }
 
@@ -671,12 +665,10 @@ class AiAssistantController extends Notifier<AiAssistantState> {
     }
   }
 
-  // ===========================================================================
-  // New Chat, Open Conversation & Complete Message Pagination (MC-001, MC-002)
-  // ===========================================================================
+  // Percakapan baru, pembukaan riwayat, dan paginasi pesan
 
   /// Memulai percakapan kosong baru tanpa menghapus riwayat lama dan tanpa
-  /// membuat record database kosong (CHAT-003, CHAT-031, MC-002).
+  /// membuat record database kosong.
   void startNewChat() {
     if (_epoch.isTerminating) return;
     _tracker.startNewDraft();
@@ -684,7 +676,7 @@ class AiAssistantController extends Notifier<AiAssistantState> {
   }
 
   /// Membuka percakapan tersimpan dari server tanpa memanggil Gemini dan tanpa
-  /// mengurangi kuota token (CHAT-005, MC-001).
+  /// mengurangi kuota token.
   Future<bool> openConversation(
     String conversationId, {
     String? bearerToken,
@@ -800,7 +792,7 @@ class AiAssistantController extends Notifier<AiAssistantState> {
     }
   }
 
-  /// Memuat halaman pesan lebih lama untuk percakapan aktif (MC-001).
+  /// Memuat halaman pesan lebih lama untuk percakapan aktif.
   /// Tidak memanggil Gemini dan tidak mengurangi kuota token.
   Future<bool> loadOlderMessages({String? bearerToken}) async {
     if (_epoch.isTerminating) return false;
@@ -876,9 +868,7 @@ class AiAssistantController extends Notifier<AiAssistantState> {
     }
   }
 
-  // ===========================================================================
-  // Rename & Delete Conversations (CHAT-009..013, CHAT-024, Decision 1 & 3)
-  // ===========================================================================
+  // Ubah judul dan hapus percakapan
 
   /// Mengganti judul percakapan di server (tanpa mengubah `updated_at` dan tanpa kuota).
   /// Mengembalikan `null` jika berhasil, atau pesan error aman untuk ditampilkan di dialog.
@@ -917,7 +907,7 @@ class AiAssistantController extends Notifier<AiAssistantState> {
         return null;
       }
 
-      // Decision 1: Update title in place without reordering updated_at.
+      // Perbarui judul di tempat tanpa mengubah urutan `updated_at`.
       final updatedList = _replaceConversationMetadataInPlace(
         state.conversations,
         updated,
@@ -948,7 +938,7 @@ class AiAssistantController extends Notifier<AiAssistantState> {
     }
   }
 
-  /// Menghapus satu percakapan di server (hard delete) & cache lokal (`FINAL-004`, `CHAT-011`, `CHAT-013`, `CHAT-024`).
+  /// Menghapus satu percakapan di server (hard delete) dan cache lokal.
   /// Diizinkan meskipun percakapan tersebut sedang memiliki request in-flight: server memagari settlement
   /// dan klien mencegah late response menghidupkannya kembali.
   Future<bool> deleteConversation(
@@ -1020,7 +1010,7 @@ class AiAssistantController extends Notifier<AiAssistantState> {
     }
   }
 
-  /// Wrapper kompatibel untuk menghapus percakapan yang sedang aktif (`FINAL-004`).
+  /// Wrapper untuk menghapus percakapan yang sedang aktif.
   Future<bool> clearHistory({String? accountId, String? bearerToken}) async {
     if (_epoch.isTerminating) return false;
     final activeConvId = _tracker.activeSlot.conversationId?.trim();
@@ -1058,13 +1048,11 @@ class AiAssistantController extends Notifier<AiAssistantState> {
     );
   }
 
-  // ===========================================================================
-  // Send Chat Turn (Per-Slot Isolated + Concurrent Draft Safe: MC-002, MC-003)
-  // ===========================================================================
+  // Pengiriman pesan terisolasi per slot dan aman terhadap perpindahan draft
 
-  /// Mengirim pertanyaan ke `POST /v1/ai/chat` (Bow Wow v2) terikat pada slot
+  /// Mengirim pertanyaan ke `POST /v1/ai/chat` terikat pada slot
   /// percakapan/draft asal sehingga berpindah percakapan saat respons diproses
-  /// tidak pernah membocorkan balasan ke percakapan lain (`CHAT-022..024`, `MC-002`).
+  /// tidak pernah membocorkan balasan ke percakapan lain.
   Future<bool> sendMessage(
     String rawText, {
     String? bearerToken,
@@ -1093,8 +1081,8 @@ class AiAssistantController extends Notifier<AiAssistantState> {
     final originatingSlotKey = activeSlot.slotKey;
     final originatingConvId = activeSlot.conversationId;
 
-    // Reuse exact Idempotency-Key when retrying the same failed draft in the same
-    // slot, scope, and conversation (REV-001, MC-002).
+    // Gunakan kembali `Idempotency-Key` yang sama saat mencoba ulang draft gagal pada
+    // slot, scope, dan percakapan yang sama.
     final prevRetry = activeSlot.pendingRetry;
     final reuseKey =
         prevRetry != null &&
@@ -1150,7 +1138,7 @@ class AiAssistantController extends Notifier<AiAssistantState> {
         return false;
       }
 
-      // Global quota reconciliation runs FIRST (MC-003), even if conversation was deleted mid-flight!
+      // Rekonsiliasi kuota global dijalankan lebih dulu, termasuk bila percakapan dihapus saat request berjalan.
       final quotaReconciled = reconcileGlobalQuota(
         current: state.verifiedQuota,
         incoming: result.quota,
@@ -1164,7 +1152,7 @@ class AiAssistantController extends Notifier<AiAssistantState> {
           ? result.conversationId.trim()
           : (originatingConvId ?? '');
 
-      // Deleted mid-flight guard (CHAT-024): NEVER resurrect deleted conversation!
+      // Cegah late response menghidupkan kembali percakapan yang dihapus saat request berjalan.
       if (_tracker.isDeleted(originatingConvId) ||
           _tracker.isDeleted(authoritativeConvId)) {
         _syncActiveSlotState(
@@ -1263,7 +1251,7 @@ class AiAssistantController extends Notifier<AiAssistantState> {
         totalConversationsCount: nextTotalCount,
       );
 
-      // Persist active slot display cache only if user is still on this slot.
+      // Simpan cache tampilan slot aktif hanya jika pengguna masih berada pada slot ini.
       if (_tracker.activeSlotKey == targetSlot.slotKey) {
         unawaited(_persistActiveSlot(capturedEpoch, accountId, targetSlot));
       }
@@ -1284,7 +1272,7 @@ class AiAssistantController extends Notifier<AiAssistantState> {
         nextQuota = rec.quota;
       }
 
-      // If conversation was deleted mid-flight (CHAT-024), update quota only and exit silently!
+      // Jika percakapan dihapus saat request berjalan, perbarui kuota saja lalu keluar tanpa error.
       if (_tracker.isDeleted(originatingConvId)) {
         _syncActiveSlotState(
           verifiedQuota: nextQuota,
@@ -1421,7 +1409,7 @@ class AiAssistantController extends Notifier<AiAssistantState> {
 
 const Object _keepValue = Object();
 
-/// Injectable clock for AI status freshness, retention pruning, and Jakarta date grouping.
+/// Sumber waktu yang dapat diinjeksi untuk kesegaran status AI, retensi cache, dan grup tanggal WIB.
 final aiStatusClockProvider = Provider<DateTime Function()>(
   (ref) => DateTime.now,
 );

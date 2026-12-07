@@ -8,7 +8,7 @@ import 'package:kantin_cerdas/shared/widgets/kc_reason_sheet.dart';
 import 'package:kantin_cerdas/shared/widgets/kc_status_text.dart';
 import 'package:kantin_cerdas/theme/kc_theme_exports.dart';
 
-/// UI-ADMIN-002 — Detail Review Pengajuan Owner (STATUS: DRAFT).
+/// UI-ADMIN-002 — Detail Review Pengajuan Owner.
 ///
 /// Menampilkan identitas pemohon, rencana kantin, alasan, serta satu baris
 /// **Indikator Pesanan Aktif: Ada / Tidak Ada** read-only dari backend (TANPA

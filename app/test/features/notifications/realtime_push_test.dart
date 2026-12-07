@@ -688,7 +688,7 @@ void main() {
     test(
       'menolak unauthenticated, profil belum lengkap, Admin, dan eskalasi Customer -> Owner',
       () {
-        // 1. Unauthenticated
+        // 1. Belum terautentikasi
         expect(
           resolveAuthorizedPushDestination(
             message: customerEvent,

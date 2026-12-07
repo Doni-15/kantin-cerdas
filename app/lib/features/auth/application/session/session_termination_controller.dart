@@ -123,7 +123,7 @@ class SessionTerminationController {
     try {
       pending = await storage.markLogoutPending().timeout(storageTimeout);
     } catch (_) {
-      // Always attempt removal even if recording the crash marker failed.
+      // Tetap lanjutkan penghapusan meskipun pencatatan crash marker gagal.
     }
 
     var deviceRevoked = true;

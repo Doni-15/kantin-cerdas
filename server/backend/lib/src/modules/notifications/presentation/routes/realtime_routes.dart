@@ -10,14 +10,14 @@ void registerRealtimeRoutes(
   Router router, {
   required NotificationsRouteContext context,
 }) {
-  // Authorized private channel topic grant (RT-TECH-003, RT-TECH-005).
+  // Pemberian izin topik channel privat terotorisasi (RT-TECH-003, RT-TECH-005).
   router.get('/realtime/grant', (Request request) async {
     final (_, actor) = await context.requireParticipant(request);
     final grant = await context.service.getChannelGrant(actor.id);
     return ApiResponse.success(data: grant.toJson(), headers: noStoreHeaders);
   });
 
-  // Strictly scoped catch-up & fallback signal polling (ORDER-017).
+  // Polling catch-up dan fallback sinyal terbatas per pengguna (ORDER-017).
   router.get('/realtime/signals', (Request request) async {
     final (_, actor) = await context.requireParticipant(request);
     final params = request.url.queryParameters;

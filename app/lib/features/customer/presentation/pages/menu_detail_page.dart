@@ -8,7 +8,7 @@ import 'package:kantin_cerdas/shared/widgets/kc_form_field.dart';
 import 'package:kantin_cerdas/shared/widgets/kc_status_text.dart';
 import 'package:kantin_cerdas/theme/kc_theme_exports.dart';
 
-/// UI-CUSTOMER-003 — Detail Menu (STATUS: DRAFT).
+/// UI-CUSTOMER-003 — Detail Menu.
 ///
 /// Jumlah mulai dari 1, catatan per item opsional, total = jumlah × harga,
 /// dan konfirmasi ganti keranjang via [KcConfirmSheet] bila kantin berbeda.

@@ -41,7 +41,7 @@ void registerOwnerOrderRoutes(
     );
   });
 
-  // Must be registered before /orders/<id>
+  // Wajib didaftarkan sebelum route /orders/<id>.
   router.get('/orders/lookup', (Request request) async {
     final owner = await context.requireOwner(request);
     final code = (request.url.queryParameters['code'] ?? '').trim();

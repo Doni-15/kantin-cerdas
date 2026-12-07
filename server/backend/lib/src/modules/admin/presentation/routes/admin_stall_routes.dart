@@ -9,7 +9,7 @@ void registerAdminStallRoutes(
   Router router, {
   required AdminRouteContext context,
 }) {
-  // Read-Only Stall Monitoring (ADMIN-004, zero stall/menu/order mutation endpoints).
+  // Pengawasan kantin read-only tanpa endpoint mutasi kantin, menu, atau pesanan (ADMIN-004).
   router.get('/stalls', (Request request) async {
     final admin = await context.requireAdmin(request);
     final query = request.url.queryParameters;

@@ -7,7 +7,7 @@ import 'package:kantin_cerdas/shared/widgets/kc_loading_state.dart';
 import 'package:kantin_cerdas/shared/widgets/kc_status_text.dart';
 import 'package:kantin_cerdas/theme/kc_theme_exports.dart';
 
-/// UI-ADMIN-001 — Dashboard dan Navigasi Admin Clean (STATUS: DRAFT).
+/// UI-ADMIN-001 — Dashboard dan Navigasi Admin Clean.
 ///
 /// Menampilkan 4 ringkasan angka administratif wajib (`ADMIN-005`):
 /// Pengguna, Pengajuan Owner, Kantin, dan Akun Nonaktif — hanya setelah data

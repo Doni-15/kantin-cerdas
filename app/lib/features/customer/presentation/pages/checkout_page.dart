@@ -6,7 +6,7 @@ import 'package:kantin_cerdas/shared/widgets/kc_checkout_action_bar.dart';
 import 'package:kantin_cerdas/shared/widgets/kc_primary_button.dart';
 import 'package:kantin_cerdas/theme/kc_theme_exports.dart';
 
-/// UI-CUSTOMER-005 — Checkout dan Konfirmasi Pesanan (STATUS: DRAFT).
+/// UI-CUSTOMER-005 — Checkout dan Konfirmasi Pesanan.
 ///
 /// Ringkasan read-only (tanpa ubah jumlah), pengambilan langsung di kantin,
 /// bayar tunai saat mengambil makanan, dan pemulihan upaya checkout idempotent

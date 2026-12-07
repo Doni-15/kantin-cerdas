@@ -7,7 +7,7 @@ import 'package:kantin_cerdas/shared/widgets/kc_search_field.dart';
 import 'package:kantin_cerdas/shared/widgets/kc_status_text.dart';
 import 'package:kantin_cerdas/theme/kc_theme_exports.dart';
 
-/// UI-ADMIN-003 — Daftar Pengguna (STATUS: DRAFT).
+/// UI-ADMIN-003 — Daftar Pengguna.
 ///
 /// Header tunggal `Pengguna`, pencarian nama/email (`KcSearchField`), filter
 /// ringkas role/status, serta satu permukaan daftar baris dengan divider halus.

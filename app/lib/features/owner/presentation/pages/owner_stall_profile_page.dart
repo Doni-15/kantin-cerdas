@@ -9,7 +9,7 @@ import 'package:kantin_cerdas/shared/widgets/kc_primary_button.dart';
 import 'package:kantin_cerdas/shared/widgets/kc_status_text.dart';
 import 'package:kantin_cerdas/theme/kc_theme_exports.dart';
 
-/// UI-OWNER-002 — Pembuatan & Pengelolaan Profil Kantin (STATUS: DRAFT).
+/// UI-OWNER-002 — Pembuatan & Pengelolaan Profil Kantin.
 ///
 /// 3 field wajib: Nama Kantin, Kampus/Universitas (`OWNER-001`), Lokasi fisik detail;
 /// deskripsi & foto opsional; jadwal mingguan informatif (collapsible); estimasi

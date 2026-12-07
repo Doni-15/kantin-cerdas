@@ -9,8 +9,8 @@ import 'package:kantin_cerdas_backend/src/modules/ai/domain/ai_provider.dart';
 import 'package:kantin_cerdas_backend/src/modules/ai/domain/ai_provider_config.dart';
 import 'package:kantin_cerdas_backend/src/modules/ai/domain/ai_tool_contracts.dart';
 
-/// Backend-only Gemini REST API v1beta adapter supporting native Function Calling,
-/// `thoughtSignature` protocol preservation, `usageMetadata`, and `:countTokens`.
+/// Adapter backend-only Gemini REST API `v1beta` yang mendukung native Function Calling,
+/// preservasi protokol `thoughtSignature`, `usageMetadata`, dan `:countTokens`.
 class GeminiAiProvider implements AiProvider {
   GeminiAiProvider({
     required AiProviderConfig config,
@@ -228,7 +228,7 @@ class GeminiAiProvider implements AiProvider {
     stderr.writeln('${DateTime.now().toUtc().toIso8601String()} WARN $message');
   }
 
-  /// Extracts only a bounded uppercase ASCII error status token without logging raw messages or secrets.
+  /// Mengekstrak hanya token status error ASCII huruf besar tanpa mencatat pesan mentah atau secret.
   static String _extractSafeProviderStatus(String body) {
     try {
       final decoded = jsonDecode(body);
@@ -242,7 +242,7 @@ class GeminiAiProvider implements AiProvider {
         }
       }
     } catch (_) {
-      // Ignore unparseable error payloads.
+      // Abaikan payload error yang tidak dapat diparsing.
     }
     return 'UNKNOWN';
   }

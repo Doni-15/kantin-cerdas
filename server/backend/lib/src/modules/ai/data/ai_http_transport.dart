@@ -22,8 +22,8 @@ abstract class AiHttpTransport {
   });
 }
 
-/// Hardened HTTP transport enforcing `followRedirects = false` (non-configurable)
-/// and bounded UTF-8 response reading so API keys are never redirected or leaked.
+/// Transport HTTP terhardening yang memaksa `followRedirects = false` (non-konfigurabel)
+/// serta membatasi pembacaan respons UTF-8 agar API key tidak pernah bocor lewat redirect.
 class IoAiHttpTransport implements AiHttpTransport {
   IoAiHttpTransport({http.Client? client}) : _client = client ?? http.Client();
 
@@ -49,7 +49,7 @@ class IoAiHttpTransport implements AiHttpTransport {
       final bytes = <int>[];
       await for (final chunk in streamed.stream) {
         if (!isSuccess) {
-          // Only collect bounded prefix for safe uppercase error status parsing.
+          // Kumpulkan hanya prefiks terbatas untuk parsing kode status error secara aman.
           final remaining = limit - bytes.length;
           if (remaining <= 0) break;
           bytes.addAll(

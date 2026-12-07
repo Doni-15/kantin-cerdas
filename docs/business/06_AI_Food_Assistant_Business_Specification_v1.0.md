@@ -1,5 +1,7 @@
 # AI Food Assistant Business Specification v1.0
 
+> **Catatan Amendemen v2.0.3 (Bow Wow):** Dokumen v1.0 ini dipertahankan utuh sebagai arsip spesifikasi bisnis dan keterlacakan persetujuan historis. Mulai v2.0.3, identitas produk pengguna adalah **Bow Wow** dengan arsitektur LLM-first (6 generic retrieval tools read-only), manajemen multi-percakapan, kuota **4.000 user-visible tokens** per Customer per hari (reset 00.00 WIB, menggantikan batas 10 pemanggilan/hari), serta tanpa legacy conversational fallback (pengguna diarahkan ke fitur Pencarian Kantin utama). Lihat [09_Keputusan_dan_Perubahan.md](../development/09_Keputusan_dan_Perubahan.md#amendemen-v203--arsitektur-asisten-ai-bow-wow--manajemen-multi-percakapan) dan [AI_FUTURE_ACTIVATION.md](../development/ai/AI_FUTURE_ACTIVATION.md).
+
 **Produk:** Kantin Cerdas · **Status keputusan bisnis:** FINAL · LOCKED · **Versi baseline:** 1.0
 
 **Cakupan:** Mengatur asisten kuliner serbaguna, rekomendasi katalog nyata, tampilan chat dan kartu menu, budget dan keamanan makanan, batas tindakan AI, arsitektur hybrid, Gemini Free Tier, kuota, dan fallback.
@@ -300,4 +302,4 @@ Setiap Customer mendapatkan maksimal **10 pemanggilan Gemini API per hari**, tet
 - **Persetujuan asli yang sudah diverifikasi:** 8.
 - **Persetujuan asli yang masih harus diverifikasi:** 0.
 - **Pelaksanaan kode/repository:** Tidak dilakukan pada pembuatan dokumen ini.
-- **Catatan sumber.** Edisi awal menggunakan arsip audit 18 November 2026. Edisi ini juga merujuk pada percakapan asli. [Percakapan keputusan Kantin Cerdas](https://chatgpt.com/share/6afdc1cc-ac30-83ec-b635-1a8bf4898864)
+- **Catatan sumber.** Edisi awal menggunakan arsip audit 18 November 2026 dan arsip keputusan produk pemilik proyek.

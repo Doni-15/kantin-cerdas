@@ -3,8 +3,8 @@ import 'package:flutter/material.dart';
 import 'package:kantin_cerdas/shared/widgets/kc_confirm_sheet.dart';
 import 'package:kantin_cerdas/theme/kc_theme_exports.dart';
 
-/// Optional photo preview and controls for the Owner's stall and menu forms.
-/// The caller keeps a pending selection until save succeeds or it is discarded.
+/// Pratinjau dan kontrol foto opsional untuk formulir kantin dan menu Owner.
+/// Pemanggil menahan pilihan sementara hingga penyimpanan berhasil atau dibatalkan.
 class OwnerOptionalPhotoField extends StatelessWidget {
   const OwnerOptionalPhotoField({
     super.key,

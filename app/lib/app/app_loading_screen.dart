@@ -4,7 +4,7 @@ import 'package:kantin_cerdas/features/auth/presentation/pages/login_page.dart';
 import 'package:kantin_cerdas/shared/widgets/kc_primary_button.dart';
 import 'package:kantin_cerdas/theme/kc_theme_exports.dart';
 
-/// Layar pemuatan awal minimalis (`AppLoadingScreen` — Temuan 04).
+/// Layar pemuatan awal minimalis selama proses bootstrap aplikasi.
 ///
 /// Menampilkan logo asli Kantin Cerdas dengan animasi masuk tenang (fade +
 /// subtle scale) serta indikator loading ringan di atas `colorScheme.surface`

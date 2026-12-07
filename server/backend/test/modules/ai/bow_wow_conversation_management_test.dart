@@ -134,7 +134,7 @@ void main() {
           return (body['data'] as Map)['conversation_id'] as String;
         }
 
-        // Create 3 independent conversations at advancing timestamps
+        // Buat 3 percakapan independen dengan timestamp berurutan.
         final convA = await sendChat(
           'tok-a',
           'idem-conv-a-1',
@@ -153,7 +153,7 @@ void main() {
           'Kantin blok A yang buka',
         );
 
-        // Verify context isolation (CHAT-007): follow-up on Conv A sees ONLY Conv A history (3 contents: turn1 u/a + turn2 u)
+        // Verifikasi isolasi konteks (CHAT-007): lanjutan pada Conv A hanya memuat riwayat Conv A.
         now = now.add(const Duration(minutes: 5));
         await sendChat(
           'tok-a',
@@ -167,7 +167,7 @@ void main() {
           contains('rendah kalori'),
         );
 
-        // List with limit=2 -> latest activity is now Conv A (updated most recently!), then Conv C (CHAT-015)
+        // Daftar limit=2 -> aktivitas terbaru adalah Conv A, diikuti Conv C (CHAT-015).
         final p1Res = await handler(
           Request(
             'GET',
@@ -182,7 +182,7 @@ void main() {
         final p1Convs = p1Data['conversations'] as List;
         expect(p1Convs.map((e) => (e as Map)['id']).toList(), [convA, convC]);
 
-        // Fetch page 2 via keyset cursor -> Conv B (CHAT-032)
+        // Ambil halaman 2 menggunakan keyset cursor -> Conv B (CHAT-032).
         final cursor = p1Data['next_cursor'] as Map;
         final p2Res = await handler(
           Request(
@@ -203,7 +203,7 @@ void main() {
           [convB],
         );
 
-        // Complete title search across ALL pages (Conv B is on page 2!) (CHAT-014, CHAT-032)
+        // Pencarian judul lengkap lintas seluruh halaman menemukan Conv B dari halaman 2 (CHAT-014, CHAT-032).
         final searchRes = await handler(
           Request(
             'GET',
@@ -218,11 +218,11 @@ void main() {
         final convBOriginalUpdatedAt =
             (searchData['conversations'] as List).single['updated_at'] as String;
 
-        // Zero provider calls for list/search/rename!
+        // Nol panggilan provider untuk list, pencarian, dan ubah judul.
         final turnsBeforeMetadataOps = provider.turnRequests.length;
         final usageBeforeMetadataOps = store.userUsageFor(_custA, now: now).used;
 
-        // Rename Conv B with exact 80 Unicode code points (emoji counts as 1 code point!) (CHAT-009, Decision 1 & 3)
+        // Ubah judul Conv B tepat 80 Unicode code points (emoji dihitung 1 code point) (CHAT-009).
         now = now.add(const Duration(hours: 2));
         final unicodeTitle80 = '🥤 ${'a' * 78}';
         expect(unicodeTitle80.runes.length, 80);
@@ -246,7 +246,7 @@ void main() {
           convBOriginalUpdatedAt,
         );
 
-        // Confirm Conv B stayed at the bottom (rename did NOT bump activity ordering)
+        // Pastikan Conv B tetap di urutan bawah (ubah judul tidak menggeser urutan aktivitas).
         final afterRenameList = await handler(
           Request(
             'GET',
@@ -261,7 +261,7 @@ void main() {
                 .toList();
         expect(afterIds, [convA, convC, convB]);
 
-        // Reject invalid titles (CHAT-010): empty, whitespace, >80 code points, newline
+        // Tolak judul tidak valid (CHAT-010): kosong, spasi saja, >80 code points, baris baru.
         for (final badTitle in ['', '   ', '🍜' * 81, 'Baris\nBaru']) {
           final badRes = await handler(
             Request(
@@ -281,7 +281,7 @@ void main() {
           );
         }
 
-        // Zero provider turns & zero token deduction from list/search/rename
+        // Nol turn provider dan nol pengurangan token untuk list, pencarian, dan ubah judul.
         expect(provider.turnRequests.length, turnsBeforeMetadataOps);
         expect(store.userUsageFor(_custA, now: now).used, usageBeforeMetadataOps);
       },
@@ -328,7 +328,7 @@ void main() {
               as String;
         }
 
-        // Fetch newest 3 messages (odd limit across 6 total!)
+        // Ambil 3 pesan terbaru (limit ganjil dari total 6 pesan).
         final page1Res = await handler(
           Request(
             'GET',
@@ -344,7 +344,7 @@ void main() {
         expect(p1Msgs.first['expires_at'], isNotNull);
         final next = p1['next_cursor'] as Map;
 
-        // Fetch remaining 3 older messages via exact tuple cursor
+        // Ambil sisa 3 pesan lebih lama menggunakan tuple cursor.
         final page2Res = await handler(
           Request(
             'GET',
@@ -363,7 +363,7 @@ void main() {
         final p2Msgs = (p2['messages'] as List).cast<Map>();
         expect(p2Msgs, hasLength(3));
 
-        // Combine older + newer -> exact 6 unique messages [(1,u),(1,a),(2,u),(2,a),(3,u),(3,a)]
+        // Gabungan pesan lama + baru menghasilkan tepat 6 pesan unik [(1,u),(1,a),(2,u),(2,a),(3,u),(3,a)].
         final combined = [...p2Msgs, ...p1Msgs];
         expect(combined.map((m) => m['id']).toSet(), hasLength(6));
         expect(
@@ -407,7 +407,7 @@ void main() {
             ((await decode(createRes))['data'] as Map)['conversation_id']
                 as String;
 
-        // Cross-user unauthorized read/rename/delete -> 404 (CHAT-019/020/021)
+        // Akses baca, ubah judul, atau hapus lintas pengguna tanpa izin ditolak 404 (CHAT-019/020/021).
         final unauthMsgs = await activeHandler(
           Request(
             'GET',
@@ -439,7 +439,7 @@ void main() {
         );
         expect(unauthDel.statusCode, 404);
 
-        // Provider disabled + quota exhausted -> list, read, search, rename STILL WORK (CHAT-028, CHAT-029)!
+        // Provider nonaktif dan kuota habis -> list, baca, cari, dan ubah judul tetap berfungsi (CHAT-028, CHAT-029).
         store.seedUserUsage(_custA, used: 4000, now: now);
         final disabledHandler = buildAiHandler(
           _MultiConvAuthGateway(),
@@ -497,7 +497,7 @@ void main() {
           200,
         );
 
-        // 31 days later -> expired conversation CANNOT be listed, reopened, renamed, or continued via POST /chat (Section 5, CHAT-030)!
+        // Setelah 31 hari -> percakapan kedaluwarsa tidak dapat didaftar, dibuka, diubah judul, atau dilanjutkan via POST /chat (CHAT-030).
         now = now.add(const Duration(days: 31));
         final expiredList = await activeHandler(
           Request(

@@ -476,7 +476,7 @@ class CustomerCartController extends Notifier<CustomerCartState> {
     );
     final menuIntent = _pendingSyncs[menuId];
     if (entry.suspended && menuIntent?.suspended == true) {
-      // Preserve the later per-row edit in the total projected by StallDetail.
+      // Pertahankan perubahan per-baris yang lebih baru pada total proyeksi StallDetail.
       menuIntent!.desiredQty =
           state.cart.quantityForMenu(menuId) + nextQty - currentItem.quantity;
     }
@@ -543,7 +543,7 @@ class CustomerCartController extends Notifier<CustomerCartState> {
           !_pendingItemSyncs.containsKey(itemId)) {
         return;
       }
-      // Another flush may already have taken the queued edit.
+      // Proses flush lain mungkin sudah mengambil antrean perubahan ini.
       if (_inFlightItemSyncs.containsKey(itemId)) return;
     }
 
@@ -732,7 +732,7 @@ class CustomerCartController extends Notifier<CustomerCartState> {
           !_pendingSyncs.containsKey(menuId)) {
         return;
       }
-      // Another flush may already have taken the queued edit.
+      // Proses flush lain mungkin sudah mengambil antrean perubahan ini.
       if (_inFlightSyncs.containsKey(menuId)) return;
     }
 
@@ -1032,8 +1032,8 @@ class CustomerCartController extends Notifier<CustomerCartState> {
               (!_hasSuspendedSyncs &&
                   state.syncReviewMessage == _checkoutRefreshMessage));
       if (canAcknowledge) {
-        // The user chose to review the fresh server cart. A newer edit during
-        // the read leaves the paused quantities visible for another review.
+        // Pengguna memilih meninjau keranjang terbaru dari server. Perubahan lebih baru saat
+        // pembacaan berlangsung membuat kuantitas tertunda tetap tampil untuk ditinjau ulang.
         _pendingSyncs.removeWhere((_, entry) => entry.suspended);
         _pendingItemSyncs.removeWhere((_, entry) => entry.suspended);
       }

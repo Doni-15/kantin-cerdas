@@ -1,4 +1,4 @@
--- Run only on disposable test data after the ordered migrations.
+-- Jalankan hanya pada database uji disposable setelah seluruh migrasi berurutan diterapkan.
 begin;
 
 insert into auth.users (id, email, encrypted_password, email_confirmed_at, banned_until)

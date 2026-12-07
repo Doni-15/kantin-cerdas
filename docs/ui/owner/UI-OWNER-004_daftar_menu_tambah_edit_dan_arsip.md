@@ -10,7 +10,7 @@ business_rule_refs: [OWNER-004, OWNER-005, OWNER-005A, OWNER-002, ORDER-005, ORD
 
 # UI-OWNER-004 — Daftar Menu Tambah Edit dan Arsip
 
-> **STATUS UI: DRAFT**. Ini spesifikasi perilaku/tampilan, BUKAN kode Flutter atau kontrak endpoint. Baca `../00_MULAI_DI_SINI.md`, `../shared/03_DESIGN_SYSTEM.md`, `../shared/06_STATES_LOADING_ERROR.md` dan file layar ini. Semua aturan bisnis LOCKED tetap berlaku terlepas dari status desain UI.
+> **STATUS UI: DRAFT**. Ini spesifikasi perilaku/tampilan, BUKAN kode Flutter atau kontrak endpoint. Baca `../../INDEX.md`, `../shared/03_DESIGN_SYSTEM.md`, `../shared/06_STATES_LOADING_ERROR.md` dan file layar ini. Semua aturan bisnis LOCKED tetap berlaku terlepas dari status desain UI.
 
 ## Tujuan dan akses
 Mengelola menu aktif/arsip dengan daftar bersih dan halaman form terpisah; FAB `+` mengambang kanan bawah.

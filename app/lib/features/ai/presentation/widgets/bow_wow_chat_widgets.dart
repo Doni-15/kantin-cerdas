@@ -135,7 +135,7 @@ class BowWowUnavailableBanner extends StatelessWidget {
   }
 }
 
-/// Indikator jujur saat pesan yang tampil berasal dari cache lokal dan belum terverifikasi server (MC-004).
+/// Indikator saat pesan yang tampil berasal dari cache lokal dan belum terverifikasi server.
 class BowWowOfflineCacheBanner extends StatelessWidget {
   const BowWowOfflineCacheBanner({super.key, this.onRefresh});
 
@@ -300,9 +300,8 @@ class _BowWowChatBubbleState extends State<BowWowChatBubble> {
           );
         }
 
-        // Keep assistant text bubble and its recommendation cards inside one
-        // consistent column width so wide viewports never pair a narrow bubble
-        // with an overly stretched card.
+        // Jaga bubble teks asisten dan kartu rekomendasinya dalam satu lebar kolom
+        // konsisten agar layar lebar tidak memasangkan bubble sempit dengan kartu terlalu lebar.
         return Align(
           alignment: Alignment.centerLeft,
           child: ConstrainedBox(

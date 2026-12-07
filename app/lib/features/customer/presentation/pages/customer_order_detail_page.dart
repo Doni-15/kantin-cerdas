@@ -7,7 +7,7 @@ import 'package:kantin_cerdas/shared/widgets/kc_confirm_sheet.dart';
 import 'package:kantin_cerdas/shared/widgets/kc_status_text.dart';
 import 'package:kantin_cerdas/theme/kc_theme_exports.dart';
 
-/// UI-CUSTOMER-006 — Detail Pesanan, Timeline, dan Barcode Code 128 (STATUS: DRAFT).
+/// UI-CUSTOMER-006 — Detail Pesanan, Timeline, dan Barcode Code 128.
 ///
 /// Barcode Code 128 HANYA tampil saat status `Siap Diambil` dan disembunyikan
 /// pada semua status lainnya (termasuk `Selesai` dan `Gagal Diambil`).

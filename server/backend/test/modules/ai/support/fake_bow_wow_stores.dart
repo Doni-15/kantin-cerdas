@@ -519,8 +519,8 @@ class FakeInvocationRecord {
   String? modelVersion;
 }
 
-/// Faithful in-memory implementation of [AiStore] mirroring all PostgreSQL
-/// Bow Wow accounting, idempotency, reservation, invocation, and conversation RPCs.
+/// Implementasi [AiStore] in-memory yang mencerminkan seluruh RPC PostgreSQL Bow Wow
+/// untuk akuntansi token, idempotency, reservasi, pemanggilan provider, dan percakapan.
 class FakeBowWowStore implements AiStore {
   FakeBowWowStore({
     this.defaultPolicyUserTokenLimit = 4000,

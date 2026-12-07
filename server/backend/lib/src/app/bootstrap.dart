@@ -52,8 +52,8 @@ class AppRuntime {
   final Future<void> Function() dispose;
 }
 
-/// Canonical composition root activating Health, Auth, Catalog, Owner, Customer,
-/// Admin, AI Food Assistant, and Realtime/Push Notifications in one Shelf process.
+/// Composition root kanonis yang mengaktifkan modul Health, Auth, Catalog, Owner,
+/// Customer, Admin, asisten AI Bow Wow, serta Realtime/Push Notifications dalam satu proses Shelf.
 AppRuntime buildAppRuntime(
   AppConfig config, {
   EnvConfig? env,

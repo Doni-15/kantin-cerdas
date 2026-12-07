@@ -1,8 +1,8 @@
--- SQL verification suite for Customer Cart, Checkout, Orders, Active-Order Indicator,
--- and Owner Applications (CUSTOMER-001..006A, ORDER-001..017A, OWNER-005A, ADMIN-001..003B).
+-- Suite verifikasi SQL untuk keranjang Customer, checkout, pesanan, indikator pesanan aktif,
+-- dan pengajuan Owner (CUSTOMER-001..006A, ORDER-001..017A, OWNER-005A, ADMIN-001..003B).
 begin;
 
--- 1. Verify anon/authenticated cannot query tables or call service_role RPCs directly.
+-- 1. Pastikan anon dan authenticated tidak dapat membaca tabel atau memanggil RPC service_role langsung.
 do $$
 declare
   client_role text;
@@ -20,7 +20,7 @@ begin
 end;
 $$;
 
--- 2. Seed test users (Owner A active, Owner B active, Customer 1 verified, Customer 2 verified).
+-- 2. Siapkan akun uji (Owner A aktif, Owner B aktif, Customer 1 terverifikasi, Customer 2 terverifikasi).
 insert into auth.users (id, email, email_confirmed_at) values
   ('00000000-0000-0000-0000-00000000c101', 'cu-ownera@example.test', now()),
   ('00000000-0000-0000-0000-00000000c102', 'cu-ownerb@example.test', now()),
@@ -70,7 +70,7 @@ begin
   perform public.kc_owner_publish_stall(v_owner_a);
   perform public.kc_owner_publish_stall(v_owner_b);
 
-  -- Cannot add to cart when stall is still Tutup.
+  -- Tidak dapat menambah ke keranjang saat kantin masih Tutup.
   begin
     perform public.kc_customer_add_cart_item(v_cust1, v_menu_a1, 1, '', false);
     raise exception 'Expected KC_STALL_CLOSED when adding from closed stall';
@@ -82,7 +82,7 @@ begin
   perform public.kc_owner_set_stall_open(v_owner_a, true);
   perform public.kc_owner_set_stall_open(v_owner_b, true);
 
-  -- Add item to stall A + second stall confirmation guard (ORDER-009).
+  -- Tambah item ke kantin A + guard konfirmasi pergantian kantin kedua (ORDER-009).
   v_cart := public.kc_customer_add_cart_item(v_cust1, v_menu_a1, 2, 'Pedas', false);
   if (v_cart->>'subtotal')::integer <> 30000 or (v_cart->>'item_count')::integer <> 2 then
     raise exception 'Cart subtotal mismatch: %', v_cart;
@@ -96,14 +96,14 @@ begin
     if v_err <> 'KC_CART_DIFFERENT_STALL' then raise exception 'Unexpected err: %', v_err; end if;
   end;
 
-  -- Confirm switch to stall B replaces cart cleanly, then switch back to stall A.
+  -- Konfirmasi pindah ke kantin B mengganti isi keranjang secara bersih, lalu kembali ke kantin A.
   v_cart := public.kc_customer_add_cart_item(v_cust1, v_menu_b1, 1, '', true);
   if (v_cart->'stall'->>'id')::uuid <> v_stall_b or jsonb_array_length(v_cart->'items') <> 1 then
     raise exception 'Failed explicit stall switch';
   end if;
   v_cart := public.kc_customer_add_cart_item(v_cust1, v_menu_a1, 1, 'Sedang', true);
 
-  -- OWNER-005A: archiving menu keeps row in cart with is_archived=true & blocks checkout.
+  -- OWNER-005A: mengarsipkan menu mempertahankan baris di keranjang dengan is_archived=true dan memblokir checkout.
   perform public.kc_owner_archive_menu(v_owner_a, v_menu_a1);
   v_cart := public.kc_customer_get_cart(v_cust1);
   if (v_cart->>'can_checkout')::boolean or not ((v_cart->'blockers') @> '["has_archived_item"]'::jsonb) then
@@ -119,7 +119,7 @@ begin
     if v_err <> 'KC_MENU_ARCHIVED' then raise exception 'Unexpected err: %', v_err; end if;
   end;
 
-  -- Restore + change price (ORDER-005) -> blocks checkout until acknowledged.
+  -- Pulihkan + ubah harga (ORDER-005) -> memblokir checkout hingga perubahan disetujui.
   perform public.kc_owner_restore_menu(v_owner_a, v_menu_a1);
   perform public.kc_owner_update_menu(v_owner_a, v_menu_a1, 'Nasi Goreng A', v_cat_a, 17500, true, '');
   v_cart := public.kc_customer_get_cart(v_cust1);
@@ -135,7 +135,7 @@ begin
     if v_err <> 'KC_PRICE_CHANGED' then raise exception 'Unexpected err: %', v_err; end if;
   end;
 
-  -- Acknowledge price, add general note, add second menu then remove via qty=0 (ORDER-010).
+  -- Setujui harga baru, tambah catatan umum, tambah menu kedua lalu hapus dengan qty=0 (ORDER-010).
   v_cart := public.kc_customer_acknowledge_cart_prices(v_cust1, (v_cart->>'draft_version')::integer);
   v_cart := public.kc_customer_add_cart_item(v_cust1, v_menu_a2, 1, '', false);
   v_item_id := (
@@ -147,7 +147,7 @@ begin
   v_cart := public.kc_customer_set_cart_note(v_cust1, 'Ambil cepat');
   v_version := (v_cart->>'draft_version')::integer;
 
-  -- Valid idempotent checkout (replaying same attempt + version returns same order without duplicate).
+  -- Checkout idempotent valid (mengulang attempt + versi sama mengembalikan pesanan sama tanpa duplikasi).
   v_attempt_id := (public.kc_customer_create_checkout_attempt(v_cust1, v_version)->>'attempt_id')::uuid;
   v_checkout := public.kc_customer_checkout(v_cust1, 'Cust Satu', v_attempt_id, v_version);
   if (v_checkout->>'replayed')::boolean is true then
@@ -159,13 +159,13 @@ begin
     raise exception 'Generated order number must keep leading zero: %', v_order_num;
   end if;
 
-  -- Replay same attempt_id + version -> replayed = true, same order_id.
+  -- Replay attempt_id + versi sama -> replayed = true, order_id sama.
   v_checkout := public.kc_customer_checkout(v_cust1, 'Cust Satu', v_attempt_id, v_version);
   if not (v_checkout->>'replayed')::boolean or (v_checkout->'order'->>'id')::uuid <> v_order_id then
     raise exception 'Idempotent checkout replay failed: %', v_checkout;
   end if;
 
-  -- Reusing old attempt_id with different cart version -> KC_IDEMPOTENCY_CONFLICT.
+  -- Memakai ulang attempt_id lama dengan versi keranjang berbeda -> KC_IDEMPOTENCY_CONFLICT.
   begin
     perform public.kc_customer_checkout(v_cust1, 'Cust Satu', v_attempt_id, v_version + 1);
     raise exception 'Expected KC_IDEMPOTENCY_CONFLICT';
@@ -174,19 +174,19 @@ begin
     if v_err <> 'KC_IDEMPOTENCY_CONFLICT' then raise exception 'Unexpected err: %', v_err; end if;
   end;
 
-  -- Another customer cannot view or cancel v_cust1's order.
+  -- Customer lain tidak dapat melihat atau membatalkan pesanan milik v_cust1.
   if public.kc_customer_get_order(v_cust2, v_order_id) is not null then
     raise exception 'Customer 2 accessed Customer 1 order';
   end if;
 
-  -- CUSTOMER-006A: active order indicator is true; submitting Owner app succeeds without auto-blocking.
+  -- CUSTOMER-006A: indikator pesanan aktif bernilai true; pengiriman pengajuan Owner tetap berhasil tanpa blokir otomatis.
   v_indicator := public.kc_admin_user_active_order_indicator(v_cust1);
   if not (v_indicator->>'has_active_orders')::boolean or (v_indicator->>'active_order_count')::integer <> 1 then
     raise exception 'Active order indicator mismatch: %', v_indicator;
   end if;
   perform public.kc_customer_submit_owner_application(v_cust1, 'Kantin Baru', 'USU Pintu 1', 'Ingin jualan');
 
-  -- Duplicate pending Owner app rejected (ADMIN-002).
+  -- Pengajuan Owner pending ganda ditolak (ADMIN-002).
   begin
     perform public.kc_customer_submit_owner_application(v_cust1, 'Kantin Duplikat', 'USU', 'Duplikat');
     raise exception 'Expected KC_APPLICATION_ALREADY_PENDING';
@@ -195,7 +195,7 @@ begin
     if v_err <> 'KC_APPLICATION_ALREADY_PENDING' then raise exception 'Unexpected err: %', v_err; end if;
   end;
 
-  -- Cancel pending order transitions cleanly & decrements active indicator (and emits order_cancelled outbox).
+  -- Pembatalan pesanan pending bertransisi bersih, menurunkan indikator aktif, dan menerbitkan outbox order_cancelled.
   perform public.kc_customer_cancel_order(v_cust1, v_order_id);
   v_indicator := public.kc_admin_user_active_order_indicator(v_cust1);
   if (v_indicator->>'has_active_orders')::boolean or (v_indicator->>'active_order_count')::integer <> 0 then

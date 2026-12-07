@@ -87,7 +87,7 @@ class MethodChannelKcSessionStorage implements KcSessionStorage {
             return;
           }
         } on MissingPluginException {
-          // Memory-only when no platform plugin exists.
+          // Gunakan penyimpanan memori saja bila plugin platform tidak tersedia.
         }
         await _fallback.write(session);
         _blockedLocally = false;

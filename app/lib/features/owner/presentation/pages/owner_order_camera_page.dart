@@ -7,7 +7,7 @@ import 'package:kantin_cerdas/shared/widgets/kc_empty_state.dart';
 import 'package:kantin_cerdas/shared/widgets/kc_loading_state.dart';
 import 'package:kantin_cerdas/theme/kc_theme_exports.dart';
 
-/// Camera route for UI-OWNER-007. Returns one decoded string to the lookup page.
+/// Route kamera untuk `UI-OWNER-007`; mengembalikan satu kode hasil pindai ke halaman lookup.
 class OwnerOrderCameraPage extends StatefulWidget {
   const OwnerOrderCameraPage({super.key});
 
@@ -126,8 +126,8 @@ class _OwnerOrderCameraPageState extends State<OwnerOrderCameraPage>
         _clearCameraTransition();
         if (mounted && _camera == camera && !_finished) {
           if (_shouldRun != camera.value.isRunning) {
-            // The app may enter the background while the permission prompt or
-            // native camera transition is still in progress.
+            // Aplikasi dapat berpindah ke latar belakang saat dialog izin atau
+            // transisi kamera native masih berlangsung.
             unawaited(_syncCamera());
           } else if (_shouldRun) {
             _startScanDeadline();
@@ -192,7 +192,7 @@ class _OwnerOrderCameraPageState extends State<OwnerOrderCameraPage>
     if (!mounted || _finished || ModalRoute.of(context)?.isCurrent != true) {
       return;
     }
-    // Set synchronously before popping so another frame cannot submit again.
+    // Set secara sinkron sebelum pop agar frame berikutnya tidak mengirim hasil ganda.
     _finished = true;
     _releaseCamera();
     Navigator.of(context).pop(value);

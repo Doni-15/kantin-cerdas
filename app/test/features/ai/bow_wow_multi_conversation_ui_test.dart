@@ -127,7 +127,7 @@ void main() {
           clock: fixedClock,
         );
 
-        // Push FoodAssistantPage onto a Navigator so canPop == true (Decision 2 Back button test!)
+        // Push FoodAssistantPage ke Navigator agar canPop == true untuk uji tombol Back.
         await tester.pumpWidget(
           MaterialApp(
             theme: KcTheme.light,
@@ -148,7 +148,7 @@ void main() {
         await tester.tap(find.text('Buka Bow Wow'));
         await tester.pumpAndSettle();
 
-        // Back button preserved + Bow Wow + active title + History & New Chat actions
+        // Tombol Back, identitas Bow Wow, judul aktif, serta tombol Riwayat dan New Chat tersedia.
         expect(find.byType(BackButton), findsOneWidget);
         expect(find.text('Bow Wow'), findsOneWidget);
         expect(
@@ -161,22 +161,22 @@ void main() {
         expect(find.byTooltip('Riwayat percakapan'), findsOneWidget);
         expect(find.byTooltip('Percakapan baru'), findsOneWidget);
 
-        // Edge-swipe open drag disabled (Decision 2)
+        // Edge-swipe untuk membuka drawer dinonaktifkan.
         final scaffold = tester.widget<Scaffold>(find.byType(Scaffold).last);
         expect(scaffold.drawerEnableOpenDragGesture, isFalse);
 
-        // Open History Drawer
+        // Buka Drawer Riwayat.
         await tester.tap(find.byTooltip('Riwayat percakapan'));
         await tester.pumpAndSettle();
 
-        // Asia/Jakarta date groups rendered (CHAT-016)
+        // Grup tanggal Asia/Jakarta dirender (CHAT-016).
         expect(find.text('Hari ini'), findsOneWidget);
         expect(find.text('Kemarin'), findsOneWidget);
         expect(find.text('7 hari terakhir'), findsOneWidget);
         expect(find.text('Lebih lama'), findsOneWidget);
         expect(find.text('Minuman dingin blok B'), findsOneWidget);
 
-        // Test Rename dialog validation (CHAT-010) & valid submit (CHAT-009)
+        // Uji validasi dialog Ubah Judul (CHAT-010) dan penyimpanan judul valid (CHAT-009).
         final firstMenu = find.byTooltip('Opsi percakapan').first;
         await tester.tap(firstMenu);
         await tester.pumpAndSettle();
@@ -184,7 +184,7 @@ void main() {
         await tester.pumpAndSettle();
         expect(find.byType(RenameConversationDialog), findsOneWidget);
 
-        // Enter empty whitespace -> shows validation error
+        // Input spasi kosong memunculkan pesan error validasi.
         await tester.enterText(
           find.descendant(
             of: find.byType(RenameConversationDialog),
@@ -197,7 +197,7 @@ void main() {
         expect(find.text('Judul percakapan tidak boleh kosong.'), findsOneWidget);
         expect(renamedTitle, isNull);
 
-        // Enter valid Unicode title -> saves and closes dialog
+        // Input judul Unicode valid disimpan dan menutup dialog.
         await tester.enterText(
           find.descendant(
             of: find.byType(RenameConversationDialog),
@@ -210,7 +210,7 @@ void main() {
         expect(renamedTitle, 'c-1:🍜 Makan Siang Hemat');
         expect(find.byType(RenameConversationDialog), findsNothing);
 
-        // Test Delete Cancel (CHAT-012)
+        // Uji pembatalan penghapusan percakapan (CHAT-012).
         await tester.tap(find.byTooltip('Opsi percakapan').first);
         await tester.pumpAndSettle();
         await tester.tap(find.text('Hapus'));
@@ -220,7 +220,7 @@ void main() {
         await tester.pumpAndSettle();
         expect(deletedIds, isEmpty);
 
-        // Test Delete Confirm (CHAT-011)
+        // Uji konfirmasi penghapusan percakapan (CHAT-011).
         await tester.tap(find.byTooltip('Opsi percakapan').first);
         await tester.pumpAndSettle();
         await tester.tap(find.text('Hapus'));
@@ -229,18 +229,18 @@ void main() {
         await tester.pumpAndSettle();
         expect(deletedIds, ['c-1']);
 
-        // Selecting a conversation closes mobile Drawer (CHAT-005)
+        // Memilih percakapan menutup Drawer mobile (CHAT-005).
         await tester.tap(find.text('Minuman dingin blok B'));
         await tester.pumpAndSettle();
         expect(selectedId, 'c-2');
         expect(find.byType(Drawer), findsNothing);
 
-        // New Chat action in AppBar works
+        // Aksi Percakapan Baru di AppBar bekerja.
         await tester.tap(find.byTooltip('Percakapan baru'));
         await tester.pumpAndSettle();
         expect(newChatCount, 1);
 
-        // Back button returns cleanly to Customer root
+        // Tombol Back kembali dengan bersih ke root Customer.
         await tester.tap(find.byType(BackButton));
         await tester.pumpAndSettle();
         expect(find.text('Buka Bow Wow'), findsOneWidget);
@@ -283,9 +283,9 @@ void main() {
           find.byType(ConversationHistoryPanel),
         );
         expect(panelBox.size.width, kcBowWowSidebarWidth);
-        // Redundant mobile History IconButton is hidden on >= 840dp
+        // Tombol ikon Riwayat mobile disembunyikan pada lebar >= 840dp.
         expect(find.byTooltip('Riwayat percakapan'), findsNothing);
-        // New Chat action remains available
+        // Aksi Percakapan Baru tetap tersedia.
         expect(find.byTooltip('Percakapan baru'), findsOneWidget);
         expect(tester.takeException(), isNull);
       },
@@ -362,7 +362,7 @@ void main() {
 
         expect(loadOlderCalls, 1);
         expect(find.text('Muat pesan sebelumnya'), findsNothing);
-        // After prepending 10 older items, scroll offset was adjusted downward > 0 (not stuck at 0!)
+        // Setelah menyisipkan 10 pesan lebih lama, offset scroll disesuaikan > 0 agar posisi tidak melompat ke 0.
         final scrollable = tester.state<ScrollableState>(
           find.byType(Scrollable).first,
         );
@@ -428,13 +428,13 @@ void main() {
             );
             await tester.pumpAndSettle();
 
-            // History button remains enabled even when quota exhausted! (CHAT-029)
+            // Tombol Riwayat tetap aktif meskipun kuota habis (CHAT-029).
             final historyBtn = tester.widget<IconButton>(
               find.widgetWithIcon(IconButton, Icons.history_rounded),
             );
             expect(historyBtn.onPressed, isNotNull);
 
-            // Send button disabled while Buka Pencarian Kantin is reachable with zero overflow
+            // Tombol kirim dinonaktifkan sementara Buka Pencarian Kantin tetap terjangkau tanpa overflow.
             final sendBtn = tester.widget<IconButton>(
               find.widgetWithIcon(IconButton, Icons.send_rounded),
             );
@@ -447,7 +447,7 @@ void main() {
           }
         }
 
-        // Verify read-only Lihat Detail navigation works cleanly (CHAT-035)
+        // Pastikan navigasi read-only Lihat Detail bekerja dengan baik (CHAT-035).
         tester.view.physicalSize = const Size(390, 844);
         await tester.pumpAndSettle();
         final detailBtn = find.widgetWithText(TextButton, 'Lihat Detail');
@@ -469,7 +469,7 @@ void main() {
         String? sentText;
         String? openedMenu;
 
-        // 1. Compact single-line composer ("Tanya Bow Wow...") expands multiline + live vs historical card
+        // 1. Composer ringkas satu baris ("Tanya Bow Wow...") meluas multiline + kartu live vs historis.
         final now = DateTime.utc(2026, 12, 7, 5, 0);
         await tester.pumpWidget(
           MaterialApp(
@@ -522,13 +522,13 @@ void main() {
         );
         await tester.pumpAndSettle();
 
-        // Short placeholder & compact empty composer height
+        // Placeholder ringkas dan tinggi composer kosong tetap kompak.
         expect(find.text('Tanya Bow Wow...'), findsOneWidget);
         final fieldFinder = find.byType(TextField);
         final emptyHeight = tester.getSize(fieldFinder).height;
         expect(emptyHeight, lessThanOrEqualTo(56));
 
-        // Multiline input expands height dynamically
+        // Input teks panjang memperluas tinggi composer secara dinamis.
         await tester.enterText(
           fieldFinder,
           'Rekomendasi makan siang hemat di bawah Rp15.000\n'
@@ -539,12 +539,12 @@ void main() {
         final multilineHeight = tester.getSize(fieldFinder).height;
         expect(multilineHeight, greaterThan(emptyHeight));
 
-        // Keyboard send action submits message cleanly
+        // Aksi kirim dari keyboard mengirimkan pesan dengan bersih.
         await tester.testTextInput.receiveAction(TextInputAction.send);
         await tester.pumpAndSettle();
         expect(sentText, contains('di bawah Rp15.000'));
 
-        // Historical recommendation snapshot clearly disclosed + Lihat Detail preserved
+        // Snapshot rekomendasi historis ditandai jelas dan aksi Lihat Detail tetap berfungsi.
         expect(
           find.textContaining('Snapshot saat percakapan'),
           findsOneWidget,
@@ -553,7 +553,7 @@ void main() {
         await tester.pumpAndSettle();
         expect(openedMenu, 'menu-under-15k');
 
-        // 2. Non-repetitive quota exhausted copy + concise disabled composer
+        // 2. Pesan kuota habis tanpa pengulangan berlebih dan composer nonaktif ringkas.
         await tester.pumpWidget(
           MaterialApp(
             theme: KcTheme.dark,
@@ -574,11 +574,11 @@ void main() {
         expect(find.text('· Reset 00:00 WIB'), findsOneWidget);
         expect(find.text('Buka Pencarian Kantin'), findsOneWidget);
         expect(find.text('Kuota harian habis'), findsOneWidget);
-        // No redundant repetition of "(0 / 4.000 token)" or "Reset pada 00:00 WIB" in banner
+        // Tidak ada pengulangan "(0 / 4.000 token)" atau "Reset pada 00:00 WIB" pada banner.
         expect(find.textContaining('(0 / 4.000 token)'), findsNothing);
         expect(find.textContaining('Reset pada'), findsNothing);
 
-        // 3. Wide-screen balanced column (1200x800): assistant card stays within <= 560dp
+        // 3. Kolom seimbang pada layar lebar (1200x800): kartu asisten dibatasi <= 560dp.
         tester.view.physicalSize = const Size(1200, 800);
         await tester.pumpWidget(
           MaterialApp(
@@ -639,7 +639,7 @@ void main() {
         final cardWidth = tester.getSize(find.byType(Card).first).width;
         expect(cardWidth, lessThanOrEqualTo(560.5));
         expect(cardWidth, greaterThanOrEqualTo(420));
-        // Fresh live message (< 5 min, isHistoricalSnapshot: false) does not show historical snapshot notice
+        // Pesan baru (< 5 menit, isHistoricalSnapshot: false) tidak menampilkan catatan snapshot historis.
         expect(find.textContaining('Snapshot saat percakapan'), findsNothing);
         expect(tester.takeException(), isNull);
       },

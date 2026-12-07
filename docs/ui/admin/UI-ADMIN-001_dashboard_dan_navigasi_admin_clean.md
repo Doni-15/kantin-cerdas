@@ -10,7 +10,7 @@ business_rule_refs: [ADMIN-005, ADMIN-001, ADMIN-004]
 
 # UI-ADMIN-001 — Dashboard dan Navigasi Admin Clean
 
-> **STATUS UI: DRAFT**. Ini spesifikasi perilaku/tampilan, BUKAN kode Flutter atau kontrak endpoint. Baca `../00_MULAI_DI_SINI.md`, `../shared/03_DESIGN_SYSTEM.md`, `../shared/06_STATES_LOADING_ERROR.md` dan file layar ini. Semua aturan bisnis LOCKED tetap berlaku terlepas dari status desain UI.
+> **STATUS UI: DRAFT**. Ini spesifikasi perilaku/tampilan, BUKAN kode Flutter atau kontrak endpoint. Baca `../../INDEX.md`, `../shared/03_DESIGN_SYSTEM.md`, `../shared/06_STATES_LOADING_ERROR.md` dan file layar ini. Semua aturan bisnis LOCKED tetap berlaku terlepas dari status desain UI.
 
 ## Tujuan dan akses
 Workspace minimalis bagi Admin untuk melihat antrean pengajuan Owner serta ringkasan administratif wajib tanpa statistik transaksi.

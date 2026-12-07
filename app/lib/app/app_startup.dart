@@ -37,7 +37,7 @@ class AppStartupCoordinator {
     final links = Platform.isAndroid ? AppLinks() : null;
     final initial = readInitialDeepLink() ?? await links?.getInitialLink();
     if (!isMounted()) return;
-    // The Android plugin also emits its launch intent as the first stream event.
+    // Plugin Android juga memancarkan launch intent sebagai event pertama pada stream.
     Uri? launchEvent = initial;
     final ready = _handleInitialLink(initial);
     _authLinkSubscription = links?.uriLinkStream
@@ -77,7 +77,7 @@ class AppStartupCoordinator {
           .runStartupBootstrap();
     }
     if (isMounted() && deferredEmailChange) {
-      // The confirmation dialog belongs over the route selected by bootstrap.
+      // Dialog konfirmasi ditampilkan di atas route yang dipilih oleh bootstrap.
       await WidgetsBinding.instance.endOfFrame;
       if (isMounted()) await _handleDeepLink(initial);
     }

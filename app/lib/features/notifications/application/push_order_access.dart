@@ -5,7 +5,7 @@ import 'package:kantin_cerdas/features/customer/data/repositories/customer_repos
 import 'package:kantin_cerdas/features/notifications/application/push_notification_coordinator.dart';
 import 'package:kantin_cerdas/features/owner/data/repositories/owner_repository.dart';
 
-/// An order alert cannot navigate or refresh another user's workspace.
+/// Notifikasi pesanan tidak boleh menavigasi atau menyegarkan area kerja pengguna lain.
 final pushOrderAccessProvider =
     Provider<Future<bool> Function(AuthorizedPushDestination)>((ref) {
       return (destination) async {

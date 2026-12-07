@@ -1,12 +1,12 @@
 # Kantin Cerdas — UI Authentication | MULAI DI SINI
 
-> **Dokumen masuk utama untuk AI/Codex.** BACA berkas ini lebih dahulu, kemudian berkas UI yang relevan. Ini adalah paket **khusus UI/UX Authentication**, BUKAN spesifikasi backend, bukan aturan bisnis baru, dan bukan perintah untuk langsung menulis kode.
+> **Panduan masuk modul UI Authentication.** Baca berkas ini terlebih dahulu, kemudian berkas layar yang relevan. Dokumen di folder ini berfokus pada **UI/UX Authentication**, bukan spesifikasi backend maupun aturan bisnis baru.
 
 ## A. Identitas paket
 
 - Modul: **Authentication** saja.
 - Fokus: **tata letak, teks UI, komponen, navigasi konseptual, responsivitas, light/dark mode, interaksi pengguna, state, serta acceptance criteria UI**.
-- Referensi tema asli: `theme.zip` pengguna (`kc_theme.dart`, `kc_colors.dart`, `kc_typography.dart`, `kc_radius.dart`, `kc_spacing.dart`, `kc_sizes.dart`, `kc_theme_exports.dart`).
+- Referensi tema aktual: `app/lib/theme/` (`kc_theme.dart`, `kc_colors.dart`, `kc_typography.dart`, `kc_radius.dart`, `kc_spacing.dart`, `kc_sizes.dart`, `kc_theme_exports.dart`).
 - Referensi aturan bisnis terpisah: `04_Authentication_Business_Specification_v1.0.md` — **AUTH-001 hingga AUTH-005A**. Jangan mengganti, mengedit, atau menyalin ulang bunyi aturan bisnis tersebut berdasarkan interpretasi dokumen UI.
 - **Status desain:** `UI-AUTH-001 Login` = **FINAL · LOCKED**. Registrasi, Verifikasi Email, Lupa/Reset Password, dan pola error = **desain diterima dalam brainstorming, belum LOCKED formal**.
 - Target utama: **Android**, kemudian **iOS**. Tetap responsif pada tablet, web, dan layar besar.
@@ -32,17 +32,17 @@
 1. **Aturan bisnis Auth FINAL · LOCKED** dari dokumen bisnis yang terpisah.
 2. **Desain Login UI-AUTH-001 FINAL · LOCKED** dari `02_LOGIN_UI_AUTH_001.md`.
 3. Desain UI lain yang telah diterima dalam diskusi dan dijabarkan dalam file masing-masing; jangan klaim telah LOCKED jika belum.
-4. **Kode tema/aset nyata yang sudah tersedia** di proyek. Nilai dan nama token dari `theme.zip` menang atas sketsa visual.
+4. **Kode tema dan aset aktual di proyek (`app/lib/theme/`, `app/assets/`).** Nilai dan nama token aktual menang atas sketsa visual.
 5. Ketentuan engineering UI global dalam `01_DESIGN_SYSTEM_RESPONSIVE.md` dan `08_STATE_NAVIGASI_PENGUJIAN.md`.
 
 Jika ada konflik yang tidak bisa diputuskan tanpa mengubah keputusan lebih tinggi, **hentikan bagian terkait dan laporkan blocker**; jangan diam-diam membuat solusi sendiri.
 
-## D. Ketentuan anti-asumsi untuk AI
+## D. Ketentuan Kepatuhan Implementasi UI
 
 **WAJIB:**
-- Gunakan **logo asli** aplikasi (jika belum tersedia di proyek, laporkan dependensi; jangan membuat logo pengganti).
+- Gunakan **logo resmi** aplikasi di `app/assets/images/logos/`.
 - Reuse `KcTheme.light` dan `KcTheme.dark`, plus token tema yang tersedia; jangan membuat palet, font, dan sistem spacing baru.
-- Hormati urutan dan posisi pada masing-masing file layar. Kata/label yang disebut eksplisit **jangan diganti dengan copy buatan AI**.
+- Hormati urutan dan posisi pada masing-masing file layar. Pertahankan kata/label yang ditetapkan secara eksplisit.
 - Pisahkan state UI dari hasil autentikasi yang benar-benar diputuskan oleh server.
 - Tunjukkan kondisi loading, empty/invalid/error, keyboard terbuka, internet terputus, dan font diperbesar sebagaimana matriks pengujian.
 
@@ -59,9 +59,8 @@ Jika ada konflik yang tidak bisa diputuskan tanpa mengubah keputusan lebih tingg
 ## F. Batasan status dan tindakan
 
 - **Satu-satunya layar UI yang telah diminta user untuk LOCK:** Login (`UI-AUTH-001`). Jangan menyatakan layar lain FINAL hanya karena sudah didiskusikan dan disukai.
-- Paket ini adalah **referensi UI yang lebih terstruktur**, bukan bukti seluruh sistem dapat langsung dirilis.
-- **Tidak ada kode, migrasi, aset, atau repository yang diubah** oleh pembuatan paket Markdown ini.
-- AI pelaksana wajib memeriksa aset logo/font di proyek; `theme.zip` sendiri tidak menyertakan kedua aset tersebut atau `pubspec.yaml`.
+- Dokumen di folder ini adalah **referensi UI terstruktur**, bukan bukti seluruh sistem siap dirilis tanpa pengujian integrasi.
+- Aset logo dan font (`PlusJakartaSans`) diverifikasi pada `app/assets/` dan `app/pubspec.yaml`.
 
 ## G. Checklist kepatuhan singkat
 
@@ -70,5 +69,5 @@ Jika ada konflik yang tidak bisa diputuskan tanpa mengubah keputusan lebih tingg
 - [ ] UI Login persis menurut § komponen dan urutan di file 02.
 - [ ] Kedua mode tema dan rentang layar diuji.
 - [ ] Validasi UI tidak menggantikan otorisasi Auth/backend.
-- [ ] Tidak ada layar, metode login, atau aturan bisnis ciptaan AI.
+- [ ] Tidak ada layar, metode login, atau aturan bisnis di luar spesifikasi yang disetujui.
 - [ ] Masalah backend yang belum pasti dilaporkan, bukan ditutupi.

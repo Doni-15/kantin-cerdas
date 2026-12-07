@@ -26,7 +26,7 @@ final RegExp _strictControlCharsPattern = RegExp(r'[\x00-\x1F\x7F]');
 final RegExp _whitespaceRunPattern = RegExp(r'\s+');
 
 /// Panjang maksimum judul percakapan dalam Unicode code points (konsisten dengan
-/// `char_length()` PostgreSQL dan `.runes.length` Dart backend; Decision 3).
+/// `char_length()` PostgreSQL dan `.runes.length` Dart backend).
 const int kcAiMaxConversationTitleLength = 80;
 
 /// Mengonversi timestamp ke tanggal kalender Asia/Jakarta (UTC+7 tanpa DST).

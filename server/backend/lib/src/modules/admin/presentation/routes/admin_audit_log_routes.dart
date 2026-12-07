@@ -9,7 +9,7 @@ void registerAdminAuditLogRoutes(
   Router router, {
   required AdminRouteContext context,
 }) {
-  // Immutable Admin Audit Logs.
+  // Log audit Admin bersifat immutable.
   router.get('/action-logs', (Request request) async {
     final admin = await context.requireAdmin(request);
     final query = request.url.queryParameters;

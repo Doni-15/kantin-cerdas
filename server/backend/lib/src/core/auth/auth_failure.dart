@@ -17,7 +17,7 @@ enum AuthFailure implements Exception {
   unavailable,
 }
 
-/// Carries an optional user-safe deactivation reason for [AuthFailure.inactiveAccount].
+/// Menyimpan alasan penonaktifan opsional yang aman ditampilkan untuk [AuthFailure.inactiveAccount].
 class InactiveAccountAuthException implements Exception {
   const InactiveAccountAuthException({this.reason});
 

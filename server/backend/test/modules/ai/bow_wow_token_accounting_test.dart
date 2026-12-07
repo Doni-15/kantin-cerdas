@@ -59,7 +59,7 @@ void main() {
       expect(res1.turnUsage!.userInputTokens, 1);
       expect(res1.turnUsage!.userOutputTokens, 'Siap! 🍜'.runes.length);
       expect(res1.turnUsage!.billedUserTokens, 1 + 'Siap! 🍜'.runes.length);
-      // User billed tokens MUST NOT include system prompt (2500) or thinking (500)!
+      // Token yang ditagihkan ke pengguna tidak boleh mencakup system prompt (2500) maupun thinking (500).
       expect(res1.quota.usedTokens, 1 + 'Siap! 🍜'.runes.length);
       expect(res1.quota.reservedTokens, 0);
       expect(store.projectUsageFor().used, 3030);
@@ -226,7 +226,7 @@ void main() {
       expect(provider.turnRequests, hasLength(1));
       expect(first.quota.usedTokens, 100);
 
-      // Exhaust user quota AND switch to disabled provider!
+      // Habiskan kuota pengguna lalu ubah provider menjadi nonaktif.
       store.seedUserUsage(custA, used: 4000);
       final disabledProvider = ScriptedBowWowProvider(
         activation: const AiActivationCheck(

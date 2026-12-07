@@ -6,9 +6,9 @@ import 'package:kantin_cerdas_backend/src/modules/customer/presentation/routes/c
 import 'package:shelf/shelf.dart';
 import 'package:shelf_router/shelf_router.dart';
 
-/// Idempotent atomic cash checkout routes.
-/// Must be registered before [registerCustomerOrderRoutes] so `/orders/attempts/<id>`
-/// precedes `/orders/<id>`.
+/// Route checkout tunai atomik dan idempotent.
+/// Wajib didaftarkan sebelum [registerCustomerOrderRoutes] agar `/orders/attempts/<id>`
+/// dicocokkan sebelum `/orders/<id>`.
 void registerCustomerCheckoutRoutes(
   Router router, {
   required CustomerRouteContext context,

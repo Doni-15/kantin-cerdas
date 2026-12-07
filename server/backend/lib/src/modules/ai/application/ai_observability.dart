@@ -1,9 +1,9 @@
 import 'dart:convert';
 import 'dart:io';
 
-/// Sanitized structured observability logger for Bow Wow (Section 32, FINAL-004).
-/// Strictly prohibits logging secrets, raw user prompts, full conversation text,
-/// or raw tool result payloads.
+/// Logger observabilitas terstruktur dan tersanitasi untuk Bow Wow.
+/// Melarang pencatatan secret, prompt mentah pengguna, teks percakapan penuh,
+/// maupun payload mentah hasil tool.
 class AiObservabilityLogger {
   AiObservabilityLogger({
     void Function(Map<String, Object?> event)? sink,
@@ -32,7 +32,7 @@ class AiObservabilityLogger {
       if (value == null || value is num || value is bool) {
         sanitized[entry.key] = value;
       } else if (value is String) {
-        // Bound short diagnostic tokens only; never log long free-form prose.
+        // Batasi pada token diagnostik singkat; jangan mencatat teks bebas panjang.
         sanitized[entry.key] = value.length <= 120
             ? value
             : '${value.substring(0, 120)}...';

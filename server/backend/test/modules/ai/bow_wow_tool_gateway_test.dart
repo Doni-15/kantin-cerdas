@@ -170,7 +170,7 @@ void main() {
     });
 
     test('BowWowBudgetCalculator resolves authoritative DB prices, flags unverified prices, and labels find_combinations as non-globally-optimal (REV-007)', () async {
-      // 1. Authoritative DB lookup via menu_id (overrides any caller price)
+      // 1. Lookup otoritatif DB via menu_id (mengabaikan harga input pemanggil).
       final authRes = await gateway.execute(
         const AiToolCall(
           name: BowWowToolNames.calculateBudget,
@@ -198,7 +198,7 @@ void main() {
       expect(authData['remaining_budget'], 5000);
       expect(authData['is_within_budget'], isTrue);
 
-      // 2. Unverified caller estimate (no menu_id) explicitly tagged
+      // 2. Estimasi pemanggil yang belum terverifikasi (tanpa menu_id) diberi label eksplisit.
       final estRes = await gateway.execute(
         const AiToolCall(
           name: BowWowToolNames.calculateBudget,
@@ -216,7 +216,7 @@ void main() {
       expect(estData['price_source_summary'], 'caller_supplied_unverified');
       expect(estData['grand_total'], 6000);
 
-      // 3. find_combinations heuristic explicitly reports is_globally_optimal: false
+      // 3. Heuristik find_combinations melaporkan is_globally_optimal: false secara eksplisit.
       final comboRes = await gateway.execute(
         const AiToolCall(
           name: BowWowToolNames.calculateBudget,
@@ -249,7 +249,7 @@ void main() {
       expect(combos, hasLength(1)); // 15000+5000=20000 <= 22000; 18000+5000=23000 > 22000
       expect((combos.single as Map)['total_price'], 20000);
 
-      // 4. compare_prices exact min/max/avg ranking
+      // 4. Pemeringkatan min/max/avg eksak pada compare_prices.
       final cmpRes = await gateway.execute(
         const AiToolCall(
           name: BowWowToolNames.calculateBudget,
@@ -313,7 +313,7 @@ void main() {
       expect(res.isError, isFalse);
       expect(utf8.encode(jsonEncode(res.response)).length, lessThanOrEqualTo(BowWowToolGateway.maxResultBytes));
 
-      // Raw DB exception must never leak SQL internals
+      // Exception DB mentah tidak boleh membocorkan detail internal SQL.
       retrieval.nextError = Exception('FATAL: password authentication failed for role postgres');
       final errRes = await gateway.execute(
         const AiToolCall(name: BowWowToolNames.queryStalls, args: {}),

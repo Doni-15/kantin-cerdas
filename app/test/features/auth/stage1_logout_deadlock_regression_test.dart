@@ -27,9 +27,7 @@ import 'package:kantin_cerdas/features/notifications/data/models/notification_mo
 import 'package:kantin_cerdas/features/notifications/data/repositories/notifications_repository.dart';
 import 'package:kantin_cerdas/features/owner/presentation/pages/owner_shell_page.dart';
 
-// -----------------------------------------------------------------------------
-// Fakes & Fixtures
-// -----------------------------------------------------------------------------
+// Fake dan fixture pengujian
 
 AuthSessionDto _makeSession({
   required String userId,
@@ -250,9 +248,7 @@ void main() {
     FlutterSecureStorage.setMockInitialValues({});
   });
 
-  // ===========================================================================
-  // 1. B2 — Secure Storage Failure & Crash-Mid-Logout Protection
-  // ===========================================================================
+  // 1. B2 — Kegagalan Secure Storage dan Proteksi Crash Saat Logout
   group('B2 — Secure Storage Failure & Tombstone Recovery', () {
     test(
       'write Keystore terlambat tetap di belakang tombstone, logout dan login B berurutan',
@@ -459,9 +455,7 @@ void main() {
     );
   });
 
-  // ===========================================================================
-  // 2. B6 — Runtime Single-Flight Access-Token Refresh
-  // ===========================================================================
+  // 2. B6 — Single-Flight Access-Token Refresh Saat Runtime
   group('B6 — Single-Flight Runtime Refresh', () {
     test(
       '3 GET paralel menerima 401 -> hanya 1 POST /auth/refresh (0 storm) & GET diulang 1x sukses; POST mutasi tidak diulang otomatis',
@@ -843,9 +837,7 @@ void main() {
     );
   });
 
-  // ===========================================================================
-  // 3. B1 + B4 + K7 — End-to-End Widget Regression: Customer, Owner, Admin
-  // ===========================================================================
+  // 3. B1 + B4 + K7 — Regresi Widget End-to-End: Customer, Owner, Admin
   group('B1/B4/K7 — End-to-End Logout, Isolasi Akun & Password Reset', () {
     testWidgets(
       'Customer logout end-to-end: memanggil POST /auth/logout, redirect /login, blokir route privat, isolasi Akun A -> Akun B & tolak late response',

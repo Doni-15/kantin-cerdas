@@ -130,7 +130,7 @@ void main() {
         addTearDown(container.dispose);
         final ctrl = container.read(aiAssistantControllerProvider.notifier);
 
-        // Turn 1 succeeds and establishes conversationId
+        // Turn 1 berhasil dan menetapkan conversationId.
         expect(
           await ctrl.sendMessage('Halo Bow Wow', bearerToken: 'tok-1'),
           isTrue,
@@ -139,7 +139,7 @@ void main() {
         expect(convId, '88888888-8888-4888-8888-000000000001');
         final key1 = repo.calls.last.key;
 
-        // Turn 2 fails with network error -> retains key + conversationId!
+        // Turn 2 gagal karena error jaringan -> tetap simpan Idempotency-Key dan conversationId.
         repo.nextError = KcApiException.network();
         expect(
           await ctrl.sendMessage('Menu di bawah 15 ribu?', bearerToken: 'tok-1'),
@@ -153,7 +153,7 @@ void main() {
           isTrue,
         );
 
-        // Retry with timeout -> STILL reuses exact same Idempotency-Key!
+        // Percobaan ulang setelah timeout tetap memakai Idempotency-Key yang persis sama.
         repo.nextError = KcApiException.timeout();
         expect(
           await ctrl.sendMessage('Menu di bawah 15 ribu?', bearerToken: 'tok-1'),
@@ -162,7 +162,7 @@ void main() {
         expect(repo.calls.last.key, retryKey);
         expect(repo.calls.last.convId, convId);
 
-        // Third attempt succeeds -> sends exact same Idempotency-Key and clears pending retry
+        // Percobaan ketiga berhasil -> kirim Idempotency-Key yang sama lalu bersihkan state retry.
         expect(
           await ctrl.sendMessage('Menu di bawah 15 ribu?', bearerToken: 'tok-1'),
           isTrue,
@@ -185,7 +185,7 @@ void main() {
 
         expect(await ctrl.sendMessage('Halo', bearerToken: 'tok-1'), isTrue);
 
-        // 409 CONVERSATION_DELETED clears conversationId so next turn creates a new one
+        // 409 CONVERSATION_DELETED mengosongkan conversationId agar turn berikutnya membuat percakapan baru.
         repo.nextError = const KcApiException(
           statusCode: 409,
           code: 'CONVERSATION_DELETED',
@@ -198,7 +198,7 @@ void main() {
         );
         expect(ctrl.pendingIdempotencyKey, isNull);
 
-        // 429 AI_QUOTA_EXHAUSTED updates verifiedQuota immediately from error.details['quota']
+        // 429 AI_QUOTA_EXHAUSTED langsung memperbarui verifiedQuota dari error.details['quota'].
         repo.nextError = const KcApiException(
           statusCode: 429,
           code: 'AI_QUOTA_EXHAUSTED',

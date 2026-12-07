@@ -7,7 +7,7 @@ enum AiResponseStatus {
   final String wireValue;
 }
 
-/// Authoritative server-side daily token quota snapshot (`unit: 'tokens'`).
+/// Snapshot otoritatif kuota token harian dari sisi server (`unit: 'tokens'`).
 class AiTokenQuotaSnapshot {
   const AiTokenQuotaSnapshot({
     required this.jakartaDate,
@@ -71,7 +71,7 @@ class AiTokenQuotaSnapshot {
   };
 }
 
-/// User-visible token accounting for a single completed turn.
+/// Rincian akuntansi user-visible tokens untuk satu turn yang selesai.
 class AiTurnTokenUsage {
   const AiTurnTokenUsage({
     required this.userInputTokens,
@@ -102,7 +102,7 @@ class AiTurnTokenUsage {
   };
 }
 
-/// Provider-reported `usageMetadata` for a single Gemini invocation (separate from user quota).
+/// Metadata penggunaan (`usageMetadata`) dari provider untuk satu pemanggilan Gemini (terpisah dari kuota pengguna).
 class AiProviderUsageMetadata {
   const AiProviderUsageMetadata({
     this.promptTokenCount,
@@ -126,7 +126,7 @@ class AiProviderUsageMetadata {
 
   final int? promptTokenCount;
 
-  /// Subset of [promptTokenCount]; NEVER added again into total calculation.
+  /// Subset dari [promptTokenCount]; tidak pernah dijumlahkan ulang ke total.
   final int? cachedContentTokenCount;
   final int? candidatesTokenCount;
   final int? thoughtsTokenCount;
@@ -149,7 +149,7 @@ class AiProviderUsageMetadata {
           toolUsePromptTokenCount != null ||
           totalTokenCount != null);
 
-  /// Non-overlapping total token count.
+  /// Total jumlah token tanpa perhitungan ganda.
   int? get effectiveTotalTokens {
     if (missing) return null;
     if (totalTokenCount != null) return totalTokenCount;

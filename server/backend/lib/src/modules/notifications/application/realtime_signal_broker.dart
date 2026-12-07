@@ -17,12 +17,12 @@ class _SignalSubscriber {
   final void Function(RealtimeOrderSignal signal) onSignal;
 }
 
-/// Bridges persisted `order_realtime_signals` to:
-/// 1. Supabase Realtime HTTP Broadcast API (when configured/enabled)
-/// 2. Live authenticated Shelf SSE subscribers (strictly scoped per user/owner)
+/// Menghubungkan `order_realtime_signals` yang tersimpan ke:
+/// 1. Supabase Realtime HTTP Broadcast API (bila dikonfigurasi dan diaktifkan)
+/// 2. Subscriber SSE Shelf terautentikasi (terbatas ketat per pengguna/Owner)
 ///
-/// Lazy-polls ONLY while at least one SSE subscriber is connected so zero idle
-/// timers linger during automated tests or idle periods.
+/// Melakukan lazy-poll hanya saat ada minimal satu subscriber SSE aktif agar tidak
+/// menyisakan timer idle selama pengujian otomatis maupun periode tanpa koneksi.
 class RealtimeSignalBroker {
   RealtimeSignalBroker({
     required this._store,
@@ -40,7 +40,7 @@ class RealtimeSignalBroker {
 
   int get subscriberCount => _subscribers.length;
 
-  /// Registers a strictly user-scoped subscriber and returns an unsubscribe handle.
+  /// Mendaftarkan subscriber terbatas per pengguna dan mengembalikan handle unsubscribe.
   void Function() subscribe({
     required String userId,
     required bool isOwner,
@@ -63,8 +63,8 @@ class RealtimeSignalBroker {
     };
   }
 
-  /// Claims any unbroadcasted signals from DB, sends them to Supabase Broadcast
-  /// (when enabled), and fans out to matching in-process SSE subscribers.
+  /// Mengklaim sinyal yang belum disiarkan dari DB, mengirim ke Supabase Broadcast
+  /// (jika aktif), lalu meneruskannya ke subscriber SSE yang cocok dalam proses ini.
   Future<int> flushPendingSignals({DateTime? now}) async {
     if (_flushing) return 0;
     _flushing = true;
@@ -97,7 +97,7 @@ class RealtimeSignalBroker {
 
       return claimed.length;
     } catch (_) {
-      // Best-effort: SSE clients and mobile apps recover via cursor catch-up.
+      // Best-effort: klien SSE dan aplikasi mobile melakukan pemulihan via catch-up cursor.
       return 0;
     } finally {
       _flushing = false;

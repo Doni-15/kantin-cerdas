@@ -6,7 +6,7 @@ import 'package:kantin_cerdas/shared/widgets/kc_form_field.dart';
 import 'package:kantin_cerdas/shared/widgets/kc_primary_button.dart';
 import 'package:kantin_cerdas/theme/kc_theme_exports.dart';
 
-/// UI-AUTH-002A — Pendaftaran Langkah 1: Identitas (STATUS: DRAFT).
+/// UI-AUTH-002A — Pendaftaran Langkah 1: Identitas.
 ///
 /// Layar murni UI tanpa panggilan backend/HTTP/Supabase.
 /// Seluruh aksi dan state eksternal diekspos melalui constructor.

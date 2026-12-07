@@ -10,7 +10,7 @@ business_rule_refs: [ORDER-001, ORDER-003, ORDER-004, ORDER-011, ORDER-012, ORDE
 
 # UI-OWNER-006 — Detail Pesanan dan Tindakan Owner
 
-> **STATUS UI: DRAFT**. Ini spesifikasi perilaku/tampilan, BUKAN kode Flutter atau kontrak endpoint. Baca `../00_MULAI_DI_SINI.md`, `../shared/03_DESIGN_SYSTEM.md`, `../shared/06_STATES_LOADING_ERROR.md` dan file layar ini. Semua aturan bisnis LOCKED tetap berlaku terlepas dari status desain UI.
+> **STATUS UI: DRAFT**. Ini spesifikasi perilaku/tampilan, BUKAN kode Flutter atau kontrak endpoint. Baca `../../INDEX.md`, `../shared/03_DESIGN_SYSTEM.md`, `../shared/06_STATES_LOADING_ERROR.md` dan file layar ini. Semua aturan bisnis LOCKED tetap berlaku terlepas dari status desain UI.
 
 ## Tujuan dan akses
 Owner membaca snapshot order dan memilih tindakan tunggal yang sah pada state saat ini, dengan konfirmasi dan reason bila diperlukan.

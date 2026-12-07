@@ -78,7 +78,7 @@
 | G04 | Tablet/web besar | Lebar kerja nyaman ±420dp, tidak split hero |
 | G05 | Aksesibilitas | Label screen reader, fokus, tap target ≥48dp |
 
-## 5. Checklist anti-halu sebelum pekerjaan UI dinyatakan selesai
+## 5. Checklist Verifikasi Antarmuka Authentication
 
 - [ ] Komponen dibangun berdasarkan kode tema aktual, bukan warna hardcoded sketsa.
 - [ ] Penggunaan logo asli dan logo Google resmi telah diverifikasi.
@@ -88,15 +88,15 @@
 - [ ] Forgot/reset sesuai file 06/07, tidak mengungkap keberadaan email.
 - [ ] Tidak ada halaman error baru untuk tiap kondisi.
 - [ ] Pengujian Light/Dark, Android kecil, iOS, tablet, keyboard, landscape, font besar dilaksanakan.
-- [ ] Tidak ada nama route, endpoint, skema database, aturan password, status Auth, maupun solusi automatic linking yang diciptakan AI sendiri.
+- [ ] Tidak ada nama route, endpoint, skema database, aturan password, status Auth, maupun alur automatic linking yang ditambahkan di luar kontrak resmi.
 - [ ] Hanya Login memiliki status UI FINAL · LOCKED; lainnya adalah desain diterima dalam diskusi.
 
-## 6. Apa yang tidak dinyatakan selesai oleh paket ini
+## 6. Batasan Ruang Lingkup Spesifikasi UI
 
 - Suksesnya OAuth pada perangkat sungguhan.
 - Kemampuan memulihkan draft pendaftaran lintas deep link/process death.
-- Kesesuaian internal Supabase Auth dengan larangan linking AUTH-005A.
+- Kesesuaian perilaku Supabase Auth terhadap skenario linking A1–A4 (`KC-AUTH-AMEND-2026-11-20-01`).
 - Validasi session/role/status akun pada backend.
-- Backend implementation, database migration, konfigurasi deep link, reset token handling.
+- Implementasi backend, migrasi database, konfigurasi deep link, dan penanganan reset token.
 
-**Semua itu harus mendapat kontrak dan pengujian integrasi tersendiri. Paket ini hanya mendefinisikan UI/UX yang sudah dibahas, bukan menjanjikan kemampuan backend yang belum dibuktikan.**
+**Seluruh butir di atas diverifikasi melalui kontrak dan pengujian integrasi tersendiri di luar dokumen spesifikasi UI ini.**

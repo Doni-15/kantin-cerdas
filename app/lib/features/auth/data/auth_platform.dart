@@ -122,7 +122,7 @@ class AuthPlatform {
         finishCleanup: true,
       );
     } on MissingPluginException {
-      // No platform storage on this runtime.
+      // Tidak ada platform storage yang tersedia pada runtime ini.
     }
   }
 

@@ -11,7 +11,7 @@ import 'package:kantin_cerdas/theme/kc_theme_exports.dart';
 
 enum ProfileSettingsSection { editProfile, settings }
 
-/// UI-CUSTOMER-011 — Edit Profil dan Pengaturan Akun (STATUS: DRAFT).
+/// UI-CUSTOMER-011 — Edit Profil dan Pengaturan Akun.
 ///
 /// Mendukung bagian Edit Profil (nama + ganti foto dengan konfirmasi) dan
 /// bagian Pengaturan (tema Terang/Gelap/Sistem + info keamanan metode login).

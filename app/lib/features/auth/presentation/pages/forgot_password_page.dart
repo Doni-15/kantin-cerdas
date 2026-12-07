@@ -4,7 +4,7 @@ import 'package:kantin_cerdas/shared/widgets/kc_form_field.dart';
 import 'package:kantin_cerdas/shared/widgets/kc_primary_button.dart';
 import 'package:kantin_cerdas/theme/kc_theme_exports.dart';
 
-/// UI-AUTH-004A — Lupa Password / Permintaan Tautan Reset (STATUS: DRAFT).
+/// UI-AUTH-004A — Lupa Password / Permintaan Tautan Reset.
 ///
 /// Menampilkan pesan konfirmasi netral tanpa membocorkan keberadaan email.
 class ForgotPasswordPage extends StatefulWidget {

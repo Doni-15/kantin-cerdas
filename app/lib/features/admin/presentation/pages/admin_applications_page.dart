@@ -7,7 +7,7 @@ import 'package:kantin_cerdas/shared/widgets/kc_loading_state.dart';
 import 'package:kantin_cerdas/shared/widgets/kc_status_text.dart';
 import 'package:kantin_cerdas/theme/kc_theme_exports.dart';
 
-/// UI-ADMIN-002 — Daftar Pengajuan Owner (STATUS: DRAFT).
+/// UI-ADMIN-002 — Daftar Pengajuan Owner.
 ///
 /// Header tunggal `Pengajuan`, 2 tab (`Menunggu` dan `Riwayat`), baris bersih
 /// pemohon + nama rencana kantin + status (tanpa tombol Setujui/Tolak di baris).

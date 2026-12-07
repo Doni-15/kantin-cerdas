@@ -7,8 +7,8 @@ import 'package:kantin_cerdas_backend/src/modules/notifications/domain/notificat
 import 'package:kantin_cerdas_backend/src/modules/notifications/domain/notification_models.dart';
 import 'package:shelf/shelf.dart';
 
-/// Authenticated Server-Sent Events (SSE) real-time stream with continuous
-/// session re-validation and topic-rotation detection (R2, RT-TECH-003, RT-TECH-005).
+/// Stream realtime Server-Sent Events (SSE) terautentikasi dengan revalidasi sesi
+/// berkala serta deteksi rotasi topik (`R2`, `RT-TECH-003`, `RT-TECH-005`).
 Future<Response> openRealtimeSseStream({
   required AuthGateway auth,
   required NotificationsService service,
@@ -112,7 +112,7 @@ Future<Response> openRealtimeSseStream({
         shutdown();
       }
     } catch (_) {
-      // Transient store outage: keep stream alive until next check.
+      // Gangguan store sementara: pertahankan stream tetap hidup hingga pemeriksaan berikutnya.
     } finally {
       rechecking = false;
     }

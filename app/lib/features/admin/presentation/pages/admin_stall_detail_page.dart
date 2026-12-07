@@ -4,7 +4,7 @@ import 'package:kantin_cerdas/features/admin/application/admin_state.dart';
 import 'package:kantin_cerdas/shared/widgets/kc_status_text.dart';
 import 'package:kantin_cerdas/theme/kc_theme_exports.dart';
 
-/// UI-ADMIN-004 — Detail Kantin Read-Only (STATUS: DRAFT).
+/// UI-ADMIN-004 — Detail Kantin Read-Only.
 ///
 /// Menampilkan informasi dasar kantin dengan penanda jelas
 /// **"Hanya dapat dilihat oleh Admin"**. DILARANG ada tombol edit, buka/tutup,

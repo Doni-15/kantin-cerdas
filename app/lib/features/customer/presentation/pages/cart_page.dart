@@ -9,7 +9,7 @@ import 'package:kantin_cerdas/shared/widgets/kc_loading_state.dart';
 import 'package:kantin_cerdas/shared/widgets/kc_status_text.dart';
 import 'package:kantin_cerdas/theme/kc_theme_exports.dart';
 
-/// UI-CUSTOMER-004 — Keranjang Satu Kantin (STATUS: DRAFT).
+/// UI-CUSTOMER-004 — Keranjang Satu Kantin.
 ///
 /// Menampilkan identitas 1 kantin sekali di atas, item + qty + catatan per item,
 /// catatan umum pesanan terpisah, serta peringatan item Habis/Diarsipkan/harga

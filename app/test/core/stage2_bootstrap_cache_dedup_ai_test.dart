@@ -175,7 +175,7 @@ Map<String, Object?> _sessionJson({
   'account': _accountJson(id: id, role: role, hasPhoto: hasPhoto),
 };
 
-// Minimal valid 1x1 PNG bytes for MemoryImage tests.
+// Byte PNG 1x1 valid minimal untuk pengujian MemoryImage.
 final Uint8List _samplePngA = Uint8List.fromList(const <int>[
   0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A, 0x00, 0x00, 0x00, 0x0D, //
   0x49, 0x48, 0x44, 0x52, 0x00, 0x00, 0x00, 0x01, 0x00, 0x00, 0x00, 0x01,
@@ -192,9 +192,7 @@ void main() {
     FlutterSecureStorage.setMockInitialValues({});
   });
 
-  // ===========================================================================
-  // 1. In-Flight Request Deduplication (Temuan 01)
-  // ===========================================================================
+  // 1. Deduplikasi Request In-Flight
   group('Tahap 2 — In-Flight Request Deduplication', () {
     test(
       '2 pemanggilan paralel GET /v1/customer/orders?scope=active hanya mengirim 1 HTTP request',
@@ -255,9 +253,7 @@ void main() {
     );
   });
 
-  // ===========================================================================
-  // 2. Per-Account Media Cache & AI Chat History Isolation (Temuan 01 & 03)
-  // ===========================================================================
+  // 2. Isolasi Cache Media dan Riwayat Chat AI per Akun
   group('Tahap 2 — Isolasi Cache Foto Profil & Riwayat Chat AI Per Akun', () {
     test(
       'foto profil di-cache per userId, tidak diunduh ulang saat refresh token, dan dibersihkan total saat logout -> login akun berbeda',
@@ -573,9 +569,7 @@ void main() {
     );
   });
 
-  // ===========================================================================
-  // 3. Initial Loading Screen (`AppLoadingScreen`) & Two-Phase Bootstrap (Temuan 04)
-  // ===========================================================================
+  // 3. Layar Pemuatan Awal (`AppLoadingScreen`) dan Bootstrap Dua Tahap
   group('Tahap 2 — AppLoadingScreen & Two-Phase Bootstrap', () {
     testWidgets(
       'unauthenticated: tahan AppLoadingScreen minimal 1 detik, 0 panggilan endpoint terproteksi, lalu redirect ke Login',

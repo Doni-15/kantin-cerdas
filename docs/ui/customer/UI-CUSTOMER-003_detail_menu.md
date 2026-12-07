@@ -10,7 +10,7 @@ business_rule_refs: [ORDER-009, ORDER-010, ORDER-005, OWNER-005, CUSTOMER-002]
 
 # UI-CUSTOMER-003 — Detail Menu
 
-> **STATUS UI: DRAFT**. Ini spesifikasi perilaku/tampilan, BUKAN kode Flutter atau kontrak endpoint. Baca `../00_MULAI_DI_SINI.md`, `../shared/03_DESIGN_SYSTEM.md`, `../shared/06_STATES_LOADING_ERROR.md` dan file layar ini. Semua aturan bisnis LOCKED tetap berlaku terlepas dari status desain UI.
+> **STATUS UI: DRAFT**. Ini spesifikasi perilaku/tampilan, BUKAN kode Flutter atau kontrak endpoint. Baca `../../INDEX.md`, `../shared/03_DESIGN_SYSTEM.md`, `../shared/06_STATES_LOADING_ERROR.md` dan file layar ini. Semua aturan bisnis LOCKED tetap berlaku terlepas dari status desain UI.
 
 ## Tujuan dan akses
 Menyediakan informasi lengkap dan opsi jumlah/catatan item sebelum ditambahkan ke keranjang. Visual sudah dibahas, belum secara eksplisit LOCKED.

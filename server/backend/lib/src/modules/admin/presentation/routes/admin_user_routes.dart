@@ -10,7 +10,7 @@ void registerAdminUserRoutes(
   Router router, {
   required AdminRouteContext context,
 }) {
-  // User Oversight & Activate/Deactivate (ADMIN-003, ADMIN-003A, ADMIN-005).
+  // Pengawasan pengguna serta aktivasi dan penonaktifan akun (ADMIN-003, ADMIN-003A, ADMIN-005).
   router.get('/users', (Request request) async {
     final admin = await context.requireAdmin(request);
     final query = request.url.queryParameters;

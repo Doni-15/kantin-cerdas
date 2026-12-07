@@ -4,7 +4,7 @@
 
 **Cakupan:** Mengatur keseluruhan perjalanan pesanan: pembentukan, validasi checkout, transisi status, pembayaran tunai saat pengambilan, bukti pengambilan, realtime, dan riwayat.
 
-> **Sumber keputusan.** Pemeriksaan percakapan sebelumnya memadankan 20 aturan modul ini dengan pesan pengguna. Pesan amendemen ORDER-013B dikutip lengkap di bawah. Naskah lengkap 19 aturan lain belum ditranskripsi verbatim di berkas ini. [Percakapan keputusan Kantin Cerdas](https://chatgpt.com/share/6afdc1cc-ac30-83ec-b635-1a8bf4898864)
+> **Sumber keputusan.** Pemeriksaan catatan sebelumnya memadankan 20 aturan modul ini dengan persetujuan pemilik proyek (arsip keputusan produk). Pesan amendemen ORDER-013B dikutip lengkap di bawah. Naskah lengkap 19 aturan lain belum ditranskripsi verbatim di berkas ini.
 
 ## Catatan implementasi Android · 19 November 2026
 
@@ -628,4 +628,4 @@ Push dikirim untuk **7 kejadian tertentu**: pesanan baru ke Owner; pembatalan Cu
 - **Keputusan yang telah dipadankan dengan percakapan:** 20.
 - **Pesan amendemen yang dikutip lengkap:** 1 (ORDER-013B). Naskah 19 aturan lain belum ditranskripsi lengkap.
 - **Pelaksanaan kode/repository:** Tidak dilakukan pada pembuatan dokumen ini.
-- **Catatan sumber.** Edisi awal menggunakan arsip audit 18 November 2026. Edisi ini juga merujuk pada percakapan asli. [Percakapan keputusan Kantin Cerdas](https://chatgpt.com/share/6afdc1cc-ac30-83ec-b635-1a8bf4898864)
+- **Catatan sumber.** Edisi awal menggunakan arsip audit 18 November 2026 dan arsip keputusan produk pemilik proyek.

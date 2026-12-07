@@ -1,8 +1,8 @@
 import 'package:kantin_cerdas_backend/src/core/config/env_config.dart';
 import 'package:kantin_cerdas_backend/src/core/config/env_parsers.dart';
 
-/// Environment-only configuration for Realtime & FCM push notifications.
-/// Reads environment variable names strictly without embedding any secret values.
+/// Konfigurasi berbasis environment untuk notifikasi Realtime dan push FCM.
+/// Hanya membaca nama variabel lingkungan tanpa menyematkan nilai secret.
 class NotificationsConfig {
   const NotificationsConfig({
     required this.fcmEnabled,

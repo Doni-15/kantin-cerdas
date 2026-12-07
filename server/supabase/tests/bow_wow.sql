@@ -1,29 +1,26 @@
--- Comprehensive PostgreSQL verification suite for Bow Wow AI Assistant.
--- Covers:
---   - REV-003 / FINAL-003: Effective privilege audit (pg_class, pg_proc, pg_auth_members,
---     PUBLIC inheritance), direct ai_reader penetration, future table isolation,
---     RESET ROLE escalation prevention, and actual SQLSTATE 57014 statement_timeout proof.
---   - REV-007: All 4 static parameterized read-only tool RPCs over all 4 ai_context views.
---   - REV-001 / REV-002 / FINAL-001 / FINAL-002: Idempotency-first claim & replay (including
---     replay when provider disabled / quota exhausted), lightweight preflight, durable
---     pre-dispatch invocation accounting, unmeasured liability on crash/timeout,
---     no double-counting, exact remaining quota boundary, accounting mismatch guard,
---     cross-midnight Asia/Jakarta reconciliation, and stale claim_token fencing.
---   - REV-004 / FINAL-004 / FINAL-005 / PRIV-DEC-01..02: Single active turn per conversation,
---     truthful hard-delete + snapshot scrubbing + tombstone replay refusal, mid-flight delete
---     fencing, 30-day message retention & 24h snapshot purge, cross-user isolation, and
---     Owner-in-Customer-mode single canonical quota entitlement.
+-- Suite verifikasi PostgreSQL menyeluruh untuk asisten AI Bow Wow.
+-- Mencakup:
+--   - Audit privilege efektif (pg_class, pg_proc, pg_auth_members, pewarisan PUBLIC),
+--     uji penetrasi langsung role ai_reader, isolasi tabel baru (SEC-027), pencegahan
+--     eskalasi RESET ROLE, dan pembuktian SQLSTATE 57014 statement_timeout.
+--   - Keempat RPC retrieval read-only terparameterisasi di atas 4 view ai_context.
+--   - Klaim & replay idempotency-first (termasuk saat provider nonaktif / kuota habis),
+--     preflight ringan, pencatatan pemanggilan provider pra-kirim, liabilitas konservatif
+--     saat crash/timeout, anti double-counting, batas kuota eksak (TOK-017), guard selisih
+--     akuntansi, rekonsiliasi lintas tengah malam Asia/Jakarta, dan fencing claim_token lama.
+--   - Satu active turn per percakapan, hard-delete + scrubbing snapshot + penolakan replay
+--     tombstone, fencing hapus saat in-flight, retensi pesan 30 hari (PRIV-DEC-01) &
+--     kedaluwarsa snapshot 24 jam (PRIV-DEC-02), isolasi lintas pengguna (SEC-003/004),
+--     dan satu kuota kanonis bagi Owner dalam mode Customer.
 begin;
 
--- =============================================================================
--- 1. Effective Privilege & Role Membership Audit (REV-003, FINAL-003)
--- =============================================================================
+-- 1. Audit Privilege Efektif dan Keanggotaan Role
 do $$
 declare
   v_bad text;
   v_count integer;
 begin
-  -- ai_reader must be NOLOGIN, NOINHERIT, NOBYPASSRLS, NOSUPERUSER, NOCREATEDB, NOCREATEROLE.
+  -- ai_reader wajib NOLOGIN, NOINHERIT, NOBYPASSRLS, NOSUPERUSER, NOCREATEDB, NOCREATEROLE.
   if not exists (
     select 1 from pg_roles
     where rolname = 'ai_reader'
@@ -37,7 +34,7 @@ begin
     raise exception 'ai_reader role attributes violate least-privilege policy';
   end if;
 
-  -- ai_reader must belong to ZERO other roles (no inherited privileges or SET ROLE target).
+  -- ai_reader tidak boleh menjadi anggota role lain (tanpa hak warisan atau target SET ROLE).
   select count(*) into v_count
   from pg_auth_members m
   join pg_roles r on r.oid = m.member
@@ -46,8 +43,8 @@ begin
     raise exception 'ai_reader has unexpected role memberships: %', v_count;
   end if;
 
-  -- Enumerate EVERY table/view in public, auth, storage, ai_context:
-  -- ai_reader may have SELECT ONLY on the 4 allowlisted ai_context views, and ZERO DML anywhere.
+  -- Periksa seluruh tabel/view pada public, auth, storage, dan ai_context:
+  -- ai_reader hanya boleh memiliki SELECT pada 4 view ai_context terotorisasi, tanpa DML apa pun.
   select string_agg(n.nspname || '.' || c.relname, ', ')
   into v_bad
   from pg_class c
@@ -71,8 +68,8 @@ begin
     raise exception 'ai_reader has unauthorized relation privileges on: %', v_bad;
   end if;
 
-  -- ai_reader must have ZERO EXECUTE privilege on ANY kc_* or auth/storage function
-  -- (catches PUBLIC default EXECUTE leaks as well as direct grants).
+  -- ai_reader tidak boleh memiliki hak EXECUTE pada fungsi kc_* maupun auth/storage mana pun
+  -- (termasuk kebocoran default EXECUTE pada PUBLIC maupun grant langsung).
   select string_agg(n.nspname || '.' || p.proname, ', ')
   into v_bad
   from pg_proc p
@@ -84,7 +81,7 @@ begin
     raise exception 'ai_reader has unauthorized EXECUTE on functions: %', v_bad;
   end if;
 
-  -- anon and authenticated must have ZERO access to ai_context, new AI tables, and new AI RPCs.
+  -- anon dan authenticated tidak boleh mengakses ai_context, tabel AI baru, maupun RPC AI baru.
   if has_schema_privilege('anon', 'ai_context', 'USAGE')
      or has_schema_privilege('authenticated', 'ai_context', 'USAGE') then
     raise exception 'anon/authenticated must not have USAGE on ai_context';
@@ -122,7 +119,7 @@ begin
     raise exception 'anon/authenticated has unauthorized EXECUTE on AI RPCs: %', v_bad;
   end if;
 
-  -- Verify all 4 tool RPCs are SECURITY DEFINER, STABLE, owned by ai_reader, with search_path='' and statement_timeout=5000.
+  -- Pastikan seluruh 4 tool RPC bersifat SECURITY DEFINER, STABLE, dimiliki ai_reader, dengan search_path='' dan statement_timeout=5000.
   select count(*) into v_count
   from pg_proc p
   join pg_namespace n on n.oid = p.pronamespace
@@ -151,14 +148,14 @@ begin
 end;
 $$;
 
--- Create a future secret table to verify SEC-027 (no automatic access to newly added data).
+-- Buat tabel rahasia masa depan untuk membuktikan SEC-027 (tidak ada akses otomatis ke tabel baru).
 create table public.future_secret_table (
   id integer primary key,
   secret_value text not null
 );
 insert into public.future_secret_table values (1, 'SENTINEL_FUTURE_SECRET_999');
 
--- Direct penetration tests under actual ROLE ai_reader.
+-- Uji penetrasi langsung menggunakan ROLE ai_reader aktual.
 do $$
 declare
   v_denied boolean;
@@ -202,9 +199,9 @@ begin
 end;
 $$;
 
--- Verify role-level timeout config + RESET ROLE prevention inside SECURITY DEFINER ai_reader function,
--- and test actual SQLSTATE 57014 query_canceled via PostgREST-style hoisted SET LOCAL statement_timeout
--- (because PostgreSQL only arms the statement_timeout timer at top-level statement boundaries).
+-- Verifikasi konfigurasi timeout level role + pencegahan RESET ROLE di dalam fungsi SECURITY DEFINER ai_reader,
+-- serta uji SQLSTATE 57014 query_canceled aktual melalui SET LOCAL statement_timeout bergaya PostgREST
+-- (karena PostgreSQL hanya mengaktifkan timer statement_timeout pada batas statement top-level).
 create function public._kc_ai_test_timeout_probe()
 returns text
 language plpgsql
@@ -243,9 +240,7 @@ alter function public._kc_ai_test_escalation_probe() owner to ai_reader;
 revoke all on function public._kc_ai_test_escalation_probe() from public, anon, authenticated;
 grant execute on function public._kc_ai_test_escalation_probe() to service_role;
 
--- =============================================================================
--- 2. Seed Synthetic Users & Catalog Fixtures
--- =============================================================================
+-- 2. Siapkan Pengguna Sintetis dan Fixture Katalog
 insert into auth.users (id, email, encrypted_password, email_confirmed_at, raw_app_meta_data, raw_user_meta_data) values
   ('00000000-0000-0000-0000-00000000c001', 'sentinel-cust1@private.test', 'HASH_SENTINEL_1', now(), '{"provider":"email"}', '{"display_name":"Cust One"}'),
   ('00000000-0000-0000-0000-00000000c002', 'sentinel-cust2@private.test', 'HASH_SENTINEL_2', now(), '{"provider":"email"}', '{"display_name":"Cust Two"}'),
@@ -256,7 +251,7 @@ insert into auth.users (id, email, encrypted_password, email_confirmed_at, raw_a
 
 set local role service_role;
 
--- Run execution-identity, timeout GUC visibility & escalation probes as service_role.
+-- Jalankan probe identitas eksekusi, visibilitas GUC timeout, dan anti-eskalasi sebagai service_role.
 do $$
 declare
   v_timeout_setting text;
@@ -279,9 +274,7 @@ begin
 end;
 $$;
 
--- =============================================================================
--- 3. Tool RPCs, Accounting, Idempotency, Fencing, Retention & Cross-Midnight Suite
--- =============================================================================
+-- 3. Suite Tool RPC, Akuntansi, Idempotency, Fencing, Retensi, dan Lintas Tengah Malam
 do $$
 declare
   v_cust1 constant uuid := '00000000-0000-0000-0000-00000000c001';
@@ -322,7 +315,7 @@ declare
   v_t_25h_later constant timestamptz := '2026-12-09T06:00:00Z'; -- 25 hours after v_t_day2
   v_t_31d_later constant timestamptz := '2027-01-08T06:00:00Z'; -- 31 days after v_t_day2
 begin
-  -- Seed Stall 1 (published, open, schedule set)
+  -- Siapkan Kantin 1 (terbit, buka, jadwal terisi).
   perform public.kc_owner_create_stall(v_own1, 'Kantin Nusantara', 'USU', 'Blok A', 'Masakan rumahan', 8);
   select id into v_stall1 from public.catalog_stalls where owner_id = v_own1;
   select id into v_cat1_food from public.owner_menu_categories where stall_id = v_stall1 and name = 'Makanan';
@@ -345,7 +338,7 @@ begin
     {"day_of_week":7,"is_open_day":false,"open_time":null,"close_time":null}
   ]'::jsonb);
 
-  -- Seed Stall 2 (published, open, tie price 5000)
+  -- Siapkan Kantin 2 (terbit, buka, harga imbang 5000).
   perform public.kc_owner_create_stall(v_own2, 'Kedai Soto Berkah', 'USU', 'Blok B', 'Soto hangat', 12);
   select id into v_stall2 from public.catalog_stalls where owner_id = v_own2;
   select id into v_cat2_food from public.owner_menu_categories where stall_id = v_stall2 and name = 'Makanan';
@@ -354,11 +347,11 @@ begin
   perform public.kc_owner_publish_stall(v_own2);
   perform public.kc_owner_set_stall_open(v_own2, true);
 
-  -- Seed Stall 3 (UNLISTED - must never appear in any tool!)
+  -- Siapkan Kantin 3 (belum terbit — tidak boleh muncul di tool mana pun).
   perform public.kc_owner_create_stall(v_own3, 'Kantin Belum Terbit', 'USU', 'Blok Z', 'Rahasia draft', 5);
 
-  -- A. Tool RPC assertions
-  -- Global cheapest ranking with tie_count = 2 (Es Teh Manis 5000 + Air Mineral Dingin 5000; archived 3000 excluded!).
+  -- A. Assertion Tool RPC
+  -- Peringkat termurah global dengan tie_count = 2 (Es Teh Manis 5000 + Air Mineral Dingin 5000; arsip 3000 dikecualikan).
   v_res := public.kc_ai_tool_query_menu_items(p_sort_by => 'price_asc', p_limit => 5);
   if (v_res->>'total_matching')::integer <> 5
      or (v_res->>'top_tie_count')::integer <> 2
@@ -367,19 +360,19 @@ begin
     raise exception 'Unexpected global cheapest ranking: %', v_res;
   end if;
 
-  -- Word-boundary exclude_terms ('mi' excludes 'Mi Goreng Spesial' WITHOUT excluding 'Minuman' category!).
+  -- Word-boundary exclude_terms ('mi' mengecualikan 'Mi Goreng Spesial' tanpa mengecualikan kategori 'Minuman').
   v_res := public.kc_ai_tool_query_menu_items(p_exclude_terms => array['mi'], p_sort_by => 'price_asc');
   if (v_res->>'total_matching')::integer <> 4 then
     raise exception 'Expected 4 items when excluding word "mi" (keeping Minuman), got %', v_res;
   end if;
 
-  -- Exclude stall name ("Dari kantin lain aja")
+  -- Pengecualian berdasarkan nama kantin ("Dari kantin lain aja").
   v_res := public.kc_ai_tool_query_menu_items(p_exclude_stall_names => array['Kantin Nusantara']);
   if (v_res->>'total_matching')::integer <> 2 then
     raise exception 'Expected 2 items excluding Kantin Nusantara, got %', v_res;
   end if;
 
-  -- Query stalls with schedules & categories; unlisted stall must be excluded & no owner_id/email exposed.
+  -- Query kantin beserta jadwal dan kategori; kantin belum terbit dikecualikan dan tanpa owner_id/email.
   v_res := public.kc_ai_tool_query_stalls(p_include_schedules => true, p_include_categories => true);
   if (v_res->>'total_matching')::integer <> 2
      or jsonb_array_length(v_res->'items'->0->'schedules') <> 7
@@ -388,7 +381,7 @@ begin
     raise exception 'Unexpected query_stalls result or leak: %', v_res;
   end if;
 
-  -- Aggregate catalog exact counts (stalls & menu_items).
+  -- Hitungan agregasi katalog eksak (stalls dan menu_items).
   v_res := public.kc_ai_tool_aggregate_catalog(p_entity => 'stalls');
   if (v_res->>'total_count')::integer <> 2 or (v_res->>'accepting_orders_count')::integer <> 2 then
     raise exception 'Unexpected stall aggregate: %', v_res;
@@ -398,13 +391,13 @@ begin
     raise exception 'Unexpected menu aggregate: %', v_res;
   end if;
 
-  -- get_menu_items_by_ids excludes archived/unlisted IDs cleanly into missing_ids.
+  -- get_menu_items_by_ids memasukkan ID arsip/belum terbit ke missing_ids secara bersih.
   v_res := public.kc_ai_tool_get_menu_items_by_ids(array[v_m_nasi, v_m_archived]);
   if jsonb_array_length(v_res->'items') <> 1 or jsonb_array_length(v_res->'missing_ids') <> 1 then
     raise exception 'Expected 1 valid and 1 missing menu ID, got %', v_res;
   end if;
 
-  -- B. Role authorization check: Admin rejected, Owner in Customer mode allowed with single canonical quota (FINAL-005).
+  -- B. Otorisasi role: Admin ditolak, Owner dalam mode Customer diizinkan dengan satu kuota kanonis.
   begin
     perform public.kc_ai_get_token_quota_status(v_admin, null, 100000, v_t0);
     raise exception 'Expected KC_AI_CUSTOMER_REQUIRED for Admin';
@@ -418,7 +411,7 @@ begin
     raise exception 'Expected default 4000 token policy for Owner in Customer mode, got %', v_quota;
   end if;
 
-  -- C. Lightweight quota preflight blocks BEFORE creating conversation when project cap = 0 (FINAL-001).
+  -- C. Preflight kuota ringan memblokir sebelum membuat percakapan saat batas proyek = 0.
   v_claim1 := public.kc_ai_lookup_or_claim_chat_turn(
     v_cust1, 'idem-preflight-0001', repeat('a', 64), null, true, 4000, 0, 1024, 90, 20, v_t0
   );
@@ -429,7 +422,7 @@ begin
     raise exception 'Preflight rejection must not create an orphan conversation';
   end if;
 
-  -- D. Cross-midnight full lifecycle: claim & reserve at 23:59:50 WIB (Day 1), settle at 00:00:05 WIB (Day 2) (REV-002).
+  -- D. Siklus penuh lintas tengah malam: klaim & reservasi pukul 23:59:50 WIB (Hari 1), settle pukul 00:00:05 WIB (Hari 2).
   v_claim1 := public.kc_ai_lookup_or_claim_chat_turn(
     v_cust1, 'idem-midnight-0001', repeat('b', 64), null, true, 4000, 100000, 1024, 90, 20, v_t0
   );
@@ -439,7 +432,7 @@ begin
   v_conv1 := (v_claim1->>'conversation_id')::uuid;
   v_ct1 := (v_claim1->>'claim_token')::uuid;
 
-  -- Concurrent different key on SAME conversation must be rejected with conversation_busy (REV-004).
+  -- Key berbeda secara bersamaan pada percakapan sama wajib ditolak dengan conversation_busy.
   v_claim2 := public.kc_ai_lookup_or_claim_chat_turn(
     v_cust1, 'idem-midnight-0002', repeat('c', 64), v_conv1, true, 4000, 100000, 1024, 90, 20, v_t0
   );
@@ -447,7 +440,7 @@ begin
     raise exception 'Expected conversation_busy for concurrent turn on same conversation, got %', v_claim2;
   end if;
 
-  -- Same key while claimed returns in_progress; different hash returns idempotency_conflict (REV-001).
+  -- Key sama saat masih diklaim mengembalikan in_progress; hash berbeda mengembalikan idempotency_conflict.
   v_claim2 := public.kc_ai_lookup_or_claim_chat_turn(
     v_cust1, 'idem-midnight-0001', repeat('b', 64), null, true, 4000, 100000, 1024, 90, 20, v_t0
   );
@@ -461,7 +454,7 @@ begin
     raise exception 'Expected idempotency_conflict on hash mismatch, got %', v_claim2;
   end if;
 
-  -- Reserve user tokens on Day 1 (20 input + 1024 max output = 1044 reserved).
+  -- Reservasi token pengguna pada Hari 1 (20 input + 1024 max output = 1044 dicadangkan).
   v_budget1 := public.kc_ai_reserve_turn_budget(
     v_cust1, 'idem-midnight-0001', v_ct1, 'gemini-3.5-flash-lite', 20, 4000, 100000, 1024, 90, v_t0
   );
@@ -470,7 +463,7 @@ begin
   end if;
   v_rid1 := (v_budget1->>'reservation_id')::uuid;
 
-  -- Durable pre-dispatch provider invocation (FINAL-001): begin -> complete measured (no double-count!).
+  -- Pencatatan pemanggilan provider pra-kirim persisten: begin -> complete terukur tanpa perhitungan ganda.
   v_inv1 := public.kc_ai_begin_provider_invocation(
     v_cust1, v_rid1, v_ct1, 1, 'generate_content', 'gemini-3.5-flash-lite', 2500, 100000, v_t0
   );
@@ -481,13 +474,13 @@ begin
     v_cust1, (v_inv1->>'invocation_id')::uuid, 'completed_measured', 'gemini-3.5-flash-lite-001',
     1200, 300, 180, 90, 0, 1470, 420, null, v_t_after_midnight
   );
-  -- Duplicate completion call must be an idempotent no-op (no double count).
+  -- Pemanggilan complete duplikat bersifat idempotent no-op (tanpa perhitungan ganda).
   perform public.kc_ai_complete_provider_invocation(
     v_cust1, (v_inv1->>'invocation_id')::uuid, 'completed_measured', 'gemini-3.5-flash-lite-001',
     1200, 300, 180, 90, 0, 1470, 420, null, v_t_after_midnight
   );
 
-  -- Settle at 00:00:05 WIB (Day 2): user billed 20 + 80 = 100 on Day 1; Day 2 remains 4000/4000!
+  -- Settle pukul 00:00:05 WIB (Hari 2): pengguna ditagih 20 + 80 = 100 pada Hari 1; Hari 2 tetap 4000/4000.
   v_settle1 := public.kc_ai_settle_chat_turn(
     v_cust1, v_rid1, v_ct1, 'Halo Bow Wow', 'Halo! Ada yang bisa kubantu?', '[]'::jsonb,
     80, 1, 1, 4000, 100000, v_t_after_midnight
@@ -503,7 +496,7 @@ begin
     raise exception 'Day 1 dual accounting reconciliation failed';
   end if;
 
-  -- E. Settled replay MUST succeed even when provider_ready = false AND user quota = 0 (REV-001 #10)!
+  -- E. Replay hasil settled wajib tetap berhasil meski provider_ready = false dan kuota pengguna = 0.
   v_claim2 := public.kc_ai_lookup_or_claim_chat_turn(
     v_cust1, 'idem-midnight-0001', repeat('b', 64), null, false, 0, 0, 1024, 90, 20, v_t_after_midnight
   );
@@ -512,7 +505,7 @@ begin
     raise exception 'Expected settled replay even with provider disabled & 0 quota, got %', v_claim2;
   end if;
 
-  -- F. Cross-user conversation isolation (SEC-003, SEC-004): cust2 cannot read or claim cust1's conversation.
+  -- F. Isolasi percakapan lintas pengguna (SEC-003, SEC-004): cust2 tidak dapat membaca atau mengklaim percakapan cust1.
   begin
     perform public.kc_ai_get_conversation_messages(v_cust2, v_conv1, 20, null, v_t_day2);
     raise exception 'Expected KC_AI_CONVERSATION_NOT_FOUND for cross-user read';
@@ -528,7 +521,7 @@ begin
     raise exception 'Expected conversation_not_found for cross-user claim, got %', v_claim2;
   end if;
 
-  -- G. Crash recovery (FINAL-001, TOK-021, TOK-022): unreconciled potentially_dispatched invocation becomes conservative liability!
+  -- G. Pemulihan crash (TOK-021, TOK-022): pemanggilan potentially_dispatched tak terekonsiliasi menjadi liabilitas konservatif.
   v_claim1 := public.kc_ai_lookup_or_claim_chat_turn(
     v_cust2, 'idem-crash-000001', repeat('e', 64), null, true, 4000, 100000, 1024, 90, 20, v_t_day2
   );
@@ -540,21 +533,21 @@ begin
   v_inv2 := public.kc_ai_begin_provider_invocation(
     v_cust2, v_rid1, v_ct1, 1, 'generate_content', 'gemini-3.5-flash-lite', 3000, 100000, v_t_day2
   );
-  -- Simulate process crash: 120 seconds pass without completion -> reclaim runs!
+  -- Simulasi crash proses: 120 detik berlalu tanpa penyelesaian -> proses reclaim berjalan.
   v_res := public.kc_ai_reclaim_expired_reservations(v_cust2, '2026-12-08', v_t_day2 + interval '120 seconds');
   if (v_res->>'reclaimed_reservations')::integer <> 1
      or (v_res->>'reclaimed_user_tokens')::bigint <> 1074
      or (v_res->>'added_unmeasured_liability')::bigint <> 3000 then
     raise exception 'Unexpected crash reclaim result: %', v_res;
   end if;
-  -- Stale worker waking up late must be fenced (0 user deduction, 0 messages added).
+  -- Worker lama yang bangun terlambat wajib diblokir pagar claim_token (0 pemotongan, 0 pesan baru).
   v_settle1 := public.kc_ai_settle_chat_turn(
     v_cust2, v_rid1, v_ct1, 'Late msg', 'Late reply', '[]'::jsonb, 10, 0, 1, 4000, 100000, v_t_day2 + interval '125 seconds'
   );
   if (v_settle1->>'settled')::boolean or (v_settle1->>'reason') <> 'stale_claim_fenced' then
     raise exception 'Expected stale_claim_fenced for expired worker, got %', v_settle1;
   end if;
-  -- Retry with SAME key after failure reuses bound_conversation_id (no duplicate conversation!).
+  -- Retry dengan key sama setelah gagal memakai kembali bound_conversation_id tanpa duplikasi percakapan.
   v_claim2 := public.kc_ai_lookup_or_claim_chat_turn(
     v_cust2, 'idem-crash-000001', repeat('e', 64), null, true, 4000, 100000, 1024, 90, 20, v_t_day2 + interval '130 seconds'
   );
@@ -566,13 +559,13 @@ begin
     v_cust2, 'idem-crash-000001', (v_claim2->>'claim_token')::uuid, null, 'cleanup', 4000, 100000, v_t_day2 + interval '131 seconds'
   );
 
-  -- H. Truthful Hard-Delete + Tombstone Replay Refusal (FINAL-004) + Mid-Flight Delete Fencing!
+  -- H. Hard-Delete + Penolakan Replay Tombstone + Fencing Hapus Saat In-Flight.
   v_res := public.kc_ai_delete_conversation_history(v_cust1, v_conv1, v_t_day2);
   if (v_res->>'deleted_messages')::integer <> 2
      or (v_res->>'scrubbed_snapshots')::integer <> 1 then
     raise exception 'Expected hard delete of 2 messages and 1 snapshot scrub, got %', v_res;
   end if;
-  -- Replaying settled key after user deletion MUST NOT re-execute, MUST return settled_snapshot_unavailable!
+  -- Mengulang key settled setelah percakapan dihapus tidak boleh mengeksekusi ulang dan wajib mengembalikan settled_snapshot_unavailable.
   v_claim2 := public.kc_ai_lookup_or_claim_chat_turn(
     v_cust1, 'idem-midnight-0001', repeat('b', 64), null, true, 4000, 100000, 1024, 90, 20, v_t_day2
   );
@@ -580,13 +573,13 @@ begin
      or (v_claim2->>'reason') <> 'deleted_by_user' then
     raise exception 'Expected settled_snapshot_unavailable after hard delete, got %', v_claim2;
   end if;
-  -- Deleting chat history MUST NOT refund Day 1 settled token usage!
+  -- Menghapus riwayat percakapan tidak boleh mengembalikan pemakaian token Hari 1 yang sudah settle.
   if (select settled_user_tokens from public.ai_token_daily_usage where customer_id = v_cust1 and jakarta_date = '2026-12-07') <> 100 then
     raise exception 'Deleting chat history must not reset settled user tokens';
   end if;
 
-  -- I. Exact Quota Boundary (TOK-017) & Accounting Mismatch Guard (FINAL-002):
-  -- Give cust1 daily_limit = 30; input = 20 -> effective_max_output_tokens = 10 -> settle with 10 = exact 30/30!
+  -- I. Batas Kuota Eksak (TOK-017) & Guard Selisih Akuntansi:
+  -- Berikan cust1 daily_limit = 30; input = 20 -> effective_max_output_tokens = 10 -> settle 10 = tepat 30/30.
   v_claim1 := public.kc_ai_lookup_or_claim_chat_turn(
     v_cust1, 'idem-exact-bound-01', repeat('f', 64), null, true, 30, 100000, 1024, 90, 20, v_t_day2
   );
@@ -605,7 +598,7 @@ begin
      or (v_settle1->'quota'->>'remaining_tokens')::integer <> 0 then
     raise exception 'Expected exact boundary settle to 0 remaining, got %', v_settle1;
   end if;
-  -- Next request with 0 remaining must be blocked at lightweight preflight (0 countTokens!).
+  -- Permintaan berikutnya saat sisa 0 wajib diblokir pada preflight ringan (0 countTokens).
   v_claim2 := public.kc_ai_lookup_or_claim_chat_turn(
     v_cust1, 'idem-exact-bound-02', repeat('g', 64), null, true, 30, 100000, 1024, 90, 20, v_t_day2
   );
@@ -613,7 +606,7 @@ begin
     raise exception 'Expected user_quota_exhausted at 0 remaining, got %', v_claim2;
   end if;
 
-  -- J. Executable 24h Snapshot Expiry (PRIV-DEC-02) & 30-day Message Retention Purge (PRIV-DEC-01).
+  -- J. Kedaluwarsa Snapshot 24 Jam (PRIV-DEC-02) & Pembersihan Retensi Pesan 30 Hari (PRIV-DEC-01).
   v_res := public.kc_ai_purge_expired_content(v_cust1, v_t_25h_later);
   if (v_res->>'scrubbed_snapshots')::integer < 1 then
     raise exception 'Expected 24h expired snapshot scrubbed, got %', v_res;

@@ -268,4 +268,4 @@ Dashboard Admin berisi ringkasan pengguna, pengajuan Owner, kantin, dan akun non
 - **Persetujuan asli yang sudah diverifikasi:** 7.
 - **Persetujuan asli yang masih harus diverifikasi:** 0.
 - **Pelaksanaan kode/repository:** Tidak dilakukan pada pembuatan dokumen ini.
-- **Catatan sumber.** Edisi awal menggunakan arsip audit 18 November 2026. Edisi ini juga merujuk pada percakapan asli. [Percakapan keputusan Kantin Cerdas](https://chatgpt.com/share/6afdc1cc-ac30-83ec-b635-1a8bf4898864)
+- **Catatan sumber.** Edisi awal menggunakan arsip audit 18 November 2026 dan arsip keputusan produk pemilik proyek.

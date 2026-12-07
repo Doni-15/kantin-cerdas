@@ -1,6 +1,6 @@
 import 'package:kantin_cerdas_backend/src/modules/notifications/domain/notification_models.dart';
 
-/// Data-only FCM HTTP v1 payload for the seven ORDER-017A events.
+/// Payload FCM HTTP v1 data-only untuk tujuh event notifikasi `ORDER-017A`.
 class FcmMessagePayload {
   const FcmMessagePayload._({required this.token, required this.data});
 
@@ -56,7 +56,7 @@ abstract interface class FcmTransport {
   void close();
 }
 
-/// Safe default when FCM_ENABLED=false: never makes external HTTP calls.
+/// Implementasi default aman saat `FCM_ENABLED=false`: tidak melakukan request HTTP eksternal.
 class DisabledFcmTransport implements FcmTransport {
   const DisabledFcmTransport();
 

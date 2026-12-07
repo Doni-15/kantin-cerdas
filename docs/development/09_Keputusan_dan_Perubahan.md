@@ -2,7 +2,7 @@
 
 19 November 2026 · Rujukan untuk pemilik proyek dan pengembang MVP Android.
 
-Enam spesifikasi bisnis berisi 58 aturan yang telah disetujui. Persetujuan aturan, pemilihan rancangan teknis, dan keberhasilan pengujian adalah tiga hal yang dicatat sendiri. Gunakan dokumen 07 untuk rancangan dan dokumen 08 untuk hasil yang harus dibuktikan. [Percakapan sumber](https://chatgpt.com/share/6afdc1cc-ac30-83ec-b635-1a8bf4898864)
+Enam spesifikasi bisnis berisi 58 aturan yang telah disetujui (sumber: arsip keputusan produk pemilik proyek). Persetujuan aturan, pemilihan rancangan teknis, dan keberhasilan pengujian adalah tiga hal yang dicatat sendiri. Gunakan dokumen 07 untuk rancangan dan dokumen 08 untuk hasil yang harus dibuktikan.
 
 ## Keputusan teknis yang menjadi acuan
 
@@ -18,7 +18,7 @@ Enam spesifikasi bisnis berisi 58 aturan yang telah disetujui. Persetujuan atura
 | RT-TECH-003 | Desain disetujui | Channel privat per Customer/kantin dengan otorisasi. Hanya backend atau database yang menerbitkan sinyal, rincian diambil kembali melalui Shelf. |
 | RT-TECH-004 | Android menjadi prioritas. Dokumen ini mengikuti arahan terbaru untuk memfokuskan MVP pada Android | Target kedua dan dukungan push platform lain dapat diputuskan setelah MVP Android. |
 | RT-TECH-005 | Opsi rotasi topik merupakan arah uji | Buktikan penghentian pengiriman ke sesi lama dan keberlanjutan perangkat sah lainnya. |
-| AI-TECH-001 | FINAL · LOCKED | Naskah persetujuan di bawah menjadi acuan kuota dan fallback. |
+| AI-TECH-001 | SUPERSEDED oleh Amendemen v2.0.3 (Bow Wow) | Naskah persetujuan historis v1.0 di bawah dipertahankan untuk keterlacakan; implementasi aktif mengikuti Amendemen v2.0.3 (kuota 4.000 token/hari & fail-closed tanpa legacy conversational fallback). |
 
 > Untuk Kantin Cerdas, AI-TECH-001 saya memilih A: batas maksimal 10 pemanggilan Gemini API per Customer per hari dihitung berdasarkan tanggal Asia/Jakarta dengan reset pukul 00.00 WIB; PostgreSQL mengelola reservasi kuota atomik, batas proyek Free Tier dan rate limit Google tetap diutamakan; permintaan yang sudah dikirim tetapi hasilnya tidak pasti tetap dihitung; fallback katalog tidak mengurangi kuota; tidak ada peningkatan otomatis ke layanan berbayar.
 
@@ -45,11 +45,20 @@ Untuk 37 aturan pada Order, Owner, dan Customer, percakapan sumber telah dipadan
 
 **Pemberitahuan dan bukti.** Mengikuti ORDER-017A, Gagal Diambil menggunakan realtime dan riwayat tanpa push khusus. Uji integrasi O4 pada dokumen 08 masih menunggu implementasi Android dan backend.
 
+## Amendemen v2.0.3 · Arsitektur Asisten AI Bow Wow & Manajemen Multi-Percakapan
+
+Pemilik proyek menetapkan penggantian menyeluruh arsitektur AI v1.0 menjadi **Bow Wow** (diterapkan melalui migrasi `20261207000001_bow_wow_ai_architecture.sql` dan `20261207000002_bow_wow_conversation_management.sql`):
+
+- **Kuota token (`A1`):** Menggantikan batas 10 pemanggilan/hari menjadi **4.000 user-visible tokens** per Customer per hari (reset 00.00 WIB, tanpa rollover, tanpa konversi kuota pesan historis), terpisah dari batas token harian provider tingkat proyek (`AI_PROJECT_DAILY_TOKEN_CAP`).
+- **Model & gerbang aktivasi (`A2`):** Default `gemini-3.5-flash-lite` dengan explicit verified model allowlist, endpoint HTTPS resmi `generativelanguage.googleapis.com/v1beta`, `followRedirects = false`, dan 6 gerbang aktivasi fail-closed.
+- **Tanpa legacy conversational fallback (`A3`):** Saat Bow Wow tidak tersedia atau kuota habis, pengguna diarahkan ke fitur Pencarian Kantin utama (`/customer/search`).
+- **Arsitektur & batas akses:** LLM-first native function calling dengan 6 generic read-only retrieval tools di atas schema `ai_context` milik role `ai_reader`, server-authoritative multi-conversation management (New Chat, riwayat terkelompok per tanggal `Asia/Jakarta`, rename menjaga `updated_at`, delete, pencarian riwayat, paginasi), serta pembatasan satu active turn per percakapan.
+
 ## Isu yang memerlukan keputusan atau bukti
 
 ### Sebelum rilis Auth · Bukti penautan Supabase
 
-Pemilik proyek menyetujui Opsi A melalui [KC-AUTH-AMEND-2026-11-20-01](Kantin_Cerdas_AUTH_005A_Amendment_Final/AMENDEMEN_AUTH_005_005A_2026-11-20.md) pada 20 November 2026. Linking yang sah memakai ID Supabase yang sama. Uji A1–A4 pada QA hosted dan catat ID, jumlah profil/identitas/sesi, role serta kepemilikan. Jika provider gagal memenuhi invarian, pertahankan Google nonaktif untuk rilis dan eskalasi hasil.
+Pemilik proyek menyetujui Opsi A (`KC-AUTH-AMEND-2026-11-20-01`) pada 20 November 2026. Linking yang sah memakai ID Supabase yang sama. Uji A1–A4 pada QA hosted dan catat ID, jumlah profil/identitas/sesi, role serta kepemilikan. Jika provider gagal memenuhi invarian, pertahankan Google nonaktif untuk rilis dan eskalasi hasil.
 
 ### Sebelum pilot dengan notifikasi · Akses setelah logout
 

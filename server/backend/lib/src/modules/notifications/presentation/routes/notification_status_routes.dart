@@ -8,7 +8,7 @@ void registerNotificationStatusRoutes(
   Router router, {
   required NotificationsRouteContext context,
 }) {
-  // Non-secret runtime readiness snapshot for Realtime & Push.
+  // Snapshot kesiapan runtime non-secret untuk Realtime dan Push.
   router.get('/status', (Request request) async {
     await context.requireParticipant(request);
     return ApiResponse.success(

@@ -8,7 +8,7 @@ import 'package:kantin_cerdas/shared/widgets/kc_loading_state.dart';
 import 'package:kantin_cerdas/shared/widgets/kc_search_field.dart';
 import 'package:kantin_cerdas/theme/kc_theme_exports.dart';
 
-/// UI-CUSTOMER-008 — Pencarian Global (STATUS: DRAFT).
+/// UI-CUSTOMER-008 — Pencarian Global.
 ///
 /// Satu input mencari lintas kantin dan menu sekaligus dalam 2 kelompok hasil
 /// terpisah (**Kantin** dan **Menu**) dalam satu scroll.

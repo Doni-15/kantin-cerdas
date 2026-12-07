@@ -1,6 +1,6 @@
 begin;
--- Must be included inside an explicit transaction in a fresh disposable DB.
--- All IDs and data are synthetic; never use on a shared or live instance.
+-- Harus dijalankan di dalam transaksi eksplisit pada database disposable bersih.
+-- Seluruh ID dan data bersifat sintetis; jangan pernah dijalankan pada instance bersama atau produksi.
 insert into auth.users(id,email,email_confirmed_at,raw_app_meta_data,raw_user_meta_data,banned_until)
 select ('20000000-0000-0000-0000-' || lpad(i::text,12,'0'))::uuid,
        'w0-owner-' || i || '@example.test',now(),'{"kantin_role":"owner"}'::jsonb,
@@ -31,7 +31,7 @@ select ('10000000-0000-0000-0000-' || lpad(i::text,12,'0'))::uuid,
        i<>397,i<>398,i=398
 from generate_series(1,400) i;
 
--- Oracle: independent full eligible-set SQL (not a copy of search score).
+-- Oracle: query SQL independen untuk himpunan menu memenuhi syarat (bukan salinan skor pencarian).
 do $$
 declare n integer; eligible integer; hi integer; lo integer; hi_ties integer; lo_ties integer;
 begin
@@ -88,7 +88,7 @@ begin
    raise exception 'Drink scope regression'; end if;
  r:=public.kc_ai_select_catalog('', 'makanan ringan',null,null,'priceAsc',24,false,false);
  if r->>'clarification' is null then raise exception 'Unknown category not clarified'; end if;
- -- Explicit budget checks retain closed, archived and banned exclusion.
+ -- Pemeriksaan anggaran eksplisit tetap mengecualikan kantin tutup, arsip, dan akun nonaktif.
  r:=public.kc_ai_select_catalog('','makanan',null,100000,'priceDesc',50,false,false);
  if (r->'items'->0->>'price')::int is distinct from 90000 then
    raise exception 'Ineligible expensive menu leaked'; end if;

@@ -1,7 +1,7 @@
 import 'package:kantin_cerdas_backend/src/modules/ai/domain/ai_models.dart';
 import 'package:kantin_cerdas_backend/src/modules/ai/domain/ai_tool_contracts.dart';
 
-/// Outcome of Step 4 atomic idempotency lookup/claim + lightweight preflight.
+/// Hasil klaim idempotency atomik dan preflight kuota ringan.
 class AiClaimOutcome {
   const AiClaimOutcome({
     required this.outcome,
@@ -15,7 +15,7 @@ class AiClaimOutcome {
     this.responseSnapshot,
   });
 
-  /// One of: `claimed`, `idempotent_replay`, `settled_snapshot_unavailable`,
+  /// Salah satu dari: `claimed`, `idempotent_replay`, `settled_snapshot_unavailable`,
   /// `idempotency_conflict`, `in_progress`, `provider_unavailable`,
   /// `policy_unconfigured`, `user_quota_exhausted`, `project_quota_exhausted`,
   /// `conversation_not_found`, `conversation_deleted`, `conversation_busy`.
@@ -94,8 +94,8 @@ class AiDeleteHistoryResult {
   final int scrubbedSnapshots;
 }
 
-/// Privileged backend accounting & conversation persistence gateway (service_role).
-/// NEVER injected into `BowWowToolGateway` or `BowWowOrchestrator` (REV-003).
+/// Gateway persistensi akuntansi kuota dan percakapan berhak istimewa (`service_role`).
+/// Tidak pernah diinjeksikan ke [BowWowToolGateway] maupun [BowWowOrchestrator].
 abstract class AiStore {
   Future<AiTokenQuotaSnapshot> getTokenQuotaStatus(
     String customerId, {
@@ -218,9 +218,9 @@ abstract class AiStore {
   });
 }
 
-/// Strictly separated read-only retrieval gateway backed EXCLUSIVELY by
-/// `ai_reader`-owned `SECURITY DEFINER STABLE` RPCs over `ai_context.*` (REV-003).
-/// The ONLY store interface ever exposed to `BowWowToolGateway`.
+/// Gateway retrieval read-only yang terpisah ketat dan hanya memanggil RPC
+/// `SECURITY DEFINER STABLE` milik `ai_reader` di atas schema `ai_context.*`.
+/// Satu-satunya antarmuka store yang diberikan kepada `BowWowToolGateway`.
 abstract class AiRetrievalStore {
   Future<Map<String, Object?>> queryMenuItems(AiMenuQueryInput input);
   Future<Map<String, Object?>> queryStalls(AiStallQueryInput input);

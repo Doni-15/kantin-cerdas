@@ -6,7 +6,7 @@ import 'package:kantin_cerdas/features/auth/application/auth_state.dart';
 /// Area workspace root yang diizinkan berdasarkan role otoritatif backend.
 enum KcWorkspaceArea { customer, owner, admin }
 
-/// Menentukan area workspace yang sah dari role backend (`AGENTS.md`, `AUTH-003`,
+/// Menentukan area kerja yang sah berdasarkan role dari backend (`AUTH-003`,
 /// `ADMIN-005`).
 ///
 /// - `customer` -> selalu `customer` (tidak dapat eskalasi ke Owner/Admin).

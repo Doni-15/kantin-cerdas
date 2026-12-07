@@ -1816,8 +1816,8 @@ http.Response _providerError(int status, String code) => _json(status, {
   'msg': 'provider-internal-detail',
 });
 
-// Synthetic provider output. The mock, rather than this fixture, decides
-// whether the provider accepts the signature.
+// Output provider sintetis. Mock yang menentukan apakah provider menerima
+// tanda tangan, bukan fixture ini.
 const _sessionId = 'ab3c1940-e57d-41e3-a17a-3e5ec14448d3';
 const _accessToken =
     'eyJhbGciOiJFUzI1NiJ9.eyJleHAiOjIwMDAwMDAwMDAsImlzcyI6Imh0dHBzOi8vZXhhbXBsZXByb2plY3RyZWYwMDEuc3VwYWJhc2UuY28vYXV0aC92MSIsImF1ZCI6ImF1dGhlbnRpY2F0ZWQiLCJyb2xlIjoiYXV0aGVudGljYXRlZCIsInN1YiI6IjBiZTc4NWNhLTVkMDktNGFkMC05ZmEwLWE2MTgwZGZmMDFjMSIsInNlc3Npb25faWQiOiJhYjNjMTk0MC1lNTdkLTQxZTMtYTE3YS0zZTVlYzE0NDQ4ZDMifQ.fixture';

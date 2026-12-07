@@ -10,7 +10,7 @@ business_rule_refs: [CUSTOMER-006, ORDER-017, ORDER-013B]
 
 # UI-CUSTOMER-007 — Pesanan Aktif dan Riwayat
 
-> **STATUS UI: DRAFT**. Ini spesifikasi perilaku/tampilan, BUKAN kode Flutter atau kontrak endpoint. Baca `../00_MULAI_DI_SINI.md`, `../shared/03_DESIGN_SYSTEM.md`, `../shared/06_STATES_LOADING_ERROR.md` dan file layar ini. Semua aturan bisnis LOCKED tetap berlaku terlepas dari status desain UI.
+> **STATUS UI: DRAFT**. Ini spesifikasi perilaku/tampilan, BUKAN kode Flutter atau kontrak endpoint. Baca `../../INDEX.md`, `../shared/03_DESIGN_SYSTEM.md`, `../shared/06_STATES_LOADING_ERROR.md` dan file layar ini. Semua aturan bisnis LOCKED tetap berlaku terlepas dari status desain UI.
 
 ## Tujuan dan akses
 Dua tab sederhana untuk menemukan order berjalan dan semua order terminal.

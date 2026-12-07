@@ -1,4 +1,4 @@
--- Run against a disposable development database after the catalog migration.
+-- Jalankan pada database pengembangan disposable setelah migrasi katalog diterapkan.
 begin;
 
 do $$

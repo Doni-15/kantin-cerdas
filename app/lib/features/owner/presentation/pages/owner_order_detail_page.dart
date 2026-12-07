@@ -8,7 +8,7 @@ import 'package:kantin_cerdas/shared/widgets/kc_reason_sheet.dart';
 import 'package:kantin_cerdas/shared/widgets/kc_status_text.dart';
 import 'package:kantin_cerdas/theme/kc_theme_exports.dart';
 
-/// UI-OWNER-006 — Detail & Transisi Status Pesanan Owner (STATUS: DRAFT).
+/// UI-OWNER-006 — Detail & Transisi Status Pesanan Owner.
 ///
 /// Menampilkan snapshot read-only pesanan beserta aksi transisi ketat sesuai
 /// status aktif saat ini:

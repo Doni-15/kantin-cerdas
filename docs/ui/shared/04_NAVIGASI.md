@@ -17,7 +17,7 @@ flowchart TB
   L --> M[Edit Profil dan Pengaturan]
   L --> N[Pengajuan Owner]
   L --> C
-  B --> O[Food Assistant]
+  B --> O[Bow Wow AI]
   O --> G
   C --> P[Dashboard Owner]
   P --> Q[Pesanan Owner]
@@ -35,7 +35,7 @@ flowchart TB
 
 | Area | Root destinations | Subhalaman |
 |---|---|---|
-| Customer | **Beranda · Cari · (FAB robot) · Pesanan · Profil** | Detail Kantin, Detail Menu, Keranjang, Checkout, Detail Pesanan, Form Pengajuan, Edit Profil, Pengaturan, AI chat |
+| Customer | **Beranda · Cari · (FAB asisten) · Pesanan · Profil** | Detail Kantin, Detail Menu, Keranjang, Checkout, Detail Pesanan, Form Pengajuan, Edit Profil, Pengaturan, Asisten AI Bow Wow |
 | Owner | **Beranda · Pesanan · Menu · Kantin** | Edit Menu, Kelola Kategori, Detail Order, Cari/Scan, Akun Owner |
 | Admin | **Beranda · Pengajuan · Pengguna · Kantin** | Review detail, Detail Pengguna, Detail Kantin, Akun/Pengaturan |
 | Auth | Tidak ada bottom navigation | Login, Register 1, Register 2, Verifikasi, Lupa, Reset |

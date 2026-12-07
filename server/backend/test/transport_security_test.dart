@@ -122,7 +122,7 @@ void main() {
           expect(jsonDecode(capturedBodies[i]), isA<Map<String, dynamic>>());
         }
 
-        // Redirects (301..308) and upstream errors must fail cleanly without leaking key
+        // Redirect (301..308) dan error upstream wajib gagal bersih tanpa membocorkan API key.
         for (final code in [..._redirectCodes, 401, 429, 500]) {
           final errLogs = <String>[];
           final errClient = MockClient((req) async {
@@ -291,7 +291,7 @@ void main() {
         expect(captured!.headers['content-type'], contains('application/json'));
         expect(jsonDecode(capturedBody!), contains('message'));
 
-        // All redirect codes must fail permanently without leaking bearer token
+        // Seluruh kode redirect wajib gagal permanen tanpa membocorkan bearer token.
         for (final code in _redirectCodes) {
           final redirClient = MockClient((req) async {
             expect(req.followRedirects, isFalse);
@@ -686,8 +686,8 @@ FcmMessagePayload _sampleFcmPayload() {
   )!;
 }
 
-/// Builds a synthetic 512-bit ASN.1 DER PKCS#1 RSA key encoded as plain base64
-/// (without PEM headers) solely for exercising RS256 signing in unit tests.
+/// Membangun kunci RSA PKCS#1 ASN.1 DER 512-bit sintetis dalam base64 polos
+/// (tanpa header PEM) semata-mata untuk menguji penandatanganan RS256 pada unit test.
 String _buildSyntheticPkcs1Base64() {
   List<int> derLength(int len) {
     if (len < 0x80) return [len];

@@ -6,7 +6,7 @@ export 'package:kantin_cerdas/features/ai/data/models/ai_models.dart';
 
 const Object _sentinel = Object();
 
-/// State modul Bow Wow AI Assistant (v2 Multi-Conversation).
+/// State modul asisten AI Bow Wow (multi-percakapan).
 ///
 /// - [verifiedQuota] bernilai `null` sampai backend mengirim kuota token
 ///   terverifikasi (TIDAK PERNAH mengarang kuota lokal).
@@ -58,7 +58,7 @@ class AiAssistantState {
   final String? errorMessage;
   final String? messagesErrorMessage;
 
-  // Multi-conversation history panel state
+  // State panel riwayat multi-percakapan
   final List<AiConversationSummaryDto> conversations;
   final bool isLoadingConversations;
   final bool isLoadingMoreConversations;

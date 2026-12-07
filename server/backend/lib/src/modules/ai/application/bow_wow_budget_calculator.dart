@@ -5,12 +5,12 @@ final _uuidRe = RegExp(
   r'^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$',
 );
 
-/// Deterministic arithmetic & catalog-verified budget calculator (Section 17, REV-007).
-/// Never accepts caller-supplied prices as authoritative catalog facts:
-/// - When `menu_id` is supplied, live authoritative prices are fetched via [AiRetrievalStore].
-/// - When raw `unit_price` without `menu_id` is supplied, results are explicitly labeled
-///   `price_source: 'caller_supplied_unverified'`.
-/// - `find_combinations` explicitly sets `is_globally_optimal: false` on candidate subsets.
+/// Kalkulator anggaran deterministik yang memverifikasi harga langsung dari katalog.
+/// Tidak pernah memercayai harga input pemanggil sebagai fakta katalog otoritatif:
+/// - Jika `menu_id` disertakan, harga aktual diambil melalui [AiRetrievalStore].
+/// - Jika `unit_price` diberikan tanpa `menu_id`, hasil ditandai eksplisit
+///   dengan `price_source: 'caller_supplied_unverified'`.
+/// - `find_combinations` menandai `is_globally_optimal: false` pada subset kandidat.
 class BowWowBudgetCalculator {
   const BowWowBudgetCalculator(this._retrieval);
 
@@ -148,7 +148,7 @@ class BowWowBudgetCalculator {
     }
     final limit = (_optNonNegInt(args['limit']) ?? 5).clamp(1, 10);
 
-    // Collect all candidate menu_ids across groups for a single authoritative lookup.
+    // Kumpulkan seluruh `menu_id` kandidat lintas grup untuk satu lookup otoritatif.
     final allIds = <String>{};
     final parsedGroups = <({String name, List<Map<String, Object?>> raw})>[];
     for (var i = 0; i < rawGroups.length; i++) {
@@ -237,7 +237,7 @@ class BowWowBudgetCalculator {
       resolvedGroups.add((name: g.name, items: items));
     }
 
-    // Bounded Cartesian evaluation (max 20^3 = 8,000 combinations, fast deterministic loop).
+    // Evaluasi Cartesian terbatas (maks 20^3 = 8.000 kombinasi) yang deterministik.
     final combos = <({List<_ResolvedLineItem> picked, int total, bool sameStall})>[];
     var evaluatedCount = 0;
 

@@ -27,7 +27,7 @@ Uint8List? _normalize(Uint8List bytes, String mediaType) {
     final source = mediaType == 'image/png' ? _restrictedPng(bytes) : bytes;
     final info = decoder.startDecode(source);
 
-    // For a still WebP, numFrames counts animation chunks and is zero.
+    // Pada WebP statis, numFrames menghitung chunk animasi dan bernilai nol.
     final animated = decoder is image.WebPDecoder
         ? decoder.info?.hasAnimation == true
         : (info?.numFrames ?? 0) > 1;
@@ -52,7 +52,7 @@ Uint8List? _normalize(Uint8List bytes, String mediaType) {
       _ => oriented,
     };
 
-    // A new RGB image discards metadata and flattens input transparency.
+    // Gambar RGB baru membuang metadata dan meratakan transparansi input.
     final output = image.Image(width: resized.width, height: resized.height);
     image.fill(output, color: image.ColorRgb8(255, 255, 255));
     image.compositeImage(output, resized);
@@ -91,8 +91,8 @@ Uint8List _restrictedPng(Uint8List bytes) {
     throw const FormatException('Image too large');
   }
 
-  // Limit the inflater's output to the largest legitimate scanline footprint.
-  // RGBA16 uses 8 bytes per pixel; the margin covers Adam7 row filter bytes.
+  // Batasi output inflater sesuai ukuran scanline maksimum yang sah.
+  // RGBA16 memakai 8 byte per piksel; margin tambahan menampung byte filter baris Adam7.
   final inflater = ZLibDecoder().startChunkedConversion(
     _InflationLimit(width * height * 8 + 7 * height + 16),
   );

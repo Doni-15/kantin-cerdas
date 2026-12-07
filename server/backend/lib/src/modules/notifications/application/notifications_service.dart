@@ -93,8 +93,8 @@ class NotificationsService {
     return _store.pollSignals(userId: userId, afterSeq: afterSeq, limit: limit);
   }
 
-  /// Best-effort post-mutation hook: broadcasts new realtime signals and
-  /// triggers push delivery without ever failing or delaying the order response.
+  /// Hook best-effort pascamutasi: menyiarkan sinyal realtime baru dan memicu
+  /// pengiriman push tanpa menggagalkan atau memperlambat respons pesanan.
   Future<void> dispatchPendingBestEffort() async {
     try {
       await _broker.flushPendingSignals();

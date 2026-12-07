@@ -6,8 +6,8 @@ import 'package:shelf/shelf.dart';
 
 final RegExp _idempotencyKeyPattern = RegExp(r'^[A-Za-z0-9._:-]{8,128}$');
 
-/// Client fields explicitly prohibited to prevent quota, model, endpoint, or
-/// authority tampering (SEC-030, A2 #9).
+/// Field klien yang dilarang secara eksplisit untuk mencegah manipulasi kuota,
+/// model, endpoint, maupun otoritas (`SEC-030`).
 const Set<String> _forbiddenClientFields = <String>{
   'quota',
   'remaining_tokens',
@@ -76,8 +76,8 @@ Future<Map<String, Object?>> readAiJsonBody(
   return Map<String, Object?>.from(decoded);
 }
 
-/// Enforces mandatory `Idempotency-Key` header on chat requests (REV-001) and
-/// upgrades legacy v1 clients sending `conversation_context` without v2 support (REV-007).
+/// Menegakkan header wajib `Idempotency-Key` pada permintaan chat dan
+/// menolak klien lama yang masih mengirim `conversation_context` v1.
 String readAiIdempotencyKey(Request request, Map<String, Object?> body) {
   final raw = request.headers['idempotency-key']?.trim();
   if (raw == null || raw.isEmpty) {
@@ -105,7 +105,7 @@ String readAiIdempotencyKey(Request request, Map<String, Object?> body) {
   return raw;
 }
 
-/// Rejects legacy v1 payload fields and client quota/model/endpoint tampering (SEC-030, A2 #9).
+/// Menolak payload v1 usang serta upaya manipulasi kuota, model, atau endpoint dari klien (`SEC-030`).
 void rejectLegacyOrTamperedChatFields(Map<String, Object?> body) {
   if (body.containsKey('conversation_context')) {
     throw const AiFailure(
@@ -231,8 +231,8 @@ int? readAiOptionalQueryInt(
   return parsed;
 }
 
-/// Validates and normalizes a conversation title (1..80 Unicode code points,
-/// matching PostgreSQL `char_length`, no strict control chars; Decision 3).
+/// Memvalidasi dan menormalisasi judul percakapan (1..80 Unicode code points,
+/// selaras dengan `char_length` PostgreSQL, tanpa karakter kontrol).
 String readAiConversationTitle(Map<String, Object?> body) {
   rejectLegacyOrTamperedChatFields(body);
   final raw = body['title'];

@@ -10,9 +10,9 @@ typedef FakeAiResponder =
       Map<String, Object?> body,
     );
 
-/// Test-only fake HTTP transport for verifying Gemini adapter behavior
-/// (quota, timeout/uncertain, 429, 5xx, invalid JSON, hallucination guards)
-/// without performing any real network calls.
+/// Transport HTTP palsu khusus pengujian untuk memverifikasi perilaku adapter Gemini
+/// (kuota, timeout/uncertain, 429, 5xx, JSON tidak valid, guard halusinasi)
+/// tanpa melakukan panggilan jaringan nyata.
 class FakeAiHttpTransport implements AiHttpTransport {
   FakeAiHttpTransport(this._responder);
 

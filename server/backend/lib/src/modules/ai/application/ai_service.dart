@@ -9,15 +9,15 @@ import 'package:kantin_cerdas_backend/src/modules/ai/domain/ai_provider.dart';
 import 'package:kantin_cerdas_backend/src/modules/ai/domain/ai_provider_config.dart';
 import 'package:kantin_cerdas_backend/src/modules/ai/domain/ai_store.dart';
 
-/// Top-level Bow Wow application coordinator (Phase D & E).
+/// Koordinator aplikasi utama untuk layanan asisten AI Bow Wow.
 ///
-/// Enforces:
-/// - Idempotency-first lookup/claim before activation gates, conversation creation,
-///   or external `countTokens` calls (REV-001).
-/// - Lightweight quota preflight before any external call (FINAL-001).
-/// - Exact user-visible token accounting via Gemini `:countTokens` separated from
-///   durable invocation-level actual provider accounting (A1, REV-002, FINAL-001/002).
-/// - Zero legacy regex/intent routing or rule-based fallback (A3).
+/// Menegakkan:
+/// - Pemeriksaan dan klaim idempotency sebelum gerbang aktivasi, pembuatan
+///   percakapan, maupun pemanggilan `countTokens` eksternal.
+/// - Pemeriksaan awal kuota ringan sebelum pemanggilan layanan eksternal.
+/// - Akuntansi user-visible tokens via Gemini `:countTokens` terpisah dari
+///   akuntansi token provider aktual per pemanggilan.
+/// - Tanpa legacy intent routing berbasis regex maupun conversational fallback.
 class AiService {
   AiService({
     required AiStore store,
@@ -147,7 +147,7 @@ class AiService {
     now: _clock(),
   );
 
-  /// Canonical SHA-256 request fingerprint for idempotency conflict detection (REV-001).
+  /// Fingerprint permintaan SHA-256 kanonis untuk mendeteksi konflik idempotency.
   static String computeRequestHash({
     required String? conversationId,
     required String trimmedMessage,
@@ -176,7 +176,7 @@ class AiService {
     final breakerOpen = _circuitBreaker.isCircuitOpen;
     final providerReady = activation.isValid && !breakerOpen;
 
-    // Step 4: Atomic idempotency lookup/claim + lightweight preflight BEFORE any external call (REV-001, FINAL-001).
+    // Klaim idempotency atomik + preflight kuota ringan sebelum memanggil provider eksternal.
     final claim = await _store.lookupOrClaimChatTurn(
       customerId: customerId,
       idempotencyKey: idempotencyKey,
@@ -343,8 +343,8 @@ class AiService {
       }
     }
 
-    // Block direct-API reopening/continuation of expired conversations whose
-    // retained messages were already purged after 30 days (Section 5, MC-004).
+    // Tolak pembukaan atau kelanjutan langsung atas percakapan kedaluwarsa yang
+    // pesan historisnya sudah dihapus sesuai retensi 30 hari.
     if (conversationId != null &&
         _config.maxHistoryMessages > 0 &&
         claim.history.isEmpty) {
@@ -356,7 +356,7 @@ class AiService {
       );
     }
 
-    // Step 5: Exact user-visible input token counting via Gemini `:countTokens`.
+    // Hitung user-visible input token secara akurat melalui Gemini `:countTokens`.
     final int userInputTokens;
     try {
       userInputTokens = await _countUserTokensWithRetry(
@@ -403,7 +403,7 @@ class AiService {
       );
     }
 
-    // Step 6: Atomic user token budget reservation (fenced by claim_token).
+    // Reservasi kuota token pengguna secara atomik dengan pagar `claim_token`.
     final reservation = await _store.reserveTurnBudget(
       customerId: customerId,
       idempotencyKey: idempotencyKey,
@@ -455,7 +455,7 @@ class AiService {
 
     reservationId = reservation.reservationId!;
 
-    // Step 7: Bounded LLM-first agentic orchestration loop with durable invocation tracking.
+    // Jalankan loop orkestrasi LLM-first terbatas dengan pelacakan pemanggilan persisten.
     final BowWowOrchestrationOutcome outcome;
     try {
       outcome = await _orchestrator.run(
@@ -557,8 +557,8 @@ class AiService {
       );
     }
 
-    // Step 8: Exact user-visible output token counting via Gemini `:countTokens`
-    // against ONLY the final stripped visible reply sent to Flutter (REV-007, FINAL-002).
+    // Hitung user-visible output token via Gemini `:countTokens` hanya atas
+    // teks balasan akhir yang ditampilkan kepada pengguna di Flutter.
     final int userOutputTokens;
     try {
       userOutputTokens = await _countUserTokensWithRetry(
@@ -585,7 +585,7 @@ class AiService {
       );
     }
 
-    // Step 9: Fenced atomic settlement (FINAL-002, FINAL-004).
+    // Penyelesaian transaksi kuota dan penyimpanan turn secara atomik.
     final settlement = await _store.settleChatTurn(
       customerId: customerId,
       reservationId: reservationId,

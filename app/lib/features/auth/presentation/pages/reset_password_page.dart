@@ -11,7 +11,7 @@ import 'package:kantin_cerdas/features/auth/application/auth_state.dart';
 export 'package:kantin_cerdas/features/auth/application/auth_state.dart'
     show ResetPasswordViewState;
 
-/// UI-AUTH-004C — Buat Password Baru (STATUS: DRAFT).
+/// UI-AUTH-004C — Buat Password Baru.
 ///
 /// Form reset hanya ditampilkan ketika [viewState] bernilai
 /// [ResetPasswordViewState.valid] setelah verifikasi tautan oleh backend.

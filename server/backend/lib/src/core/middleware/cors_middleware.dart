@@ -34,7 +34,7 @@ Middleware corsMiddleware(CorsConfig config) {
           return _rejectedPreflight();
         }
 
-        // Non-browser clients are not blocked by CORS.
+        // Klien non-browser tidak diblokir oleh aturan CORS.
         return innerHandler(request);
       }
 

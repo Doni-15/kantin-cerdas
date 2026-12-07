@@ -22,7 +22,7 @@ class AuthAccount {
   final Uri? googlePhoto;
   final bool canManageCredentials;
 
-  /// Internal only, set by account() after token and session validation.
+  /// Khusus internal; diisi oleh account() setelah validasi token dan sesi.
   final String? verifiedSessionId;
 }
 

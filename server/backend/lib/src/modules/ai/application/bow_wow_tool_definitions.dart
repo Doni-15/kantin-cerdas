@@ -1,6 +1,6 @@
 import 'package:kantin_cerdas_backend/src/modules/ai/domain/ai_tool_contracts.dart';
 
-/// Canonical allowlisted tool names for Bow Wow's 6 generic composable capabilities.
+/// Daftar nama tool kanonis yang diizinkan untuk 6 kemampuan retrieval Bow Wow.
 abstract final class BowWowToolNames {
   static const String queryMenuItems = 'query_menu_items';
   static const String queryStalls = 'query_stalls';
@@ -19,7 +19,7 @@ abstract final class BowWowToolNames {
   };
 }
 
-/// Concise declarative Gemini `functionDeclarations` for all 6 generic tools (REV-007).
+/// Deklarasi `functionDeclarations` Gemini untuk seluruh 6 generic retrieval tools.
 const List<AiToolDeclaration> bowWowToolDeclarations = <AiToolDeclaration>[
   AiToolDeclaration(
     name: BowWowToolNames.queryMenuItems,

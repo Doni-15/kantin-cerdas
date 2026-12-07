@@ -1,4 +1,4 @@
--- Minimal managed schema for isolated PostgreSQL tests. Never apply to Supabase.
+-- Skema minimal terkelola khusus pengujian PostgreSQL terisolasi. Jangan pernah diterapkan ke Supabase.
 create role anon;
 create role authenticated;
 create role service_role bypassrls;

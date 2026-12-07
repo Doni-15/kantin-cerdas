@@ -124,7 +124,7 @@ void main() {
       expect(listRes.statusCode, 200);
       expect(((await _data(listRes))['items'] as List).length, 1);
 
-      // Reject without reason fails 422 REASON_REQUIRED.
+      // Penolakan tanpa alasan gagal dengan 422 REASON_REQUIRED.
       final noReason = await _send(
         app,
         'POST',
@@ -135,7 +135,7 @@ void main() {
       expect(noReason.statusCode, 422);
       expect(await _errorCode(noReason), 'REASON_REQUIRED');
 
-      // Approve when applicant has active orders -> 409 ACTIVE_ORDERS_PRESENT.
+      // Persetujuan saat pemohon memiliki pesanan aktif ditolak 409 ACTIVE_ORDERS_PRESENT.
       adminStore.custActiveOrders = 1;
       final blockedApprove = await _send(
         app,
@@ -147,7 +147,7 @@ void main() {
       expect(blockedApprove.statusCode, 409);
       expect(await _errorCode(blockedApprove), 'ACTIVE_ORDERS_PRESENT');
 
-      // Once orders clear -> approve succeeds.
+      // Setelah pesanan selesai, persetujuan berhasil.
       adminStore.custActiveOrders = 0;
       final approveRes = await _send(
         app,
@@ -165,7 +165,7 @@ void main() {
   test(
     'user activation/deactivation enforces reason, active orders, and last-admin protection',
     () async {
-      // Self-deactivation blocked.
+      // Penonaktifan akun sendiri diblokir.
       final selfDeact = await _send(
         app,
         'POST',
@@ -176,7 +176,7 @@ void main() {
       expect(selfDeact.statusCode, 409);
       expect(await _errorCode(selfDeact), 'SELF_DEACTIVATION_NOT_ALLOWED');
 
-      // Deactivate without reason fails 422 REASON_REQUIRED.
+      // Penonaktifan tanpa alasan gagal dengan 422 REASON_REQUIRED.
       final missingReason = await _send(
         app,
         'POST',
@@ -187,7 +187,7 @@ void main() {
       expect(missingReason.statusCode, 422);
       expect(await _errorCode(missingReason), 'REASON_REQUIRED');
 
-      // Active orders block customer deactivation (409).
+      // Pesanan aktif memblokir penonaktifan Customer (409).
       adminStore.custActiveOrders = 2;
       final blockedCust = await _send(
         app,
@@ -199,7 +199,7 @@ void main() {
       expect(blockedCust.statusCode, 409);
       expect(await _errorCode(blockedCust), 'ACTIVE_ORDERS_PRESENT');
 
-      // Reactivate & deactivate clean flow + audit log visibility.
+      // Alur aktivasi ulang dan penonaktifan beserta keterlihatan log audit.
       adminStore.custActiveOrders = 0;
       final deactCust = await _send(
         app,
@@ -230,7 +230,7 @@ void main() {
       expect(logs.statusCode, 200);
       expect(((await _data(logs))['items'] as List).length, 2);
 
-      // No account delete route exists (ADMIN-003).
+      // Tidak ada endpoint hapus akun (ADMIN-003).
       final deleteRes = await _send(
         app,
         'DELETE',
@@ -270,7 +270,7 @@ void main() {
       );
       expect(noPhoto.statusCode, 204);
 
-      // Zero mutation routes on stalls or orders under /v1/admin/.
+      // Tidak ada endpoint mutasi kantin maupun pesanan di bawah /v1/admin/.
       final mutateStall = await _send(
         app,
         'PATCH',

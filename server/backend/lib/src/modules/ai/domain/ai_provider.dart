@@ -27,13 +27,13 @@ class AiProviderException implements Exception {
   final AiProviderErrorKind kind;
   final String message;
 
-  /// True if the external provider may have processed the request (e.g. timeout/network drop).
+  /// Bernilai `true` bila provider eksternal mungkin sudah memproses permintaan (mis. timeout/putus jaringan).
   final bool uncertainOutcome;
 
-  /// Fixed sanitized internal diagnostic code; never raw model text or secrets.
+  /// Kode diagnostik internal tersanitasi; tidak pernah berisi teks model mentah atau secret.
   final String? diagnosticCode;
 
-  /// Optional provider usage metadata if parsed before throwing (e.g. safety block).
+  /// Metadata pemakaian provider opsional bila sempat diparsing sebelum error (mis. safety block).
   final AiProviderUsageMetadata? usageMetadata;
 
   bool get isRetryable =>
@@ -46,9 +46,9 @@ class AiProviderException implements Exception {
   String toString() => 'AiProviderException(${kind.name}: $message)';
 }
 
-/// Multi-turn conversation content item sent to / received from Gemini.
-/// Preserves raw `parts` verbatim so required protocol fields (including opaque
-/// `thoughtSignature` and `functionCall`) are echoed back intact (REV-009 #5-#6).
+/// Item konten percakapan multi-turn yang dikirim ke dan diterima dari Gemini.
+/// Mempertahankan `parts` mentah secara utuh agar field protokol wajib (seperti
+/// `thoughtSignature` dan `functionCall`) dikirim ulang tanpa perubahan.
 class AiLlmContent {
   const AiLlmContent({required this.role, required this.parts});
 
@@ -115,16 +115,16 @@ class AiLlmTurnResponse {
     this.actualModelVersion,
   });
 
-  /// Exact model turn preserving `functionCall`, `thoughtSignature`, etc.
+  /// Konten turn model mentah yang mempertahankan `functionCall`, `thoughtSignature`, dan bagian protokol lain.
   final AiLlmContent rawModelContent;
 
-  /// Extracted non-thought text parts (`part['thought'] != true`).
+  /// Bagian teks non-thought yang diekstrak (`part['thought'] != true`).
   final String visibleText;
 
-  /// Zero or more native function calls emitted by the model in this step.
+  /// Daftar function call native yang dihasilkan model pada langkah ini.
   final List<AiToolCall> toolCalls;
 
-  /// Actual provider usage metadata (or `missing: true` when omitted).
+  /// Metadata penggunaan provider aktual (atau `missing: true` jika tidak disertakan).
   final AiProviderUsageMetadata usageMetadata;
 
   final String? finishReason;
@@ -139,8 +139,8 @@ abstract class AiProvider {
   AiActivationCheck checkActivation();
   bool get isReady;
 
-  /// Counts tokens using Gemini's authoritative `:countTokens` endpoint for
-  /// standalone user/assistant text (user-visible quota) or full payload preflight.
+  /// Menghitung token melalui endpoint `:countTokens` resmi Gemini untuk
+  /// teks pengguna/asisten (kuota user-visible) maupun preflight payload penuh.
   Future<int> countTokens({
     required List<AiLlmContent> contents,
     String? systemInstruction,
@@ -148,6 +148,6 @@ abstract class AiProvider {
     Duration? timeoutOverride,
   });
 
-  /// Executes a single Gemini `:generateContent` turn with native tool calling.
+  /// Menjalankan satu langkah `:generateContent` Gemini dengan native tool calling.
   Future<AiLlmTurnResponse> generateTurn(AiLlmTurnRequest request);
 }

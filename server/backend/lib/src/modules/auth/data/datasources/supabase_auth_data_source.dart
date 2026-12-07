@@ -195,7 +195,7 @@ class SupabaseAuthDataSource {
     try {
       await client.auth.signOut(scope: SignOutScope.local);
     } on Exception {
-      // This server-owned session was never returned to the client.
+      // Sesi milik server ini tidak pernah dikembalikan ke klien.
     }
   }
 
@@ -287,7 +287,7 @@ class SupabaseAuthDataSource {
   }
 }
 
-/// One SDK client owns one code exchange. The verifier is never shared.
+/// Satu SDK client hanya menangani satu code exchange; verifier tidak pernah dipakai ulang.
 class _SingleExchangeStorage extends GotrueAsyncStorage {
   _SingleExchangeStorage(this._verifier);
 

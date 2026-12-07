@@ -43,9 +43,9 @@ class RealtimeChannelGrant {
   };
 }
 
-/// Minimal non-sensitive realtime order signal (RT-TECH-003).
-/// Clients use this signal strictly as a wake-up trigger to re-fetch
-/// authoritative details via authenticated Shelf REST endpoints.
+/// Sinyal realtime pesanan minimal yang non-sensitif (`RT-TECH-003`).
+/// Klien memakai sinyal ini semata sebagai pemicu untuk memuat ulang detail
+/// otoritatif melalui endpoint REST Shelf yang terautentikasi.
 class RealtimeOrderSignal {
   const RealtimeOrderSignal({
     required this.seq,
@@ -169,7 +169,7 @@ class UnbroadcastedRealtimeSignal {
     );
   }
 
-  /// Minimal non-sensitive broadcast payload safe for private Realtime topics.
+  /// Payload broadcast minimal non-sensitif yang aman untuk topik Realtime privat.
   Map<String, Object?> toBroadcastPayload() => {
     'seq': seq,
     'event_id': eventId,

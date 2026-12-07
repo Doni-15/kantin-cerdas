@@ -7,6 +7,9 @@ build/
 # Environment and secrets
 .env
 .env.*
+.env.keys
+.env.local
+.env.*.local
 !.env.example
 
 # Local overrides
@@ -14,6 +17,7 @@ pubspec_overrides.yaml
 
 # Logs
 *.log
+
 # IDE
 .idea/
 .vscode/
@@ -33,9 +37,16 @@ Thumbs.db
 coverage/
 **/build/
 **/.dart_tool/
+**/doc/api/
+**/ios/Flutter/.last_build_id
+app.*.symbols
+app.*.map.json
 
-# Android local configuration
+# Android local configuration and Studio build outputs
 **/android/local.properties
+/app/android/app/debug/
+/app/android/app/profile/
+/app/android/app/release/
 
 # Dart local overrides
 **/pubspec_overrides.yaml
@@ -64,9 +75,22 @@ __pycache__/
 
 # Editor temporary files
 *.kate-swp
-*.swp
 *.swo
 *~
 
 # Local credential notes
 /app/Text File.txt
+
+# Supabase
+.branches
+.temp
+
+# Miscellaneous
+*.class
+.atom/
+.build/
+.buildlog/
+.history
+.svn/
+.swiftpm/
+migrate_working_dir/

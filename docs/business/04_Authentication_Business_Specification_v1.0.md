@@ -4,7 +4,7 @@
 
 **Cakupan:** Mengatur verifikasi email, registrasi dua langkah dan foto, login dan sesi, reset password, perubahan identitas login, dan konflik alamat email antar-metode autentikasi.
 
-> **Status verifikasi teks:** 6/6 persetujuan baseline tersedia verbatim dan telah diverifikasi SHA-256. Klausul linking AUTH-005 dan AUTH-005A mengikuti [amendemen resmi 20 November 2026](../development/Kantin_Cerdas_AUTH_005A_Amendment_Final/AMENDEMEN_AUTH_005_005A_2026-11-20.md).
+> **Status verifikasi teks:** 6/6 persetujuan baseline tersedia verbatim dan telah diverifikasi SHA-256. Klausul linking AUTH-005 dan AUTH-005A mengikuti [amendemen resmi 20 November 2026](../development/09_Keputusan_dan_Perubahan.md#keputusan-teknis-yang-menjadi-acuan).
 
 ## Catatan implementasi Android · 20 November 2026
 
@@ -170,7 +170,7 @@ Pengguna email/password mereset password melalui tautan email aman, sekali pakai
 
 **Aturan operasional berlaku.** Nama dan foto dapat diubah. Perubahan email/password memerlukan verifikasi. Akun Google-only memakai Google untuk login dan pemulihan. Akun dengan metode email/password yang sah dapat mengelola kredensial sesuai bukti password. Linking yang sah melalui Supabase mempertahankan role, status dan relasi data pada ID yang sama.
 
-Lihat [amendemen](../development/Kantin_Cerdas_AUTH_005A_Amendment_Final/AMENDEMEN_AUTH_005_005A_2026-11-20.md) dan skenario A1–A4.
+Lihat [amendemen](../development/09_Keputusan_dan_Perubahan.md#keputusan-teknis-yang-menjadi-acuan) dan skenario A1–A4.
 
 ---
 
@@ -190,7 +190,7 @@ Lihat [amendemen](../development/Kantin_Cerdas_AUTH_005A_Amendment_Final/AMENDEM
 
 **Aturan operasional berlaku.** Supabase Auth dapat menautkan Google dan email/password bila pemeriksaan provider mengizinkan. Shelf memeriksa status verifikasi dan sesi lalu mengotorisasi berdasarkan ID pengguna yang sah. Satu ID mempertahankan satu profil dan relasi data. Pesan publik tetap netral. Penyatuan data berdasarkan alamat email dan linking manual antar-email berada di luar cakupan MVP.
 
-Lihat [amendemen](../development/Kantin_Cerdas_AUTH_005A_Amendment_Final/AMENDEMEN_AUTH_005_005A_2026-11-20.md) dan skenario A1–A4.
+Lihat [amendemen](../development/09_Keputusan_dan_Perubahan.md#keputusan-teknis-yang-menjadi-acuan) dan skenario A1–A4.
 
 ---
 
@@ -217,4 +217,4 @@ Lihat [amendemen](../development/Kantin_Cerdas_AUTH_005A_Amendment_Final/AMENDEM
 - **Persetujuan asli yang sudah diverifikasi:** 6.
 - **Persetujuan asli yang masih harus diverifikasi:** 0.
 - **Pelaksanaan kode/repository:** Tidak dilakukan pada pembuatan dokumen ini.
-- **Catatan sumber.** Edisi awal menggunakan arsip audit 18 November 2026. Edisi ini juga merujuk pada percakapan asli. [Percakapan keputusan Kantin Cerdas](https://chatgpt.com/share/6afdc1cc-ac30-83ec-b635-1a8bf4898864)
+- **Catatan sumber.** Edisi awal menggunakan arsip audit 18 November 2026 dan arsip keputusan produk pemilik proyek.

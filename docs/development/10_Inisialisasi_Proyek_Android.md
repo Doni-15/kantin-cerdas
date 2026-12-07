@@ -1,6 +1,8 @@
-# Kantin Cerdas · Inisialisasi proyek Android
+# Kantin Cerdas · Inisialisasi proyek Android *(Arsip Historis)*
 
-Edisi 19 November 2026 untuk branch `rebuild/clean-start`. Gunakan panduan ini saat menyiapkan checkout baru atau melanjutkan repo yang sudah ada. Pendampingnya adalah `11_Metadata_Proyek.json`. Nilai dengan awalan `current_` mencatat keadaan repo. Nilai `candidate` adalah usulan. Nilai `null` menandai informasi yang masih harus ditetapkan pemilik proyek.
+> **Catatan Status (v2.0.3):** Dokumen ini merupakan catatan inisialisasi awal proyek (19 November 2026) ketika aplikasi masih berada pada tahap scaffold awal (`1.0.0+1`, `com.example.kantin_cerdas`). Untuk struktur aktual, identitas paket distribusi (`id.kantincerdas.app`), versi terkini (`2.0.3+7` Flutter / `2.0.2` backend), 14 migrasi SQL, dan panduan menjalankan aplikasi, gunakan [README Utama](../../README.md) dan [BACKEND_CONFIGURATION.md](BACKEND_CONFIGURATION.md).
+
+Edisi historis 19 November 2026. Dokumen ini dipertahankan untuk keterlacakan latar belakang inisialisasi proyek Android.
 
 ## 1. Produk yang akan dibangun
 
@@ -71,7 +73,7 @@ Saat ID rilis diputuskan, selaraskan `applicationId`, `namespace`, deklarasi pac
 | Modul berikutnya | Tambahkan katalog, keranjang, pesanan, Owner, Admin dan Food Assistant saat fitur tersebut mulai dikerjakan. Fitur pesanan menyimpan satu model status bersama bagi semua peran. Backend dapat menggabungkan operasi keranjang dan checkout dalam batas transaksi yang sama. |
 | Notifikasi dan CI | Tempatkan adapter FCM di `server/backend/lib/src/infrastructure/notifications/` saat mulai digunakan. Worker memakai backend yang sama. Folder `.github/workflows/` disiapkan saat ada pemeriksaan yang dapat dijalankan di CI. |
 
-Arsip memuat direktori tahap awal dan sembilan dokumen acuan beserta panduan ini dan metadata JSON. Folder tahap berikutnya terdaftar di `scaffold.directories_for_later_features` dalam JSON. File aplikasi dan backend yang sudah ada tetap berasal dari Git. Folder kosong berfungsi sebagai petunjuk tata letak dan baru tercatat di Git sesudah berisi file.
+Arsip inisialisasi tahap awal ini mencatat tata letak direktori fondasi sebelum implementasi penuh seluruh modul. Untuk struktur direktori aktual v2.0.3, lihat [README Utama](../../README.md#struktur-repository).
 
 ## 5. Lingkungan dan konfigurasi
 
@@ -89,7 +91,7 @@ Untuk emulator Android standar, layanan pada loopback laptop dapat dijangkau mel
 
 ## 6. Memulai dari checkout yang ada
 
-Contoh berikut menggunakan Bash. Jalankan dari root checkout repo. Baca hasil status sebelum mengganti branch. Untuk paket ZIP, ekstrak terlebih dahulu ke direktori terpisah, periksa isinya, lalu salin direktori atau dokumen yang diperlukan ke checkout. Contoh perbandingan dari root repo adalah `git diff --no-index -- docs /lokasi-ekstraksi/docs` bila kedua folder sudah ada. Kode keluar 1 dari perintah perbandingan berarti ada selisih.
+Contoh berikut menggunakan Bash dari root checkout repository pada tahap fondasi awal.
 
 ```bash
 git status --short --branch
@@ -148,4 +150,4 @@ Respons sukses berisi data `status=ok`, nama aplikasi, versi layanan dan environ
 | Alur pemesanan | Jalankan pengujian dokumen 08 termasuk dua checkout bersamaan, pemulihan respons hilang, O4 Gagal Diambil, pengambilan tunai, dan E1 dua perangkat. | Uji pencabutan sesi realtime, penerima push, barcode fisik, dan kegagalan worker sebelum pilot kantin. |
 | Aktivasi Gemini atau distribusi publik | Verifikasi syarat audiens/data dan kuota untuk Gemini. Jika akan terbit di Play, selesaikan identitas rilis, signing, kontak, kebijakan data dan alur permintaan penghapusan akun. | Tanggal pilot atau rilis ditetapkan berdasarkan bukti build dan layanan yang benar-benar dipakai. |
 
-**Status paket ini.** Struktur dan metadata dibandingkan dengan commit rujukan. Belum ada hasil build Android, eksekusi tes aplikasi, atau login staging dari penyusunan paket ini. Catat hasil pengujian nyata di dokumen 08. Fondasi teknis lain yang belum memiliki bukti tetap tercatat di dokumen 09.
+**Catatan historis:** Bagian ini mencatat kondisi saat inisialisasi awal (19 November 2026). Status verifikasi dan konfigurasi terkini dicatat pada [README Utama](../../README.md) dan [08_Pengujian_dan_Kriteria_Penerimaan.md](08_Pengujian_dan_Kriteria_Penerimaan.md).

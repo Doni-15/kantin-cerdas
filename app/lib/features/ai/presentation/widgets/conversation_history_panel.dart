@@ -507,7 +507,7 @@ class _ConversationItemTile extends StatelessWidget {
   }
 }
 
-/// Dialog penggantian judul percakapan dengan validasi Unicode 1..80 code points (Decision 3).
+/// Dialog penggantian judul percakapan dengan validasi 1..80 Unicode code points.
 class RenameConversationDialog extends StatefulWidget {
   const RenameConversationDialog({
     super.key,

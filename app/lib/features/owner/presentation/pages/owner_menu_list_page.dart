@@ -8,7 +8,7 @@ import 'package:kantin_cerdas/shared/widgets/kc_search_field.dart';
 import 'package:kantin_cerdas/shared/widgets/kc_status_text.dart';
 import 'package:kantin_cerdas/theme/kc_theme_exports.dart';
 
-/// UI-OWNER-004 — Daftar Menu Aktif & Arsip (STATUS: DRAFT).
+/// UI-OWNER-004 — Daftar Menu Aktif & Arsip.
 ///
 /// Header tunggal "Menu" (tanpa tombol Tambah di header); tab Menu Aktif & Arsip;
 /// tautan Kategori Menu; dan FAB bulat `+` kanan bawah HANYA tampil pada tab

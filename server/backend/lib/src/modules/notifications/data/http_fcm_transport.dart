@@ -8,8 +8,8 @@ import 'package:kantin_cerdas_backend/src/modules/notifications/domain/fcm_trans
 import 'package:kantin_cerdas_backend/src/modules/notifications/domain/notification_models.dart';
 import 'package:kantin_cerdas_backend/src/modules/notifications/domain/notifications_config.dart';
 
-/// Real Firebase Cloud Messaging HTTP v1 transport (RT-TECH-002).
-/// Stays completely inactive unless FCM_ENABLED=true and full env config is provided.
+/// Transport Firebase Cloud Messaging HTTP v1 aktual (`RT-TECH-002`).
+/// Tetap nonaktif sepenuhnya kecuali `FCM_ENABLED=true` dan kredensial lengkap tersedia.
 class HttpFcmTransport implements FcmTransport {
   factory HttpFcmTransport({
     required NotificationsConfig config,
@@ -126,8 +126,8 @@ class HttpFcmTransport implements FcmTransport {
     if (code == 429 || code >= 500) {
       return FcmSendResult.retryable(fcmErrorCode ?? 'FCM_HTTP_$code');
     }
-    // A plain NOT_FOUND can be an unknown project. Only a typed FCM error
-    // proves that the registration no longer belongs to this sender.
+    // NOT_FOUND biasa bisa berarti proyek tidak dikenal. Hanya error FCM bertipe
+    // yang membuktikan registrasi perangkat tidak lagi dimiliki pengirim ini.
     final registrationError = _extractFcmErrorCode(body, typedOnly: true);
     if (registrationError == 'UNREGISTERED') {
       return const FcmSendResult.failedPermanent(

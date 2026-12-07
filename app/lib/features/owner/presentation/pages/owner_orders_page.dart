@@ -7,7 +7,7 @@ import 'package:kantin_cerdas/shared/widgets/kc_loading_state.dart';
 import 'package:kantin_cerdas/shared/widgets/kc_status_text.dart';
 import 'package:kantin_cerdas/theme/kc_theme_exports.dart';
 
-/// UI-OWNER-005 — Daftar Pesanan Owner (STATUS: DRAFT).
+/// UI-OWNER-005 — Daftar Pesanan Owner.
 ///
 /// Dua tab utama (`Aktif` dan `Riwayat`), pintasan `Cari / Pindai`,
 /// filter status ringkas pada tab `Aktif`, serta daftar baris bersih

@@ -5,7 +5,7 @@ import 'package:kantin_cerdas/shared/widgets/kc_form_field.dart';
 import 'package:kantin_cerdas/shared/widgets/kc_primary_button.dart';
 import 'package:kantin_cerdas/theme/kc_theme_exports.dart';
 
-/// UI-AUTH-001 — Halaman Login (STATUS: FINAL · LOCKED).
+/// UI-AUTH-001 — Halaman Login.
 ///
 /// Layar murni UI tanpa panggilan backend/HTTP/Supabase.
 /// Seluruh aksi dan state eksternal diekspos lewat parameter constructor.

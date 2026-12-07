@@ -225,8 +225,8 @@ class CustomerCheckoutController extends Notifier<CustomerCheckoutState> {
     required int capturedEpoch,
     required Ref operationRef,
   }) async {
-    // Confirmed commit advances the server's version even when data was lost
-    // before replay. Fence old reads before waiting on storage.
+    // Commit terkonfirmasi memajukan versi server meski respons sempat terputus
+    // sebelum replay. Pagar pembacaan lama sebelum menunggu storage.
     unawaited(
       ref
           .read(customerCartControllerProvider.notifier)
@@ -240,7 +240,7 @@ class CustomerCheckoutController extends Notifier<CustomerCheckoutState> {
       await store.clear();
       removed = true;
     } catch (_) {
-      // The confirmed order can still be retrieved by its ID.
+      // Pesanan yang telah terkonfirmasi tetap dapat diambil menggunakan ID-nya.
     }
     if (!isAuthEpochActive(operationRef, capturedEpoch)) return null;
     state = state.copyWith(
@@ -308,8 +308,8 @@ class CustomerCheckoutController extends Notifier<CustomerCheckoutState> {
         }
 
         if (cart.cart.draftVersion > attempt.cartVersion) {
-          // Checkout atomically commits the attempt and increments the cart
-          // version. Resolve a commit between the first lookup and cart read.
+          // Checkout meng-commit upaya secara atomik dan menaikkan versi keranjang.
+          // Selesaikan commit yang terjadi di antara lookup pertama dan pembacaan keranjang.
           lookup = await lookupAttempt();
           if (!isAuthEpochActive(operationRef, capturedEpoch)) return null;
           if (validPending()) {

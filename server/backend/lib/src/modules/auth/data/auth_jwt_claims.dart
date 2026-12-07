@@ -5,8 +5,8 @@ import 'package:kantin_cerdas_backend/src/modules/auth/domain/auth_gateway.dart'
 
 final _lowercaseUuid = RegExp(r'^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$');
 
-/// Supabase verifies the signature on GET /user or issues the session itself.
-/// These checks additionally restrict which verified JWTs Shelf accepts.
+/// Supabase memverifikasi tanda tangan pada GET /user atau menerbitkan sesi sendiri.
+/// Pemeriksaan tambahan ini membatasi JWT terverifikasi yang diterima oleh Shelf.
 ({String user, String session}) readVerifiedJwtClaims(
   String jwt,
   AuthConfig settings,

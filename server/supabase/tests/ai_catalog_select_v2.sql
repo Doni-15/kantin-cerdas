@@ -1,14 +1,14 @@
 \set ON_ERROR_STOP on
 
--- Wave 2 SQL verification for public.kc_ai_select_catalog_v2:
--- - Intent-driven adaptive diversity (none, food_broad, category_spread, catalog_broad)
--- - Adaptive shortfall when a bucket has fewer or zero candidates
--- - Exact ranking & ties preserved on none/extreme
--- - min_price / max_price / exclude_terms / single availability_mode enforcement
--- - Eligibility & RLS isolation (archived, unlisted, closed, banned never leak)
--- - Honest custom Owner category handling (no fabricated taxonomy under makanan)
--- - Strict input validation & EXECUTE permissions (service_role only)
--- - Legacy 8-arg public.kc_ai_select_catalog remains untouched and working
+-- Suite verifikasi SQL untuk public.kc_ai_select_catalog_v2:
+-- - Diversitas adaptif berbasis intent (none, food_broad, category_spread, catalog_broad)
+-- - Penyesuaian adaptif saat bucket memiliki kandidat sedikit atau kosong
+-- - Urutan peringkat dan tie tetap terjaga pada mode none/extreme
+-- - Penegakan min_price, max_price, exclude_terms, dan availability_mode
+-- - Isolasi kelayakan dan RLS (arsip, belum terbit, tutup, Owner nonaktif tidak bocor)
+-- - Penanganan jujur kategori kustom Owner tanpa taksonomi rekaan di bawah makanan
+-- - Validasi input ketat dan izin EXECUTE khusus service_role
+-- - Kompatibilitas RPC 8-argumen public.kc_ai_select_catalog tetap utuh
 
 begin;
 
@@ -34,7 +34,7 @@ declare
   v_err boolean;
   i integer;
 begin
-  -- Verify permissions on v2 and v1
+  -- Verifikasi hak akses pada RPC v2 dan v1.
   if has_function_privilege('anon', 'public.kc_ai_select_catalog_v2(text,text,text,integer,integer,text[],text,integer,boolean,text,text)', 'execute')
     or has_function_privilege('authenticated', 'public.kc_ai_select_catalog_v2(text,text,text,integer,integer,text[],text,integer,boolean,text,text)', 'execute')
     or not has_function_privilege('service_role', 'public.kc_ai_select_catalog_v2(text,text,text,integer,integer,text[],text,integer,boolean,text,text)', 'execute')
@@ -42,7 +42,7 @@ begin
     raise exception 'v2 execute privileges must be restricted strictly to service_role';
   end if;
 
-  -- Legacy 8-arg RPC must still exist and remain service_role-only
+  -- RPC 8-argumen lama harus tetap ada dan dibatasi hanya untuk service_role.
   if not has_function_privilege('service_role', 'public.kc_ai_select_catalog(text,text,text,integer,text,integer,boolean,boolean)', 'execute') then
     raise exception 'Legacy 8-arg kc_ai_select_catalog must remain intact';
   end if;
@@ -62,8 +62,8 @@ begin
     (v_stall_closed, v_owner_closed, 'V2 Stan Tutup', 'D', 10, false, true),
     (v_stall_banned, v_owner_banned, 'V2 Stan Banned', 'E', 10, true, true);
 
-  -- Populate 3 open stalls with cheap snacks (4k-6k), desserts (5k-8k),
-  -- main meals (12k-15k), drinks (3k-9k), plus custom category and ineligible rows.
+  -- Isi 3 kantin buka dengan camilan murah (4k-6k), dessert (5k-8k),
+  -- makanan utama (12k-15k), minuman (3k-9k), ditambah kategori kustom dan baris tak memenuhi syarat.
   for i in 1..6 loop
     insert into public.catalog_menu_items(stall_id, name, description, category, price, is_available, is_listed, is_archived) values
       (v_stall_a, 'V2 Siomay ' || i, 'Camilan kukus', 'Camilan', 4000 + (i * 200), true, true, false),
@@ -77,18 +77,18 @@ begin
       (v_stall_c, 'V2 Jus Alpukat ' || i, 'Jus buah segar', 'Minuman', 4000 + (i * 1000), true, true, false);
   end loop;
 
-  -- Add custom Owner category (NO authoritative food/drink type) + Makanan prefix category
+  -- Tambahkan kategori kustom Owner (tanpa tipe makanan/minuman bawaan) dan kategori berawalan Makanan.
   insert into public.catalog_menu_items(stall_id, name, description, category, price, is_available, is_listed, is_archived) values
     (v_stall_a, 'V2 Paket Promo Khusus', 'Paket spesial kampus', 'Promo Spesial', 9000, true, true, false),
     (v_stall_b, 'V2 Bubur Khas', 'Bubur tradisional', 'Makanan Khas', 10000, true, true, false),
-    -- Unavailable items (listed, non-archived)
+    -- Item tidak tersedia (terbit, tidak diarsipkan).
     (v_stall_a, 'V2 Menu Habis A', 'Sedang kosong', 'Makanan Utama', 12000, false, true, false),
     (v_stall_closed, 'V2 Menu Stan Tutup', 'Stan tutup', 'Makanan Utama', 12000, true, true, false),
     (v_stall_banned, 'V2 Menu Owner Banned', 'Owner nonaktif', 'Makanan Utama', 12000, true, true, false),
-    -- Archived row (is_listed=false, is_archived=true per catalog_menu_items_listed_sync)
+    -- Baris arsip (is_listed=false, is_archived=true sesuai catalog_menu_items_listed_sync).
     (v_stall_a, 'V2 Menu Arsip', 'Diarsipkan', 'Makanan Utama', 3000, false, false, true);
 
-  -- 1. food_broad includes Makanan Utama in top 16 even when 18+ cheaper snacks/desserts exist
+  -- 1. food_broad menyertakan Makanan Utama di 16 teratas meski terdapat 18+ camilan/dessert lebih murah.
   v_res := public.kc_ai_select_catalog_v2(
     '', 'makanan', null, null, 15000, null, 'priceAsc', 16, false, 'orderable_only', 'food_broad'
   );
@@ -101,14 +101,14 @@ begin
   if v_main_cnt < 4 or v_snack_cnt < 1 then
     raise exception 'food_broad failed to balance Makanan Utama (%) and Camilan (%)', v_main_cnt, v_snack_cnt;
   end if;
-  -- Must NOT include arbitrary custom category 'Promo Spesial' under p_category='makanan'
+  -- Tidak boleh memasukkan kategori kustom sembarang 'Promo Spesial' di bawah p_category='makanan'.
   select count(*) into v_custom_cnt
   from jsonb_array_elements(v_res->'items') x
   where x->>'category' = 'Promo Spesial';
   if v_custom_cnt <> 0 then
     raise exception 'Arbitrary custom category Promo Spesial must NOT be fabricated as makanan';
   end if;
-  -- Must include 'Makanan Khas' (symmetric 'makanan %' prefix) when searched explicitly
+  -- Wajib menyertakan 'Makanan Khas' (prefiks simetris 'makanan %') saat dicari eksplisit.
   v_res := public.kc_ai_select_catalog_v2(
     'bubur khas', 'makanan', null, null, 15000, null, 'priceAsc', 10, false, 'orderable_only', 'none'
   );
@@ -116,7 +116,7 @@ begin
     raise exception 'makanan prefix category should match Makanan Khas, got %', v_res->>'matching_count';
   end if;
 
-  -- 2. Adaptive shortfall: under max_price=8000 (0 Makanan Utama eligible), food_broad still returns 16 snacks/desserts cleanly
+  -- 2. Shortfall adaptif: dengan max_price=8000 (0 Makanan Utama memenuhi syarat), food_broad tetap mengembalikan 16 camilan/dessert.
   v_res := public.kc_ai_select_catalog_v2(
     '', 'makanan', null, null, 8000, null, 'priceAsc', 16, false, 'orderable_only', 'food_broad'
   );
@@ -124,7 +124,7 @@ begin
     raise exception 'Adaptive shortfall failed under max_price=8000, got %', jsonb_array_length(v_res->'items');
   end if;
 
-  -- 3. category_spread on Minuman spreads across all 3 stalls and price tiers without pulling Makanan
+  -- 3. category_spread pada Minuman menyebar lintas 3 kantin dan rentang harga tanpa menarik Makanan.
   v_res := public.kc_ai_select_catalog_v2(
     '', 'minuman', null, null, 10000, null, 'priceAsc', 16, false, 'orderable_only', 'category_spread'
   );
@@ -137,7 +137,7 @@ begin
     raise exception 'category_spread on Minuman failed: stalls=%, drinks=%', v_stall_cnt, v_drink_cnt;
   end if;
 
-  -- 4. catalog_broad with p_category=null includes custom category 'Promo Spesial' alongside standard categories
+  -- 4. catalog_broad dengan p_category=null menyertakan kategori kustom 'Promo Spesial' bersama kategori standar.
   v_res := public.kc_ai_select_catalog_v2(
     '', null, null, null, 15000, null, 'priceAsc', 24, false, 'orderable_only', 'catalog_broad'
   );
@@ -148,7 +148,7 @@ begin
     raise exception 'catalog_broad should include eligible custom category Promo Spesial, got %', v_custom_cnt;
   end if;
 
-  -- 5. Exact ranking preserved when p_diversity_mode='none' and p_extreme=true
+  -- 5. Urutan peringkat persis terjaga saat p_diversity_mode='none' dan p_extreme=true.
   v_res := public.kc_ai_select_catalog_v2(
     '', 'makanan', null, null, null, null, 'priceAsc', 5, false, 'orderable_only', 'none'
   );
@@ -156,7 +156,7 @@ begin
     raise exception 'diversity_mode=none violated exact priceAsc ranking';
   end if;
 
-  -- 6. min_price + max_price + exclude_terms (word boundary on short term 'es' does not exclude 'Spesial')
+  -- 6. min_price + max_price + exclude_terms (word boundary pada kata pendek 'es' tidak membuang 'Spesial').
   v_res := public.kc_ai_select_catalog_v2(
     '', null, null, 9000, 12500, array['siomay', 'es'], 'priceAsc', 50, false, 'orderable_only', 'none'
   );
@@ -169,7 +169,7 @@ begin
   ) then
     raise exception 'Price range or exclude_terms violated';
   end if;
-  -- 'V2 Paket Promo Khusus' (category 'Promo Spesial', price 9000) MUST NOT be falsely excluded by short term 'es'!
+  -- 'V2 Paket Promo Khusus' (kategori 'Promo Spesial', harga 9000) tidak boleh keliru terbuang oleh kata pendek 'es'.
   if not exists (
     select 1 from jsonb_array_elements(v_res->'items') x
     where x->>'name' = 'V2 Paket Promo Khusus'
@@ -177,7 +177,7 @@ begin
     raise exception 'Short exclude_term es falsely matched substring in Promo Spesial';
   end if;
 
-  -- 7. unavailable_only returns ONLY non-orderable listed non-archived items (0 archived, 0 unlisted, 0 orderable)
+  -- 7. unavailable_only hanya mengembalikan item terbit non-arsip yang tak dapat dipesan (0 arsip, 0 tak terbit, 0 bisa dipesan).
   v_res := public.kc_ai_select_catalog_v2(
     '', null, null, null, null, null, 'priceAsc', 50, false, 'unavailable_only', 'none'
   );
@@ -192,7 +192,7 @@ begin
     raise exception 'unavailable_only leaked orderable, archived, or unlisted rows';
   end if;
 
-  -- 8. Invalid inputs raise KC_AI_INVALID_INPUT (min > max, extreme + diversity, bad availability_mode)
+  -- 8. Input tidak valid melempar KC_AI_INVALID_INPUT (min > max, extreme + diversity, availability_mode salah).
   v_err := false;
   begin
     perform public.kc_ai_select_catalog_v2('', null, null, 20000, 10000, null, 'priceAsc', 10, false, 'orderable_only', 'none');
@@ -214,7 +214,7 @@ begin
   end;
   if not v_err then raise exception 'Invalid availability_mode must raise KC_AI_INVALID_INPUT'; end if;
 
-  -- 9. Legacy 8-arg RPC still works identically
+  -- 9. RPC 8-argumen lama tetap bekerja identik.
   v_legacy := public.kc_ai_select_catalog('', 'makanan', null, 15000, 'priceAsc', 5, false, false);
   if jsonb_array_length(v_legacy->'items') <> 5 then
     raise exception 'Legacy 8-arg kc_ai_select_catalog regression detected';

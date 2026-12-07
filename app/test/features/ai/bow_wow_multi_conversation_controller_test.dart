@@ -345,7 +345,7 @@ class _MultiConvFakeRepo implements AiRepository {
         message: 'Percakapan tidak ditemukan.',
       );
     }
-    // Decision 1: Preserve updatedAt on rename!
+    // Pertahankan updatedAt saat mengganti judul percakapan.
     final updated = conv.copyWith(title: normalizeConversationTitle(title));
     conversations[conversationId] = updated;
     return updated;
@@ -391,7 +391,7 @@ void main() {
           createdAt: '2026-12-06T16:59:59Z',
           updatedAt: '2026-12-06T16:59:59Z',
         ),
-        // 2026-11-30 00:00:00 WIB (7 days ago) -> 7 hari terakhir
+        // 2026-11-30 00:00:00 WIB (7 hari lalu) -> 7 hari terakhir
         const AiConversationSummaryDto(
           id: 'c-7days',
           title: 'Chat 7 Hari',
@@ -399,7 +399,7 @@ void main() {
           createdAt: '2026-11-29T17:00:00Z',
           updatedAt: '2026-11-29T17:00:00Z',
         ),
-        // 2026-11-29 23:59:59 WIB (8 days ago) -> Lebih lama
+        // 2026-11-29 23:59:59 WIB (8 hari lalu) -> Lebih lama
         const AiConversationSummaryDto(
           id: 'c-older',
           title: 'Chat Lebih Lama',
@@ -421,7 +421,7 @@ void main() {
       expect(sections[2].conversations.single.id, 'c-7days');
       expect(sections[3].conversations.single.id, 'c-older');
 
-      // Empty groups are strictly omitted
+      // Grup kosong selalu disembunyikan.
       final onlyToday = groupConversationsByJakartaDate([convs.first], now);
       expect(onlyToday, hasLength(1));
       expect(onlyToday.single.group, AiConversationDateGroup.today);
@@ -468,14 +468,14 @@ void main() {
 
         expect(container.read(aiAssistantControllerProvider).conversations, isEmpty);
 
-        // Repeated New Chat clicks keep same idle draft slot and make 0 API calls (CHAT-031)
+        // Penekanan Percakapan Baru berulang tetap memakai slot draft idle yang sama dengan 0 panggilan API (CHAT-031).
         final initialSlot = ctrl.activeSlotKey;
         ctrl.startNewChat();
         ctrl.startNewChat();
         expect(ctrl.activeSlotKey, initialSlot);
         expect(repo.chatCalls, 0);
 
-        // Create Conv A (CHAT-002)
+        // Buat Percakapan A (CHAT-002).
         expect(
           await ctrl.sendMessage('Rekomendasi makan siang', bearerToken: 'tok-a'),
           isTrue,
@@ -490,7 +490,7 @@ void main() {
           100,
         );
 
-        // New Chat preserves Conv A and does NOT reset quota (CHAT-003, CHAT-026)
+        // Percakapan Baru mempertahankan Percakapan A dan tidak mereset kuota (CHAT-003, CHAT-026).
         ctrl.startNewChat();
         final afterNew = container.read(aiAssistantControllerProvider);
         expect(afterNew.conversationId, isNull);
@@ -498,7 +498,7 @@ void main() {
         expect(afterNew.conversations.map((c) => c.id), [convA]);
         expect(afterNew.verifiedQuota?.usedTokens, 100);
 
-        // Create Conv B (CHAT-004) -> shared account quota accumulates to 200 (CHAT-025)
+        // Buat Percakapan B (CHAT-004) -> kuota akun bersama terakumulasi menjadi 200 (CHAT-025).
         now = now.add(const Duration(minutes: 5));
         expect(
           await ctrl.sendMessage('Minuman segar', bearerToken: 'tok-a'),
@@ -511,7 +511,7 @@ void main() {
           200,
         );
 
-        // Open Conv A -> 0 chat calls, 0 quota deduction (CHAT-005)
+        // Buka Percakapan A -> 0 panggilan chat, 0 pengurangan kuota (CHAT-005).
         final chatsBeforeOpen = repo.chatCalls;
         expect(await ctrl.openConversation(convA, bearerToken: 'tok-a'), isTrue);
         expect(repo.chatCalls, chatsBeforeOpen);
@@ -528,7 +528,7 @@ void main() {
           200,
         );
 
-        // Continue Conv A sends authoritative convA ID (CHAT-006)
+        // Lanjutkan Percakapan A dengan mengirim ID convA otoritatif (CHAT-006).
         now = now.add(const Duration(minutes: 5));
         expect(
           await ctrl.sendMessage('Yang pedas', bearerToken: 'tok-a'),
@@ -559,20 +559,20 @@ void main() {
 
         final ctrl = container.read(aiAssistantControllerProvider.notifier);
 
-        // 1-2. Start New Chat A and send message A
+        // 1-2. Mulai Percakapan Baru A dan kirim pesan A.
         ctrl.startNewChat();
         final draftSlotA = ctrl.activeSlotKey;
         final futureA = ctrl.sendMessage('Pesan Draft A', bearerToken: 'tok-a');
         expect(container.read(aiAssistantControllerProvider).isSending, isTrue);
 
-        // 3. Start New Chat B while A is still processing
+        // 3. Mulai Percakapan Baru B saat A masih diproses.
         ctrl.startNewChat();
         final draftSlotB = ctrl.activeSlotKey;
         expect(draftSlotB, isNot(draftSlotA));
         expect(container.read(aiAssistantControllerProvider).isSending, isFalse);
         expect(container.read(aiAssistantControllerProvider).messages, isEmpty);
 
-        // 4. Send message in B concurrently
+        // 4. Kirim pesan pada B secara bersamaan.
         final futureB = ctrl.sendMessage('Pesan Draft B', bearerToken: 'tok-a');
         expect(container.read(aiAssistantControllerProvider).isSending, isTrue);
         expect(
@@ -580,7 +580,7 @@ void main() {
           'Pesan Draft B',
         );
 
-        // 5. Receive A's response -> binds draft A -> conv-A without touching active Draft B!
+        // 5. Terima respons A -> ikat draft A ke conv-A tanpa mengganggu Draft B yang aktif.
         const convAId = '11111111-1111-4111-8111-aaaaaaaaaaaa';
         const convBId = '22222222-2222-4222-8222-bbbbbbbbbbbb';
         repo.seedConversation(
@@ -618,7 +618,7 @@ void main() {
         );
         expect(await futureA, isTrue);
 
-        // Active view MUST STILL be Draft B (sending, NO leakage from A!)
+        // Tampilan aktif wajib tetap pada Draft B (sedang mengirim, tanpa kebocoran dari A).
         final midState = container.read(aiAssistantControllerProvider);
         expect(midState.activeSlotKey, draftSlotB);
         expect(midState.isSending, isTrue);
@@ -626,7 +626,7 @@ void main() {
         expect(midState.verifiedQuota?.usedTokens, 120);
         expect(midState.conversations.map((c) => c.id), [convAId]);
 
-        // 6. Receive B's response -> binds draft B -> conv-B
+        // 6. Terima respons B -> ikat draft B ke conv-B.
         repo.seedConversation(
           id: convBId,
           title: 'Pesan Draft B',
@@ -671,7 +671,7 @@ void main() {
         ]);
         expect(afterB.verifiedQuota?.usedTokens, 260);
 
-        // 7. Reopen A -> exact A history; Reopen B -> exact B history
+        // 7. Buka ulang A -> riwayat A persis; buka ulang B -> riwayat B persis.
         expect(await ctrl.openConversation(convAId, bearerToken: 'tok-a'), isTrue);
         expect(
           container.read(aiAssistantControllerProvider).messages.map((m) => m.text),
@@ -688,7 +688,7 @@ void main() {
     test(
       'MC-003: out-of-order concurrent responses cannot roll back global quota and WIB midnight rollover resets cleanly',
       () async {
-        // Unit check of reconciler
+        // Pengujian unit fungsi rekonsiliasi kuota.
         final newer = _quota(day: '2026-12-07', used: 250);
         final stale = _quota(day: '2026-12-07', used: 100);
         final res = reconcileGlobalQuota(current: newer, incoming: stale);
@@ -696,13 +696,13 @@ void main() {
         expect(res.quota?.remainingTokens, 3750);
         expect(res.needsStatusReconciliation, isTrue);
 
-        // WIB midnight rollover
+        // Pergantian tanggal WIB pukul 00:00.
         final nextDay = _quota(day: '2026-12-08', used: 0);
         final midnight = reconcileGlobalQuota(current: newer, incoming: nextDay);
         expect(midnight.quota?.jakartaDate, '2026-12-08');
         expect(midnight.quota?.remainingTokens, 4000);
 
-        // Controller integration: Conv B completes with used=250 FIRST, late Conv A arrives with used=100 SECOND
+        // Integrasi controller: Conv B selesai duluan dengan used=250, respons lambat Conv A tiba belakangan dengan used=100.
         final cA = Completer<AiChatResultDto>();
         final cB = Completer<AiChatResultDto>();
         repo.usedTokens = 250;
@@ -741,7 +741,7 @@ void main() {
         );
         await fA;
         await Future<void>.delayed(Duration.zero);
-        // Must NOT jump back to 100!
+        // Angka usedTokens tidak boleh mundur ke 100.
         expect(
           container.read(aiAssistantControllerProvider).verifiedQuota?.usedTokens,
           250,
@@ -806,7 +806,7 @@ void main() {
           contains(convA),
         );
 
-        // Switch to Conv B while A is in flight (CHAT-022)
+        // Pindah ke Conv B saat permintaan A masih berlangsung (CHAT-022).
         await ctrl.openConversation(convB, bearerToken: 'tok-a');
         expect(container.read(aiAssistantControllerProvider).isSending, isFalse);
         expect(
@@ -814,7 +814,7 @@ void main() {
           ['Awal B'],
         );
 
-        // Delete Conv A while A's request is STILL in flight (CHAT-024)
+        // Hapus Conv A saat permintaan A masih berlangsung (CHAT-024).
         expect(
           await ctrl.deleteConversation(
             convA,
@@ -828,7 +828,7 @@ void main() {
           [convB],
         );
 
-        // Late response for deleted Conv A arrives -> updates quota ONLY, NEVER resurrects Conv A!
+        // Respons lambat untuk Conv A yang sudah dihapus hanya memperbarui kuota dan tidak menghidupkannya kembali.
         inFlightA.complete(
           AiChatResultDto(
             status: AiResponseStatus.aiResponse,
@@ -853,7 +853,7 @@ void main() {
       'MC-001: loads older message pages chronologically with zero duplicates/skips and historical recommendation cards',
       () async {
         const convLong = 'cccc3333-3333-4333-8333-333333333333';
-        // Seed 45 turns (90 messages) so page 1 returns latest 40, page 2 next 40, page 3 oldest 10!
+        // Siapkan 45 turn (90 pesan) agar halaman 1 memuat 40 terbaru, halaman 2 40 berikutnya, halaman 3 10 terlama.
         final allMsgs = <AiChatMessage>[];
         for (var t = 1; t <= 45; t++) {
           final ts = now.add(Duration(minutes: t));
@@ -894,7 +894,7 @@ void main() {
           isTrue,
         );
 
-        // Load older page 2 -> 80 messages
+        // Muat halaman pesan lebih lama 2 -> 80 pesan.
         expect(await ctrl.loadOlderMessages(bearerToken: 'tok-a'), isTrue);
         expect(container.read(aiAssistantControllerProvider).messages, hasLength(80));
         expect(
@@ -902,7 +902,7 @@ void main() {
           isTrue,
         );
 
-        // Load older page 3 -> all 90 messages in exact order, 0 duplicates, historical rec card intact!
+        // Muat halaman pesan lebih lama 3 -> seluruh 90 pesan berurutan tepat, 0 duplikasi, kartu historis utuh.
         expect(await ctrl.loadOlderMessages(bearerToken: 'tok-a'), isTrue);
         final finalMsgs = container.read(aiAssistantControllerProvider).messages;
         expect(finalMsgs, hasLength(90));
@@ -921,7 +921,7 @@ void main() {
     test(
       'CHAT-009..015, CHAT-028..030, CHAT-032, MC-004: rename preserves order, expired cache evicted on server reconciliation, stale list cannot revive deleted chat, management works when provider unavailable',
       () async {
-        // Seed 25 conversations so pagination spans 2 pages (20 + 5)
+        // Siapkan 25 percakapan sehingga paginasi terbagi 2 halaman (20 + 5).
         for (var i = 1; i <= 25; i++) {
           final ts = now.subtract(Duration(hours: 26 - i));
           final id = 'dddd0000-0000-4000-8000-${i.toString().padLeft(12, '0')}';
@@ -942,7 +942,7 @@ void main() {
           );
         }
 
-        // Disable Gemini & exhaust quota -> management STILL works! (CHAT-028, CHAT-029)
+        // Nonaktifkan Gemini dan habiskan kuota -> manajemen riwayat tetap berfungsi (CHAT-028, CHAT-029).
         repo.providerReady = false;
         repo.usedTokens = 4000;
 
@@ -950,18 +950,18 @@ void main() {
         await ctrl.loadStatus(bearerToken: 'tok-a');
         expect(container.read(aiAssistantControllerProvider).canSendMessage, isFalse);
 
-        // Page 1 loads 20 of 25
+        // Halaman 1 memuat 20 dari 25 percakapan.
         await ctrl.loadConversations(bearerToken: 'tok-a');
         expect(container.read(aiAssistantControllerProvider).conversations, hasLength(20));
         expect(container.read(aiAssistantControllerProvider).hasMoreConversations, isTrue);
 
-        // Search finds item #1 (which was on page 2!) across all retained conversations (CHAT-014, CHAT-032)
+        // Pencarian menemukan item #1 (dari halaman 2) lintas seluruh percakapan tersimpan (CHAT-014, CHAT-032).
         await ctrl.searchConversations('Soto Ayam', bearerToken: 'tok-a');
         expect(container.read(aiAssistantControllerProvider).conversations, hasLength(1));
         final oldestId =
             container.read(aiAssistantControllerProvider).conversations.single.id;
 
-        // Reset search & load page 2 -> 25 total
+        // Reset pencarian dan muat halaman 2 -> total 25 percakapan.
         await ctrl.searchConversations('', bearerToken: 'tok-a');
         await ctrl.loadMoreConversations(bearerToken: 'tok-a');
         expect(container.read(aiAssistantControllerProvider).conversations, hasLength(25));
@@ -970,7 +970,7 @@ void main() {
           oldestId,
         );
 
-        // Rename oldest conversation -> title updates in-place, stays LAST (Decision 1, CHAT-009, CHAT-015)
+        // Ubah judul percakapan terlama -> judul diperbarui di tempat, urutan tetap paling akhir (CHAT-009, CHAT-015).
         expect(
           await ctrl.renameConversation(
             oldestId,
@@ -988,7 +988,7 @@ void main() {
           oldestId,
         );
 
-        // Invalid title rejected locally (0 extra rename calls) (CHAT-010)
+        // Judul tidak valid ditolak di klien tanpa memanggil API rename (CHAT-010).
         final callsBeforeInvalid = repo.renameCalls;
         expect(
           await ctrl.renameConversation(oldestId, '   ', bearerToken: 'tok-a'),
@@ -996,7 +996,7 @@ void main() {
         );
         expect(repo.renameCalls, callsBeforeInvalid);
 
-        // Stale list response started before delete cannot resurrect deleted conversation (MC-004)
+        // Respons daftar lama yang dimulai sebelum penghapusan tidak boleh menghidupkan kembali percakapan terhapus.
         final delayedList = Completer<AiConversationListPageDto>();
         repo.onList = (q, limit, bu, bi) => delayedList.future;
         final staleListFuture = ctrl.loadConversations(bearerToken: 'tok-a');
@@ -1030,10 +1030,10 @@ void main() {
           isFalse,
         );
 
-        // CHAT-030 + MC-004: Expired conversation cached locally MUST NOT reappear after server reconciliation!
+        // CHAT-030: Percakapan kedaluwarsa di cache lokal tidak boleh muncul lagi setelah rekonsiliasi server.
         const expiredConvId = 'eeee9999-9999-4999-8999-999999999999';
         final coldRepo = _MultiConvFakeRepo(now: () => now);
-        // Server does NOT have expiredConvId anymore (expired past 30 days!)
+        // Server sudah tidak menyimpan expiredConvId (kedaluwarsa melewati retensi 30 hari).
         final coldContainer = ProviderContainer(
           overrides: [
             aiRepositoryProvider.overrideWithValue(coldRepo),
@@ -1067,7 +1067,7 @@ void main() {
           coldContainer.read(aiAssistantControllerProvider).isShowingOfflineCache,
           isTrue,
         );
-        // Reconcile against authoritative server -> evicts expiredConvId from UI AND storage!
+        // Rekonsiliasi terhadap server otoritatif mengeluarkan expiredConvId dari UI dan storage.
         await coldCtrl.loadConversations(bearerToken: 'tok-a');
         expect(
           coldContainer.read(aiAssistantControllerProvider).conversationId,

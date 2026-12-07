@@ -13,7 +13,7 @@ class StallSnapshot {
   final DateTime loadedAt;
 }
 
-/// Customer detail only; never supplies authoritative cart/checkout state.
+/// Khusus tampilan detail Customer; tidak pernah menjadi sumber otoritatif state keranjang atau checkout.
 class CustomerStallDetailCache {
   CustomerStallDetailCache({DateTime Function()? clock}) : _clock = clock ?? DateTime.now;
   static const freshAge = Duration(seconds: 30);

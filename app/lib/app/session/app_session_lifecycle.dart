@@ -53,8 +53,8 @@ class AppSessionLifecycle {
             _syncedEpoch != epoch.current);
     if (scopeChanged) {
       final previousUserId = _syncedUserId;
-      // A role update can retain the same Supabase session. Without an
-      // acknowledged binding, a late DELETE could revoke the new role.
+      // Pembaruan role dapat mempertahankan sesi Supabase yang sama. Tanpa binding
+      // yang terkonfirmasi, DELETE yang tiba belakangan dapat mencabut role baru.
       final roleRebind =
           isAuth && previousUserId == account.id && _syncedRole != account.role;
       _deviceCleanup = ref

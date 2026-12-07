@@ -10,7 +10,7 @@ import 'package:kantin_cerdas/shared/widgets/kc_primary_button.dart';
 import 'package:kantin_cerdas/shared/widgets/kc_status_text.dart';
 import 'package:kantin_cerdas/theme/kc_theme_exports.dart';
 
-/// UI-OWNER-004 — Form Tambah/Edit Menu & Detail Menu Arsip (STATUS: DRAFT).
+/// UI-OWNER-004 — Form Tambah/Edit Menu & Detail Menu Arsip.
 ///
 /// Mendukung Arsipkan (menu aktif) dan Pulihkan (`OWNER-005`, menu arsip).
 /// Tanpa hapus permanen, tanpa topping/varian, tanpa stok numerik, dan tanpa FAB.

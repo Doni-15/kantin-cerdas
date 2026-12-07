@@ -3,7 +3,7 @@ import 'package:kantin_cerdas_backend/src/modules/notifications/domain/notificat
 abstract interface class RealtimeBroadcaster {
   bool get isEnabled;
 
-  /// Best-effort publish of minimal non-sensitive signals to Supabase Realtime Broadcast.
+  /// Penerbitan best-effort sinyal minimal non-sensitif ke Supabase Realtime Broadcast.
   Future<void> publish(List<UnbroadcastedRealtimeSignal> signals);
 
   void close();

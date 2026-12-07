@@ -27,11 +27,11 @@ class AiStoredChatHistory {
 
 /// Kontrak penyimpanan lokal riwayat percakapan Bow Wow per akun & environment.
 ///
-/// - Terisolasi berdasarkan `envOrigin` & `accountId` (`FINAL-005`).
+/// - Terisolasi berdasarkan `envOrigin` dan `accountId`.
 /// - Maksimal 50 pesan, retensi 7 hari, batas ukuran payload dalam byte.
 /// - Tidak menyimpan `verifiedQuota`, token autentikasi, atau rahasia apa pun.
 /// - Operasi write dan clear diserialisasi agar pending write tidak pernah
-///   menghidupkan kembali riwayat setelah logout / Hapus Riwayat (`FINAL-004`).
+///   menghidupkan kembali riwayat setelah logout atau penghapusan riwayat.
 abstract interface class KcAiChatStorage {
   Future<AiStoredChatHistory> readHistory({
     required String envOrigin,
@@ -372,7 +372,7 @@ class SecureKcAiChatStorage implements KcAiChatStorage {
             await _storage.delete(key: key);
           }
         } on MissingPluginException {
-          // Memory fallback already handled.
+          // Fallback memori sudah ditangani.
         } on FormatException {
           await _safeDelete(key);
         } on PlatformException {
@@ -450,7 +450,7 @@ class SecureKcAiChatStorage implements KcAiChatStorage {
   }
 }
 
-/// Memangkas pesan kedaluwarsa berdasarkan server `expiresAt` (MC-004) serta
+/// Memangkas pesan kedaluwarsa berdasarkan `expiresAt` server serta
 /// batas konservatif retensi lokal 7 hari saat `expiresAt` tidak tersedia.
 List<AiChatMessage> _pruneMessages(
   List<AiChatMessage> messages,

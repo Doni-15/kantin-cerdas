@@ -28,16 +28,16 @@ final _uuidRe = RegExp(
   r'^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$',
 );
 
-/// Callback invoked right before dispatching each `generateContent` HTTP call
-/// to atomically register and authorize conservative provider budget (FINAL-001).
+/// Callback yang dipanggil tepat sebelum mengirim request HTTP `generateContent`
+/// untuk mencatat pemanggilan dan mengotorisasi cadangan token provider secara atomik.
 typedef BeginInvocationCallback =
     Future<AiProviderInvocationAuth> Function({
       required int iterationIndex,
       required int conservativeTokens,
     });
 
-/// Callback invoked right after each `generateContent` attempt finishes or fails
-/// to durably reconcile measured usage or conservative liability (FINAL-001).
+/// Callback yang dipanggil tepat setelah setiap upaya `generateContent` selesai atau gagal
+/// untuk merekonsiliasi pemakaian aktual maupun liabilitas konservatif secara persisten.
 typedef CompleteInvocationCallback =
     Future<void> Function({
       required String invocationId,
@@ -68,7 +68,7 @@ class BowWowOrchestrationOutcome {
   final int cumulativeProviderTokens;
   final String? actualModelVersion;
 
-  /// Sanitized execution trace (tool names & timings only; zero raw prompts/secrets).
+  /// Jejak eksekusi tersanitasi (hanya nama tool dan durasi; tanpa prompt mentah atau secret).
   final List<Map<String, Object?>> toolTrace;
 }
 
@@ -94,7 +94,7 @@ class BowWowOrchestrationFailure implements Exception {
   final bool isStaleClaim;
 }
 
-/// Bounded LLM-first agentic orchestration loop for Bow Wow (Sections 12, REV-002/004/007/009, FINAL-001/002).
+/// Loop orkestrasi agentic LLM-first terbatas untuk asisten AI Bow Wow.
 class BowWowOrchestrator {
   BowWowOrchestrator({
     required AiProvider provider,
@@ -132,7 +132,7 @@ class BowWowOrchestrator {
   final AiObservabilityLogger _logger;
   final DateTime Function() _clock;
 
-  /// Precomputed conservative token baseline for static system prompt + 6 tool declarations.
+  /// Estimasi konservatif baseline token untuk system prompt statis dan 6 deklarasi tool.
   late final int _staticPromptOverheadTokens = _conservativeTextTokens(
     bowWowSystemPrompt +
         jsonEncode([for (final t in bowWowToolDeclarations) t.toGeminiJson()]),
@@ -171,7 +171,7 @@ class BowWowOrchestrator {
 
       iterations++;
 
-      // Enforce full-payload input context ceiling (FINAL-002, REV-004).
+      // Tegakkan batas atas token konteks input payload penuh.
       var estimatedInputTokens = _estimateFullPayloadTokens(contents);
       if (estimatedInputTokens > _config.maxInputContextTokens) {
         _trimOldestHistoryPairs(contents);
@@ -186,7 +186,7 @@ class BowWowOrchestrator {
         );
       }
 
-      // Per-invocation conservative provider reserve includes input + maxOutput + thinking reserve.
+      // Cadangan konservatif provider per pemanggilan mencakup input + maxOutput + cadangan thinking.
       final conservativeStepTokens =
           estimatedInputTokens +
           effectiveMaxOutputTokens +
@@ -214,7 +214,7 @@ class BowWowOrchestrator {
         );
       }
 
-      // FINAL-001: Durable pre-dispatch registration & atomic project cap authorization!
+      // Registrasi persisten pra-kirim dan otorisasi atomik batas token proyek.
       final auth = await onBeginInvocation(
         iterationIndex: iterations,
         conservativeTokens: conservativeStepTokens,
@@ -326,7 +326,7 @@ class BowWowOrchestrator {
       cumulativeProviderTokens +=
           usage.effectiveTotalTokens ?? conservativeStepTokens;
 
-      // Preserve exact raw model content (including opaque thoughtSignature & functionCall) (REV-009 #5-#6).
+      // Pertahankan konten mentah model secara utuh (termasuk `thoughtSignature` & `functionCall`).
       contents.add(turnResponse.rawModelContent);
 
       if (!turnResponse.hasToolCalls) {
@@ -357,7 +357,7 @@ class BowWowOrchestrator {
         );
       }
 
-      // Execute requested tool calls (parallel when multiple independent calls returned in one step).
+      // Jalankan tool call yang diminta (paralel bila terdapat beberapa pemanggilan independen dalam satu langkah).
       final batch = turnResponse.toolCalls;
       if (toolCallsExecuted + batch.length > _config.maxToolCallsPerTurn) {
         throw const BowWowOrchestrationFailure(
@@ -398,8 +398,8 @@ class BowWowOrchestrator {
     );
   }
 
-  /// Builds chronological history respecting BOTH `maxHistoryMessages` and
-  /// `maxHistoryContextTokens` while preserving valid `(user, model)` turn pairs (REV-004).
+  /// Menyusun riwayat kronologis yang mematuhi `maxHistoryMessages` dan
+  /// `maxHistoryContextTokens` dengan tetap menjaga pasangan turn `(user, model)`.
   List<AiLlmContent> _buildTokenBudgetedContents(
     List<AiConversationMessageRecord> history,
     String newUserMessage,
@@ -408,7 +408,7 @@ class BowWowOrchestrator {
         ? history.sublist(history.length - _config.maxHistoryMessages)
         : history;
 
-    // Group into complete (user, assistant) pairs from newest to oldest.
+    // Kelompokkan menjadi pasangan utuh `(user, assistant)` dari terbaru ke terlama.
     final pairs = <List<AiLlmContent>>[];
     var i = bounded.length - 1;
     var usedHistoryTokens = 0;
@@ -443,9 +443,9 @@ class BowWowOrchestrator {
     return contents;
   }
 
-  /// Includes compact verified menu IDs referenced in prior assistant messages
-  /// so follow-up turns ("Bandingkan dua menu tadi") can re-verify live prices
-  /// cleanly via `get_menu_items_by_ids` without trusting stale prose prices.
+  /// Menyertakan ringkasan ID menu terverifikasi yang direferensikan pada balasan asisten
+  /// sebelumnya agar pertanyaan lanjutan dapat memverifikasi ulang harga aktual lewat
+  /// `get_menu_items_by_ids` tanpa memercayai harga teks lama.
   String _formatAssistantHistoryText(AiConversationMessageRecord record) {
     if (record.recommendations.isEmpty) return record.content;
     final refs = record.recommendations
@@ -456,7 +456,7 @@ class BowWowOrchestrator {
   }
 
   void _trimOldestHistoryPairs(List<AiLlmContent> contents) {
-    // Keep at least the active user turn and any in-turn tool loop contents.
+    // Pertahankan minimal turn pengguna aktif beserta konten loop tool yang sedang berjalan.
     while (contents.length > 3 &&
         contents[0].role == 'user' &&
         contents[1].role == 'model' &&
@@ -474,8 +474,8 @@ class BowWowOrchestrator {
     return _staticPromptOverheadTokens + _conservativeTextTokens(encoded);
   }
 
-  /// Conservative upper-bound token estimate strictly for pre-dispatch provider
-  /// budget protection (NEVER used for user-visible token quota billing).
+  /// Estimasi batas atas token yang konservatif khusus untuk proteksi anggaran provider
+  /// pra-kirim (tidak pernah digunakan untuk penagihan kuota user-visible token).
   static int _conservativeTextTokens(String text) {
     final bytes = utf8.encode(text).length;
     return (bytes ~/ 2) + 32;
@@ -519,9 +519,9 @@ class BowWowOrchestrator {
     }
   }
 
-  /// Fail-safe technical UI card tag extraction (REV-007).
-  /// Never throws on malformed markup; always strips hidden tags before user
-  /// display and before final visible `:countTokens` measurement.
+  /// Ekstraksi fail-safe penanda kartu rekomendasi UI dari teks balasan model.
+  /// Tidak melempar error pada markup rusak; selalu menghapus tag internal sebelum
+  /// balasan ditampilkan dan sebelum penghitungan akhir `:countTokens`.
   static ({String visibleReply, List<String> candidateIds})
   extractAndStripMenuCards(String rawText) {
     final ids = <String>[];
@@ -544,7 +544,7 @@ class BowWowOrchestrator {
           }
         }
       } catch (_) {
-        // Malformed card markup never fails the chat turn (REV-007).
+        // Markup kartu yang tidak valid tidak boleh menggagalkan turn percakapan.
       }
       if (ids.length >= 10) break;
     }

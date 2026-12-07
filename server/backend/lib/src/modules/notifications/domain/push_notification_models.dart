@@ -1,5 +1,5 @@
-/// Strictly models the 7 FINAL/LOCKED push events defined in ORDER-017A.
-/// `selesai`, `gagal_diambil`, and Admin actions are intentionally excluded.
+/// Memodelkan 7 event push resmi yang ditetapkan pada `ORDER-017A`.
+/// Status `selesai`, `gagal_diambil`, serta aktivitas Admin sengaja dikecualikan.
 enum PushEventType {
   orderCreated('order_created', PushRecipientRole.owner),
   orderCancelled('order_cancelled', PushRecipientRole.owner),

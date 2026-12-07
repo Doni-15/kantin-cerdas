@@ -10,7 +10,7 @@ Middleware requestHeaderGuard({
 }) {
   return (Handler innerHandler) {
     return (Request request) {
-      // 1. Validate Host header.
+      // 1. Validasi header Host.
       final rawHost = request.headers['host'];
 
       if (rawHost == null || rawHost.trim().isEmpty) {
@@ -42,7 +42,7 @@ Middleware requestHeaderGuard({
         );
       }
 
-      // 2. Validate Content-Length when provided.
+      // 2. Validasi Content-Length bila disertakan.
       final contentLength = request.headers['content-length'];
 
       if (contentLength != null) {
@@ -65,7 +65,7 @@ Middleware requestHeaderGuard({
         }
       }
 
-      // Do not read or buffer the request body here.
+      // Jangan membaca atau melakukan buffer request body pada tahap ini.
       return innerHandler(request);
     };
   };

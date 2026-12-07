@@ -3,7 +3,7 @@ import 'package:kantin_cerdas_backend/src/modules/notifications/domain/notificat
 
 typedef FakeFcmHandler = FcmSendResult Function(FcmMessagePayload payload);
 
-/// Deterministic fake transport for local tests & local QA without Firebase credentials.
+/// Transport palsu deterministik untuk pengujian lokal dan QA tanpa kredensial Firebase.
 class FakeFcmTransport implements FcmTransport {
   FakeFcmTransport({this._onSend});
 

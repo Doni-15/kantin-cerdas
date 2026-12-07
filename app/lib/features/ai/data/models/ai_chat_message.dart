@@ -91,7 +91,7 @@ class AiChatMessage {
     );
   }
 
-  /// Parses a server-persisted message from `GET /v1/ai/conversations/:id/messages`.
+  /// Memparsing pesan tersimpan dari server (`GET /v1/ai/conversations/:id/messages`).
   static AiChatMessage? tryFromServerJson(Map<String, Object?> json) {
     final id = (json['id'] as String?)?.trim() ?? '';
     final roleRaw = (json['role'] as String?)?.trim() ?? '';

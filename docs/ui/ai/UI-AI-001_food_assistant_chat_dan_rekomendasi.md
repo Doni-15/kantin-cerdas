@@ -1,69 +1,53 @@
 ---
 id: UI-AI-001
 module: ai
-design_status: DRAFT
-revision: 2026-11-19
+design_status: ACCEPTED_V2_0_3
+revision: 2026-12-07
 target: Android-first
 document_type: screen-ui-spec
-business_rule_refs: [AI-001, AI-002, AI-003, AI-004, AI-005, AI-006, AI-006A, AI-006B, AI-TECH-001]
+business_rule_refs: [AI-001, AI-002, AI-003, AI-004, AI-005, AI-006, AI-006A, AI-006B]
 ---
 
-# UI-AI-001 — Food Assistant Chat dan Rekomendasi
+# UI-AI-001 — Asisten AI Bow Wow (Multi-Conversation & Rekomendasi)
 
-> **STATUS UI: DRAFT**. Ini spesifikasi perilaku/tampilan, BUKAN kode Flutter atau kontrak endpoint. Baca `../00_MULAI_DI_SINI.md`, `../shared/03_DESIGN_SYSTEM.md`, `../shared/06_STATES_LOADING_ERROR.md` dan file layar ini. Semua aturan bisnis LOCKED tetap berlaku terlepas dari status desain UI.
+> Referensi desain dan perilaku layar asisten AI **Bow Wow** (v2.0.3). Lihat juga `../../INDEX.md`, `../shared/03_DESIGN_SYSTEM.md`, `../shared/06_STATES_LOADING_ERROR.md`, dan [AI_FUTURE_ACTIVATION.md](../../development/ai/AI_FUTURE_ACTIVATION.md).
 
-## Tujuan dan akses
-Chat kuliner natural dan rekomendasi menu berdasarkan katalog yang nyata; AI tidak pernah mengeksekusi pesanan.
+## Tujuan dan Akses
+Percakapan kuliner natural dan rekomendasi menu berdasarkan katalog nyata melalui Google Gemini native function calling (6 generic retrieval tools read-only). Asisten tidak pernah mengubah keranjang atau mengeksekusi checkout.
 
-**Titik masuk:** FAB robot centerDocked dari root Customer; subhalaman chat tanpa bottom nav.
+**Titik masuk:** FAB asisten pada root Customer; subhalaman chat penuh tanpa bottom navigation.
 
-## Struktur layar — urutan visual atas → bawah
-- AppBar kembali, ikon `Icons.smart_toy_rounded`, nama **Food Assistant**, subtitle singkat; indikator kuota AI **hanya jika backend menyediakan nilai terverifikasi**, tampil kecil tanpa mendominasi.
-- Area percakapan pesan Customer dan balasan AI dengan bubble sederhana, tanpa avatar robot berulang.
-- Quick suggestion chips singkat sebagai input contoh, bukan rekomendasi fiktif.
-- Balasan rekomendasi katalog memakai daftar menu ringkas dengan nama kantin, nama item, harga, keterpesanan dan **Lihat Detail**.
-- Balasan percakapan umum resep/ide makanan berupa teks dengan label/penjelasan bahwa itu bukan item katalog yang dapat dibeli.
-- Input pertanyaan bawah, tombol kirim, aman saat keyboard.
+## Struktur Layar & Navigasi Adaptif
+- **Viewport Mobile (`< 840dp`):** AppBar memuat tombol Kembali, identitas **Bow Wow** beserta judul percakapan aktif, tombol Riwayat (membuka left `Drawer` tanpa edge swipe), dan tombol Percakapan Baru (*New Chat*).
+- **Viewport Lebar (`>= 840dp`):** Persistent left sidebar untuk daftar riwayat percakapan berdampingan dengan area chat utama yang memiliki batas lebar konten terukur agar bubble balasan dan kartu rekomendasi tetap proporsional.
+- **Panel Riwayat Percakapan:** Pencarian riwayat server-side, pengelompokan tanggal `Asia/Jakarta` (*Hari ini*, *Kemarin*, *7 hari terakhir*, *Lebih lama*), paginasi riwayat, aksi **Ganti Judul** (validasi 1–80 Unicode code points, menjaga `updated_at`), serta aksi **Hapus Percakapan** dengan dialog konfirmasi.
+- **Indikator Kuota:** Menampilkan kuota token harian terverifikasi dari backend (**4.000 user-visible tokens/hari**, reset 00.00 WIB, berbagi kuota antar-percakapan pada akun yang sama).
+- **Area Percakapan:** Gelembung pesan Customer dan balasan Bow Wow dengan kartu rekomendasi menu read-only (**Lihat Detail**), paginasi pesan historis dengan preservasi posisi scroll, serta indikator jujur bila pesan berasal dari cache lokal sebelum rekonsiliasi server.
+- **Composer Pesan:** Placeholder ringkas `"Tanya Bow Wow..."`, satu baris saat kosong dan meluas dinamis saat teks panjang, aman terhadap keyboard, mencegah double-send saat turn berlangsung.
 
-## Interaksi
-| Elemen / tindakan | Perilaku yang diwajibkan / arah navigasi |
-| --- | --- |
-| Kirim pertanyaan | Backend memeriksa izin, kuota user dan batas proyek sebelum pemanggilan model; jawaban tidak boleh dianggap sumber katalog. |
-| Pertanyaan cepat | Mengisi/mengirim pesan sesuai UX yang diputuskan; kontrol tidak melakukan transaksi. |
-| Lihat Detail | Buka UI-CUSTOMER-003 berdasarkan ID menu sah; Customer yang memutuskan Tambah/Keranjang/Checkout. |
-| Kuota habis/AI unavailable | Fallback pencarian katalog backend tanpa mengurangi kuota AI. |
-| Pertanyaan kuliner umum | Boleh dijawab jika model diaktifkan secara sah; bila tidak, jelaskan bahwa percakapan umum AI tidak tersedia dan tawarkan pencarian katalog. |
+## Interaksi Utama
 
-## State layar
+| Elemen / Tindakan | Perilaku yang Diwajibkan |
+| :--- | :--- |
+| Kirim pertanyaan | Backend memeriksa idempotency, gerbang aktivasi, kuota pengguna (4.000 token/hari), dan batas proyek sebelum memanggil model; 1 active turn per percakapan. |
+| Percakapan Baru (New Chat) | Memulai draft percakapan independen tanpa mereset kuota harian; penekanan berulang pada draft kosong tidak membuat entri ganda. |
+| Buka / Lanjutkan Percakapan | Memuat riwayat server-authoritative dengan konteks terisolasi per percakapan; membuka, mencari, atau mengganti judul tidak memotong kuota dan tidak mengubah urutan aktivitas (`updated_at`). |
+| Lihat Detail | Membuka halaman detail menu nyata (`UI-CUSTOMER-003`) berdasarkan ID menu terverifikasi; mutasi keranjang/checkout hanya dilakukan Customer. |
+| Kuota habis / AI nonaktif | Tidak ada legacy conversational fallback; tampilkan status kuota/reset secara ringkas dengan tombol **Buka Pencarian Kantin** (`/customer/search`) dan riwayat percakapan tetap dapat dibaca. |
+
+## State Layar
+
 | Kondisi | Perilaku UI |
-| --- | --- |
-| loading | Chat in-flight terlihat, double-send dicegah. |
-| kuota harian 0 | Jelaskan reset 00:00 Asia/Jakarta; fallback katalog. |
-| Free Tier proyek habis | Fallback katalog; jangan upgrade otomatis ke bayar. |
-| API timeout/uncertain | Kuota permintaan yang sudah dikirim mungkin tetap terpakai; cek backend, jangan mengarang sisanya. |
-| tidak ada menu cocok | Jelaskan tidak ada hasil, tidak membuat menu fiktif. |
-| menu Habis/kantin Tutup | Jika dimunculkan untuk informasi, beri status jelas dan tidak dorong checkout. |
-| user minor/data sensitif belum aman | Blok panggilan eksternal yang tak memenuhi syarat; fallback katalog sesuai kebijakan. |
-| offline | Jangan hilangkan ketikan; tampilkan pesan jaringan. |
+| :--- | :--- |
+| `loading` / in-flight | Indikator pemrosesan tampil, double-send dicegah; perpindahan percakapan tetap aman dari race respons. |
+| Kuota harian habis (`0` token tersisa) | Informasi sisa kuota dan waktu reset 00.00 WIB tampil ringkas tanpa pengulangan berlebih; composer nonaktif; tombol **Buka Pencarian Kantin** tersedia; tombol Riwayat tetap aktif. |
+| Provider nonaktif / batas proyek tercapai | Mode fail-closed aman dengan tombol **Buka Pencarian Kantin**; tidak pernah melakukan upgrade berbayar otomatis. |
+| Timeout / uncertain result | Idempotency-Key yang sama dipertahankan untuk retry aman; kuota direkonsiliasi dari status server authoritative. |
+| Menu tidak cocok / Habis / Tutup | Tidak mengarang menu fiktif; status keterpesanan ditampilkan jujur sesuai fakta katalog. |
+| Offline | Ketikan pengguna tidak hilang; pesan gangguan jaringan tampil jelas. |
 
-## Guard dan sumber data
-- AI-001 mencakup **diskusi kuliner umum** dan rekomendasi katalog, tetapi rekomendasi untuk dibeli harus grounded.
-- AI-002: eligible = published, Buka, Owner aktif, menu Tersedia dan tidak arsip; budget Customer adalah batas keras.
-- 10 panggilan AI/user/hari reset Asia/Jakarta; proyek Free Tier bisa berhenti lebih dulu; fallback tidak konsumsi jatah.
-- Teks prompt/model belum boleh memicu add-to-cart atau create-order.
-- Ketersediaan/kelayakan model bernama “Gemini 3.5 Flash-Lite” dan syarat audiens/dataset harus diverifikasi sebelum aktivasi Gemini.
+## Guard dan Batasan
+- **AI-001 – AI-005:** Rekomendasi yang dapat dipesan wajib berasal dari kantin terbit, Buka, Owner aktif, menu Tersedia, tidak diarsipkan, dan mematuhi batas anggaran Customer; tidak membuat klaim alergi/nutrisi/sertifikasi tanpa data terverifikasi; tidak ada mutasi keranjang/pesanan oleh AI.
+- **Amendemen v2.0.3:** Kuota 4.000 user-visible tokens/Customer/hari (reset 00.00 WIB, tanpa rollover), batas token proyek terpisah, tanpa legacy conversational fallback, dan dukungan penuh light/dark theme.
 
-## Kriteria penerimaan (UI)
-- [ ] Chat jelas terpisah dari katalog; hasil rekomendasi memakai data backend.
-- [ ] Kuota/limit berasal backend, bukan counter hardcoded.
-- [ ] Fallback tetap bisa berfungsi tanpa model AI.
-- [ ] Tidak ada aksi AI menambah keranjang/pesanan.
-- [ ] Light/Dark, keyboard, teks panjang, error/timeout tampil wajar.
-
-## Batas / jangan ditambahkan
-- Tidak ada voice call, pembayaran via AI, hasil inventaris yang dikarang, klaim alergi/nutrisi/sertifikasi tanpa bukti.
-
-## Catatan implementasi dan status keputusan
-- LAYOUT DRAFT. Teks/sisa kuota/menu mockup hanya contoh. Pendaftaran Gemini dan kelayakan Free Tier bukan hal yang dibuktikan UI.
-
-**Rujukan bisnis:** AI-001, AI-002, AI-003, AI-004, AI-005, AI-006, AI-006A, AI-006B, AI-TECH-001.
+**Rujukan bisnis & keputusan:** `AI-001`–`AI-006B`, [09_Keputusan_dan_Perubahan.md](../../development/09_Keputusan_dan_Perubahan.md#amendemen-v203--arsitektur-asisten-ai-bow-wow--manajemen-multi-percakapan).

@@ -73,7 +73,7 @@ class SafeFallbackPushMessagingClient implements PushMessagingClient {
   Future<void> dispose() async {}
 }
 
-/// Firebase SDK boundary; Android owns background display and local tap events.
+/// Batas SDK Firebase; Android menangani tampilan latar belakang dan event tap lokal.
 abstract interface class FirebasePushSdk {
   Future<bool> initialize();
   Future<AuthorizationStatus> notificationPermission();
@@ -119,7 +119,7 @@ class _FlutterFirePushSdk implements FirebasePushSdk {
 
   @override
   Stream<String> get onTokenRefresh {
-    // Keep rotations for the same registration token API used above.
+    // Pertahankan rotasi token untuk API registrasi yang sama seperti di atas.
     // ignore: deprecated_member_use
     return _messaging!.onTokenRefresh;
   }
@@ -334,7 +334,7 @@ class FlutterFirePushMessagingClient implements PushMessagingClient {
     try {
       return await action().timeout(timeout);
     } catch (_) {
-      // A platform or SDK failure leaves push unavailable for this operation.
+      // Kegagalan platform atau SDK membuat layanan push tidak tersedia untuk operasi ini.
       return fallback;
     }
   }

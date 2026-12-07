@@ -10,7 +10,7 @@ Future<Map<String, Object?>> readNotificationJsonObject(Request request) async {
     final decoded = jsonDecode(raw);
     if (decoded is Map) return Map<String, Object?>.from(decoded);
   } on FormatException {
-    // Fall through to uniform validation error.
+    // Lanjutkan ke respons error validasi yang seragam.
   }
   throw const NotificationFailure(
     NotificationFailureCode.invalidInput,

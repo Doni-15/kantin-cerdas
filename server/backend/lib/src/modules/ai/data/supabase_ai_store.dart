@@ -7,9 +7,9 @@ import 'package:kantin_cerdas_backend/src/modules/ai/domain/ai_store.dart';
 import 'package:kantin_cerdas_backend/src/modules/ai/domain/ai_tool_contracts.dart';
 import 'package:supabase/supabase.dart';
 
-/// Privileged accounting & conversation persistence adapter (`service_role`).
-/// Physically separated from [SupabaseAiRetrievalStore] so tool dispatch cannot
-/// access accounting, quota, or conversation tables (REV-003).
+/// Adapter persistensi akuntansi kuota dan percakapan berhak istimewa (`service_role`).
+/// Dipisahkan secara fisik dari [SupabaseAiRetrievalStore] agar eksekusi tool
+/// tidak pernah mengakses tabel akuntansi, kuota, maupun percakapan.
 class SupabaseAiStore implements AiStore {
   const SupabaseAiStore(this._factory, {this._httpClient});
 
@@ -391,8 +391,8 @@ class SupabaseAiStore implements AiStore {
   );
 }
 
-/// Strictly separated read-only retrieval adapter calling ONLY the 4
-/// `ai_reader`-owned `SECURITY DEFINER STABLE` RPCs over `ai_context.*` (REV-003).
+/// Adapter retrieval read-only yang terpisah ketat dan hanya memanggil 4 RPC
+/// `SECURITY DEFINER STABLE` milik `ai_reader` di atas schema `ai_context.*`.
 class SupabaseAiRetrievalStore implements AiRetrievalStore {
   const SupabaseAiRetrievalStore(this._factory, {this._httpClient});
 

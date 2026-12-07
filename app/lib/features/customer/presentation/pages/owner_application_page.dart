@@ -9,7 +9,7 @@ import 'package:kantin_cerdas/shared/widgets/kc_primary_button.dart';
 import 'package:kantin_cerdas/shared/widgets/kc_status_text.dart';
 import 'package:kantin_cerdas/theme/kc_theme_exports.dart';
 
-/// UI-CUSTOMER-010 — Pengajuan Pemilik Kantin (STATUS: DRAFT).
+/// UI-CUSTOMER-010 — Pengajuan Pemilik Kantin.
 ///
 /// Identitas read-only + 3 field wajib (Nama rencana kantin, Rencana lokasi usaha,
 /// Alasan singkat pengajuan) + 3 status resmi (Menunggu Review / Disetujui / Ditolak).

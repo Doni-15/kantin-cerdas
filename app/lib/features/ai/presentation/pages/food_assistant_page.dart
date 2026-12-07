@@ -9,20 +9,20 @@ import 'package:kantin_cerdas/shared/widgets/kc_confirm_sheet.dart';
 import 'package:kantin_cerdas/shared/widgets/kc_loading_state.dart';
 import 'package:kantin_cerdas/theme/kc_theme_exports.dart';
 
-/// Responsive breakpoint untuk transisi mobile left Drawer -> persistent Sidebar (Decision 2).
+/// Breakpoint responsif untuk transisi mobile left Drawer ke persistent Sidebar.
 const double kcBowWowWideLayoutBreakpoint = 840;
 
-/// Lebar default persistent left Sidebar pada layar lebar `>= 840dp` (Decision 2).
+/// Lebar default persistent left Sidebar pada layar lebar `>= 840dp`.
 const double kcBowWowSidebarWidth = 288;
 
-/// UI-AI-001 — Bow Wow AI Assistant Multi-Conversation Chat & Rekomendasi (v2).
+/// Halaman `UI-AI-001` — Asisten AI Bow Wow dengan manajemen multi-percakapan dan rekomendasi menu.
 ///
-/// Pengalaman responsif:
-/// - Mobile (`< 840dp`): AppBar (Back leading + Bow Wow & active title + History
-///   drawer button + New Chat button) + left `Drawer` (edge swipe dimatikan).
-/// - Layar lebar (`>= 840dp`): persistent left Sidebar (`288dp`) + Main Chat Pane
-///   (tombol History mobile disembunyikan; Back & New Chat tetap tersedia).
-/// - Mendukung paginasi pesan historis (`MC-001`) dengan preservasi posisi scroll.
+/// Tata letak responsif:
+/// - Mobile (`< 840dp`): AppBar (Kembali + identitas Bow Wow dan judul aktif + tombol
+///   Riwayat + Percakapan Baru) serta left `Drawer` tanpa edge swipe.
+/// - Layar lebar (`>= 840dp`): persistent left Sidebar (`288dp`) berdampingan dengan area chat
+///   (tombol Riwayat mobile disembunyikan; Kembali dan Percakapan Baru tetap tersedia).
+/// - Mendukung paginasi pesan historis dengan preservasi posisi scroll.
 class FoodAssistantPage extends StatefulWidget {
   const FoodAssistantPage({
     super.key,
@@ -51,7 +51,7 @@ class FoodAssistantPage extends StatefulWidget {
   final VoidCallback? onClearHistory;
   final Future<bool> Function(String, VoidCallback)? onSendWithAdmission;
 
-  // Multi-conversation management callbacks (fully wired in production ai_routes.dart)
+  // Callback manajemen multi-percakapan (dihubungkan dari `ai_routes.dart`).
   final VoidCallback? onNewChat;
   final ValueChanged<String>? onSelectConversation;
   final Future<String?> Function(String conversationId, String newTitle)?
@@ -125,7 +125,7 @@ class _FoodAssistantPageState extends State<FoodAssistantPage> {
     }
   }
 
-  /// Memuat pesan lebih lama sambil menjaga posisi scroll pengguna tetap stabil (MC-001).
+  /// Memuat pesan lebih lama sambil menjaga posisi scroll pengguna tetap stabil.
   Future<void> _triggerLoadOlderMessages() async {
     final loadOlder = widget.onLoadOlderMessages;
     if (loadOlder == null ||
@@ -499,8 +499,8 @@ class _FoodAssistantPageState extends State<FoodAssistantPage> {
       top: false,
       child: LayoutBuilder(
         builder: (context, constraints) {
-          // On tight viewports (e.g. narrow screen + visible keyboard or landscape),
-          // keep banners inside the scrollable viewport so zero vertical overflow can occur (CHAT-034).
+          // Pada viewport sempit (mis. layar kecil dengan keyboard terbuka atau landscape),
+          // tempatkan banner di dalam area scroll agar tidak terjadi overflow vertikal.
           final pinTopBanners = constraints.maxHeight >= 360;
           final extraHorizontal = constraints.maxWidth > kcBowWowMaxContentWidth
               ? (constraints.maxWidth - kcBowWowMaxContentWidth) / 2

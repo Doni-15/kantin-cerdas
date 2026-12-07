@@ -4,7 +4,7 @@
 
 **Cakupan:** Mengatur satu kantin per Owner, profil dan publikasi, jam informatif, kategori dan menu, pengarsipan, serta dashboard operasional pesanan.
 
-> **Sumber keputusan.** Pemeriksaan percakapan sebelumnya memadankan 10 aturan modul ini dengan pesan pengguna. Naskah lengkapnya belum ditranskripsi verbatim di berkas ini. [Percakapan keputusan Kantin Cerdas](https://chatgpt.com/share/6afdc1cc-ac30-83ec-b635-1a8bf4898864)
+> **Sumber keputusan.** Pemeriksaan catatan sebelumnya memadankan 10 aturan modul ini dengan persetujuan pemilik proyek (arsip keputusan produk). Naskah lengkapnya belum ditranskripsi verbatim di berkas ini.
 
 ## Catatan implementasi Android · 19 November 2026
 
@@ -340,4 +340,4 @@ Dashboard Owner berfokus pada tiga kelompok pesanan aktif: **Menunggu Konfirmasi
 - **Keputusan yang telah dipadankan dengan percakapan:** 10.
 - **Naskah persetujuan yang belum ditranskripsi lengkap dalam modul:** 10.
 - **Pelaksanaan kode/repository:** Tidak dilakukan pada pembuatan dokumen ini.
-- **Catatan sumber.** Edisi awal menggunakan arsip audit 18 November 2026. Edisi ini juga merujuk pada percakapan asli. [Percakapan keputusan Kantin Cerdas](https://chatgpt.com/share/6afdc1cc-ac30-83ec-b635-1a8bf4898864)
+- **Catatan sumber.** Edisi awal menggunakan arsip audit 18 November 2026 dan arsip keputusan produk pemilik proyek.

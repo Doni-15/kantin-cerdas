@@ -7,7 +7,7 @@ import 'package:kantin_cerdas/shared/widgets/kc_primary_button.dart';
 import 'package:kantin_cerdas/shared/widgets/kc_status_text.dart';
 import 'package:kantin_cerdas/theme/kc_theme_exports.dart';
 
-/// UI-OWNER-007 — Pencarian & Pemindaian Nomor Pesanan / Code 128 (STATUS: DRAFT).
+/// UI-OWNER-007 — Pencarian & Pemindaian Nomor Pesanan / Code 128.
 ///
 /// Pemindaian Code 128 maupun input manual nomor pesanan bersifat **lookup-only**:
 /// hanya mencari pesanan milik kantin sendiri (mempertahankan leading zero

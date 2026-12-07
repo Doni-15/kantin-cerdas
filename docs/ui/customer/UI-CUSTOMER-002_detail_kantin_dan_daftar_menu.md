@@ -10,7 +10,7 @@ business_rule_refs: [CUSTOMER-002, OWNER-001, OWNER-002A, OWNER-003, ORDER-007, 
 
 # UI-CUSTOMER-002 — Detail Kantin dan Daftar Menu
 
-> **STATUS UI: LOCKED**. Ini spesifikasi perilaku/tampilan, BUKAN kode Flutter atau kontrak endpoint. Baca `../00_MULAI_DI_SINI.md`, `../shared/03_DESIGN_SYSTEM.md`, `../shared/06_STATES_LOADING_ERROR.md` dan file layar ini. Semua aturan bisnis LOCKED tetap berlaku terlepas dari status desain UI.
+> **STATUS UI: LOCKED**. Ini spesifikasi perilaku/tampilan, BUKAN kode Flutter atau kontrak endpoint. Baca `../../INDEX.md`, `../shared/03_DESIGN_SYSTEM.md`, `../shared/06_STATES_LOADING_ERROR.md` dan file layar ini. Semua aturan bisnis LOCKED tetap berlaku terlepas dari status desain UI.
 
 ## Tujuan dan akses
 Halaman subnavigasi untuk membaca profil kantin yang dipilih dan menemukan menu yang bisa dilihat/dipesan.

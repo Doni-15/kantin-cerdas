@@ -7,7 +7,7 @@ import 'package:kantin_cerdas/shared/widgets/kc_search_field.dart';
 import 'package:kantin_cerdas/shared/widgets/kc_status_text.dart';
 import 'package:kantin_cerdas/theme/kc_theme_exports.dart';
 
-/// UI-ADMIN-004 — Daftar Kantin Read-Only (STATUS: DRAFT).
+/// UI-ADMIN-004 — Daftar Kantin Read-Only.
 ///
 /// Header `Kantin`, pencarian nama kantin atau pemilik (`KcSearchField`),
 /// serta satu daftar baris read-only. Tidak ada tombol edit, buka/tutup,

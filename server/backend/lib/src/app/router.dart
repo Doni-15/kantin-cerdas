@@ -4,7 +4,7 @@ import 'package:kantin_cerdas_backend/src/modules/auth/presentation/auth_link_ro
 import 'package:shelf/shelf.dart';
 import 'package:shelf_router/shelf_router.dart';
 
-/// Application-level route composer mounting all module handlers under [AppConfig.server.apiPrefix].
+/// Penyusun route tingkat aplikasi yang memasang seluruh handler modul di bawah [AppConfig.server.apiPrefix].
 Router buildRouter(
   AppConfig config, {
   required Handler authHandler,

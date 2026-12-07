@@ -117,7 +117,7 @@ void main() {
         ),
       );
 
-      // 1. First chat turn creates conversation
+      // 1. Turn chat pertama membuat percakapan baru.
       final chat1 = await handler(
         Request(
           'POST',
@@ -145,7 +145,7 @@ void main() {
       expect(chat1Data['turn_usage']['billed_user_tokens'], 50);
       expect(chat1Data['quota']['remaining_tokens'], 3950);
 
-      // 2. List conversations
+      // 2. Daftar percakapan.
       final listRes = await handler(
         Request(
           'GET',
@@ -158,7 +158,7 @@ void main() {
       expect(convs, hasLength(1));
       expect(convs.single['id'], convId);
 
-      // 3. Get conversation messages
+      // 3. Ambil pesan percakapan.
       final msgRes = await handler(
         Request(
           'GET',
@@ -172,7 +172,7 @@ void main() {
       expect(msgs[0]['role'], 'user');
       expect(msgs[1]['role'], 'assistant');
 
-      // 4. Delete conversation history (FINAL-004)
+      // 4. Hapus riwayat percakapan.
       final delRes = await handler(
         Request(
           'DELETE',
@@ -186,7 +186,7 @@ void main() {
       expect(delData['deleted_messages'], 2);
       expect(delData['scrubbed_snapshots'], 1);
 
-      // 5. Replaying deleted conversation's settled key returns explicit 409 SETTLED_SNAPSHOT_UNAVAILABLE
+      // 5. Mengulang key idempotency percakapan yang sudah dihapus mengembalikan 409 SETTLED_SNAPSHOT_UNAVAILABLE.
       final replayAfterDel = await handler(
         Request(
           'POST',

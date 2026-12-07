@@ -1,19 +1,12 @@
-// =============================================================
-// Bow Wow AI Provider Configuration (Gemini Backend-Only)
-//
-// DEFAULT STATUS: DISABLED / FAIL-CLOSED (`AI_PROVIDER_ENABLED=false`)
-//
-// Activation requires ALL 6 security & compliance gates:
+// Konfigurasi provider AI Bow Wow (Gemini backend-only, default nonaktif / fail-closed).
+// Aktivasi memerlukan seluruh 6 gerbang keamanan & kepatuhan:
 //   1. AI_PROVIDER_ENABLED=true
 //   2. AI_FREE_TIER_VERIFIED=true
-//   3. AI_PRIVACY_AUDIENCE_VERIFIED=true (PRIV-DEC-03 production gate)
-//   4. GEMINI_MODEL in explicit verified allowlist (`approvedModels`)
-//   5. GEMINI_API_KEY configured via backend secret environment
-//   6. AI_PROJECT_DAILY_TOKEN_CAP > 0 + strict official HTTPS
-//      `https://generativelanguage.googleapis.com/v1beta` endpoint.
-//
-// Never embed API keys in source code, Flutter app, Git, or database.
-// =============================================================
+//   3. AI_PRIVACY_AUDIENCE_VERIFIED=true (gerbang privasi produksi PRIV-DEC-03)
+//   4. GEMINI_MODEL termasuk explicit verified allowlist (`approvedModels`)
+//   5. GEMINI_API_KEY tersedia pada environment secret server
+//   6. AI_PROJECT_DAILY_TOKEN_CAP > 0 + endpoint HTTPS resmi `generativelanguage.googleapis.com/v1beta`.
+// Jangan pernah menyematkan API key di source code, Flutter, Git, atau database.
 
 import 'package:kantin_cerdas_backend/src/core/config/env_config.dart';
 import 'package:kantin_cerdas_backend/src/core/config/env_parsers.dart';
@@ -63,9 +56,8 @@ class AiProviderConfig {
 
   static const String defaultModel = 'gemini-3.5-flash-lite';
 
-  /// Explicit verified model allowlist (A2 #3, REV-009 #3-#4).
-  /// Never use wildcard matching (`gemini-*`); additional models may be added
-  /// only after official documentation and live compatibility evidence exist.
+  /// Daftar eksplisit model terverifikasi; tidak menggunakan wildcard (`gemini-*`).
+  /// Model tambahan hanya boleh ditambahkan setelah kompatibilitas resmi terverifikasi.
   static const Set<String> defaultApprovedModels = <String>{
     defaultModel,
   };
@@ -92,17 +84,17 @@ class AiProviderConfig {
   final String model;
   final Duration requestTimeout;
 
-  /// Explicit env override when `AI_DAILY_USER_TOKEN_LIMIT` is provided;
-  /// when `null`, PostgreSQL `public.ai_quota_policies('default')` (seeded 4000)
-  /// acts as the single authoritative policy source (A1 #5).
+  /// Override env eksplisit bila `AI_DAILY_USER_TOKEN_LIMIT` diisi;
+  /// bila `null`, tabel `public.ai_quota_policies('default')` di PostgreSQL (4000)
+  /// menjadi satu-satunya sumber kebijakan kuota otoritatif.
   final int? dailyUserTokenLimitOverride;
 
-  /// Independent daily provider token safety cap (`AI_PROJECT_DAILY_TOKEN_CAP`).
-  /// Defaults to `0` (fail-closed) until configured from actual Google AI Studio quota.
+  /// Batas keamanan harian token provider tingkat proyek (`AI_PROJECT_DAILY_TOKEN_CAP`).
+  /// Default `0` (fail-closed) sampai diisi sesuai kuota aktual Google AI Studio.
   final int projectDailyTokenCap;
 
-  /// True when legacy `AI_PROJECT_DAILY_CAP` was set without `AI_PROJECT_DAILY_TOKEN_CAP`
-  /// so startup/activation fails closed without silently converting messages to tokens.
+  /// Bernilai `true` jika variabel lama `AI_PROJECT_DAILY_CAP` diset tanpa
+  /// `AI_PROJECT_DAILY_TOKEN_CAP` agar aktivasi fail-closed tanpa konversi diam-diam.
   final bool legacyMessageCapPresent;
 
   final int maxOutputTokensPerTurn;
@@ -383,11 +375,11 @@ class AiProviderConfig {
     );
   }
 
-  /// Resolves the exact HTTPS `:generateContent` endpoint URI only for official
-  /// `generativelanguage.googleapis.com` and an explicitly allowlisted model.
+  /// Menghasilkan URI HTTPS `:generateContent` hanya untuk host resmi
+  /// `generativelanguage.googleapis.com` dan model dalam allowlist.
   Uri? resolveGenerateContentUri() => _resolveActionUri('generateContent');
 
-  /// Resolves the exact HTTPS `:countTokens` endpoint URI for the allowlisted model.
+  /// Menghasilkan URI HTTPS `:countTokens` untuk model dalam allowlist.
   Uri? resolveCountTokensUri() => _resolveActionUri('countTokens');
 
   Uri? _resolveActionUri(String action) {

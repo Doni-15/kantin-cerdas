@@ -1,5 +1,5 @@
-/// In-memory project RPM limiter (both `generateContent` and `countTokens`) and
-/// consecutive-failure circuit breaker independent of user token quota (FINAL-001).
+/// Pembatas RPM proyek in-memory (`generateContent` dan `countTokens`) serta
+/// circuit breaker kegagalan beruntun yang terpisah dari kuota token pengguna.
 class AiCircuitBreaker {
   AiCircuitBreaker({
     required this.failureThreshold,
@@ -36,13 +36,13 @@ class AiCircuitBreaker {
     return diff > 0 ? diff : 1;
   }
 
-  /// Acquires a per-minute inference slot (`generateContent`).
+  /// Mengambil slot kuota per menit untuk inferensi (`generateContent`).
   bool tryAcquireSlot() {
     if (isCircuitOpen) return false;
     return _tryAcquireWindow(_recentGenerateRequests, rpmLimit);
   }
 
-  /// Acquires a per-minute token-counting slot (`countTokens`, FINAL-001).
+  /// Mengambil slot kuota per menit untuk penghitungan token (`countTokens`).
   bool tryAcquireCountTokensSlot() {
     if (isCircuitOpen) return false;
     return _tryAcquireWindow(_recentCountTokensRequests, countTokensRpmLimit);

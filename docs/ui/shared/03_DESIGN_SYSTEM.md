@@ -1,6 +1,6 @@
-# Design System — bersumber dari theme.zip asli
+# Design System — Sumber Tema Aktual (`app/lib/theme/`)
 
-**Bukti sumber:** `theme/kc_theme.dart`, `kc_colors.dart`, `kc_typography.dart`, `kc_spacing.dart`, `kc_radius.dart`, `kc_sizes.dart`. Jangan membuat tema alternatif berdasarkan warna preview percakapan.
+**Bukti sumber:** `app/lib/theme/kc_theme.dart`, `kc_colors.dart`, `kc_typography.dart`, `kc_spacing.dart`, `kc_radius.dart`, `kc_sizes.dart`. Jangan membuat tema alternatif di luar token tema aktual.
 
 ## Token terverifikasi
 
@@ -41,5 +41,5 @@
 
 ## Aset
 
-- Logo/font harus benar-benar tersedia di repo; `theme.zip` tidak menjamin aset logo/font dibundel. Jika hilang, laporkan dependensi; jangan membuat logo sementara lalu mengklaim resmi.
+- Logo dan font (`PlusJakartaSans`) dikelola di `app/assets/` dan terdaftar di `app/pubspec.yaml`.
 - Foto kantin/menu opsional; avatar fallback jika data gambar tidak ada.

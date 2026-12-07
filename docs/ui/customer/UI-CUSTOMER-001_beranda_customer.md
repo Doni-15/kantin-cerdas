@@ -10,7 +10,7 @@ business_rule_refs: [CUSTOMER-001, ORDER-007, OWNER-002A, ADMIN-003B]
 
 # UI-CUSTOMER-001 — Beranda Customer
 
-> **STATUS UI: LOCKED**. Ini spesifikasi perilaku/tampilan, BUKAN kode Flutter atau kontrak endpoint. Baca `../00_MULAI_DI_SINI.md`, `../shared/03_DESIGN_SYSTEM.md`, `../shared/06_STATES_LOADING_ERROR.md` dan file layar ini. Semua aturan bisnis LOCKED tetap berlaku terlepas dari status desain UI.
+> **STATUS UI: LOCKED**. Ini spesifikasi perilaku/tampilan, BUKAN kode Flutter atau kontrak endpoint. Baca `../../INDEX.md`, `../shared/03_DESIGN_SYSTEM.md`, `../shared/06_STATES_LOADING_ERROR.md` dan file layar ini. Semua aturan bisnis LOCKED tetap berlaku terlepas dari status desain UI.
 
 ## Tujuan dan akses
 Beranda katalog kantin yang sudah diterbitkan. Customer langsung dapat mencari makanan/kantin atau menjelajah kantin, tanpa memilih universitas.

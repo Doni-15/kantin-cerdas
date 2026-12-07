@@ -12,13 +12,13 @@ final _uuidPattern = RegExp(
 );
 final _controlCharsPattern = RegExp(r'[\x00-\x08\x0B\x0C\x0E-\x1F\x7F]');
 
-/// Secure Tool Execution Gateway for Bow Wow (Sections 11, 12, 15, REV-003, REV-007).
+/// Gateway eksekusi tool aman untuk Bow Wow.
 ///
-/// Architectural security invariants:
-/// - Receives ONLY [AiRetrievalStore] (backed by `ai_reader`-owned read-only RPCs).
-///   Has ZERO reference to privileged [AiStore] (conversations/quota/accounting).
-/// - Enforces strict tool allowlist, strict parameter typing/bounds, duplicate-call
-///   protection, bounded sanitized outputs, and safe non-leaking error envelopes.
+/// Invarian keamanan arsitektural:
+/// - Hanya menerima [AiRetrievalStore] (berbasis RPC read-only milik `ai_reader`),
+///   tanpa referensi apa pun ke [AiStore] yang mengakses percakapan/kuota/akuntansi.
+/// - Menegakkan allowlist tool, validasi tipe & batas parameter, pencegahan
+///   pemanggilan duplikat, sanitasi ukuran output, dan respons error tanpa kebocoran.
 class BowWowToolGateway {
   BowWowToolGateway({
     required AiRetrievalStore retrievalStore,
@@ -67,7 +67,7 @@ class BowWowToolGateway {
       );
     }
 
-    // Prevent identical duplicate tool calls within a single orchestration turn.
+    // Cegah pemanggilan tool identik berulang dalam satu turn orkestrasi.
     final signature = '$name:${jsonEncode(_canonicalize(call.args))}';
     if (seenCallSignatures != null && !seenCallSignatures.add(signature)) {
       watch.stop();
@@ -404,15 +404,15 @@ class BowWowToolGateway {
     };
   }
 
-  /// Sanitizes untrusted catalog text (strips control chars, bounds description length)
-  /// and enforces a hard byte ceiling on tool output payloads returned to the LLM.
+  /// Menyaring teks katalog tak tepercaya (hapus karakter kontrol, batasi panjang deskripsi)
+  /// dan menegakkan batas maksimum ukuran byte output tool yang dikembalikan ke LLM.
   Map<String, Object?> _boundAndSanitizeResult(Map<String, Object?> raw) {
     final cleaned = _sanitizeValue(raw, parentKey: null) as Map<String, Object?>;
     final encoded = utf8.encode(jsonEncode(cleaned));
     if (encoded.length <= maxResultBytes) {
       return cleaned;
     }
-    // Trim `items` list safely while preserving aggregate/total metadata if oversized.
+    // Pangkas daftar `items` secara aman sambil mempertahankan metadata agregat jika melebihi batas.
     final items = cleaned['items'];
     if (items is List && items.length > 5) {
       final shrunk = Map<String, Object?>.of(cleaned);

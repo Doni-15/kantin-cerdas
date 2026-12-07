@@ -4,7 +4,7 @@
 
 **Cakupan:** Mengatur beranda dan pencarian kantin/menu, detail, keranjang dan checkout, pelacakan pesanan, riwayat, profil, serta pengajuan role Owner.
 
-> **Sumber keputusan.** Pemeriksaan percakapan sebelumnya memadankan 7 aturan modul ini dengan pesan pengguna. Naskah lengkapnya belum ditranskripsi verbatim di berkas ini. [Percakapan keputusan Kantin Cerdas](https://chatgpt.com/share/6afdc1cc-ac30-83ec-b635-1a8bf4898864)
+> **Sumber keputusan.** Pemeriksaan catatan sebelumnya memadankan 7 aturan modul ini dengan persetujuan pemilik proyek (arsip keputusan produk). Naskah lengkapnya belum ditranskripsi verbatim di berkas ini.
 
 ## Catatan implementasi Android · 19 November 2026
 
@@ -291,4 +291,4 @@ Jika Customer mengajukan menjadi Owner saat masih mempunyai pesanan aktif, **Adm
 - **Keputusan yang telah dipadankan dengan percakapan:** 7.
 - **Naskah persetujuan yang belum ditranskripsi lengkap dalam modul:** 7.
 - **Pelaksanaan kode/repository:** Tidak dilakukan pada pembuatan dokumen ini.
-- **Catatan sumber.** Edisi awal menggunakan arsip audit 18 November 2026. Edisi ini juga merujuk pada percakapan asli. [Percakapan keputusan Kantin Cerdas](https://chatgpt.com/share/6afdc1cc-ac30-83ec-b635-1a8bf4898864)
+- **Catatan sumber.** Edisi awal menggunakan arsip audit 18 November 2026 dan arsip keputusan produk pemilik proyek.

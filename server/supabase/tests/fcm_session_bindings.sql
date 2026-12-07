@@ -1,4 +1,4 @@
--- QC-007/QC-008 outbound binding and delayed register/revoke isolation.
+-- Isolasi binding keluar dan tumpang tindih register/revoke tertunda (QC-007/QC-008).
 \set ON_ERROR_STOP on
 begin;
 do $$
@@ -116,7 +116,7 @@ begin
   assert (select is_active from public.user_push_devices
     where user_id = v_cust and device_id = 'fixture-install-b'), 'other physical installation must stay active';
 
-  -- Old outbox rows may be claimed for finalization but cannot get a fresh binding.
+  -- Baris outbox lama masih dapat diklaim untuk finalisasi tetapi tidak dapat memperoleh binding baru.
   insert into public.order_notification_events (order_id, recipient_id, recipient_role, event_type, created_at)
   values (v_order, v_cust, 'customer', 'order_accepted', v_time - interval '10 minutes')
   returning id into v_event;

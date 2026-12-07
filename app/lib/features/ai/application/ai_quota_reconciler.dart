@@ -1,6 +1,6 @@
 import 'package:kantin_cerdas/features/ai/data/models/ai_models.dart';
 
-/// Hasil rekonsiliasi kuota global antar-percakapan (MC-003).
+/// Hasil rekonsiliasi kuota global antar-percakapan.
 class AiQuotaReconcileResult {
   const AiQuotaReconcileResult({
     required this.quota,
@@ -11,7 +11,7 @@ class AiQuotaReconcileResult {
   final bool needsStatusReconciliation;
 }
 
-/// Rekonsiliasi kuota token harian global antar-percakapan (MC-003).
+/// Rekonsiliasi kuota token harian global antar-percakapan.
 ///
 /// Invarian kuota Bow Wow:
 /// - Pergantian hari WIB (`jakartaDate` lebih baru) selalu menggantikan hari lama.
@@ -46,7 +46,7 @@ AiQuotaReconcileResult reconcileGlobalQuota({
     }
   }
 
-  // Same Jakarta business date: settled usedTokens never decreases.
+  // Tanggal bisnis Jakarta yang sama: `usedTokens` terselesaikan tidak pernah turun.
   if (incoming.usedTokens < current.usedTokens) {
     return AiQuotaReconcileResult(
       quota: current,
@@ -57,7 +57,7 @@ AiQuotaReconcileResult reconcileGlobalQuota({
     return AiQuotaReconcileResult(quota: incoming);
   }
 
-  // Equal usedTokens on the same day.
+  // Nilai `usedTokens` sama pada hari yang sama.
   if (fromAuthoritativeStatus) {
     return AiQuotaReconcileResult(quota: incoming);
   }
@@ -65,8 +65,8 @@ AiQuotaReconcileResult reconcileGlobalQuota({
     return AiQuotaReconcileResult(quota: incoming);
   }
 
-  // Out-of-order non-status response with higher remainingTokens on equal usedTokens:
-  // keep conservative snapshot and trigger authoritative status reconciliation.
+  // Respons non-status out-of-order dengan `remainingTokens` lebih besar pada `usedTokens` sama:
+  // pertahankan snapshot konservatif dan picu rekonsiliasi status otoritatif.
   return AiQuotaReconcileResult(
     quota: current,
     needsStatusReconciliation: true,

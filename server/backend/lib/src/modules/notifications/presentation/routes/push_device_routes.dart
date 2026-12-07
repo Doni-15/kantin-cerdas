@@ -10,7 +10,7 @@ void registerPushDeviceRoutes(
   Router router, {
   required NotificationsRouteContext context,
 }) {
-  // Register or refresh Android FCM device token for authenticated Customer/Owner.
+  // Daftarkan atau perbarui token perangkat FCM Android untuk Customer/Owner terautentikasi.
   router.post('/devices', (Request request) async {
     final (_, actor) = await context.requireParticipant(request);
     final body = await readNotificationJsonObject(request);
@@ -50,7 +50,7 @@ void registerPushDeviceRoutes(
     );
   });
 
-  // Revoke device push registration & rotate private realtime topics on logout (R2).
+  // Cabut registrasi push perangkat dan rotasi topik realtime privat saat logout (R2).
   router.delete('/devices/<deviceId>', (
     Request request,
     String deviceId,

@@ -953,6 +953,23 @@ begin
 end;
 $$;
 
+-- Temporarily authorize ownership transfer on managed PostgreSQL.
+do $$
+begin
+  if not (
+    select rolsuper
+    from pg_roles
+    where rolname = current_user
+  ) then
+    grant ai_reader to current_user
+      with inherit false, set true
+      granted by current_user;
+  end if;
+end;
+$$;
+
+grant usage, create on schema public to ai_reader;
+
 -- Transfer ownership of the 4 read-only tool RPCs to `ai_reader` so PostgreSQL
 -- enforces `current_user = 'ai_reader'` inside every SECURITY DEFINER execution.
 alter function public.kc_ai_tool_query_menu_items(
@@ -969,6 +986,8 @@ alter function public.kc_ai_tool_get_menu_items_by_ids(uuid[]) owner to ai_reade
 alter function public.kc_ai_tool_aggregate_catalog(
   text, text, text, uuid, text, text, text, text, integer, integer, text, text[], boolean, integer
 ) owner to ai_reader;
+
+set local role ai_reader;
 
 revoke all on function
   public.kc_ai_tool_query_menu_items(
@@ -997,6 +1016,24 @@ grant execute on function
     text, text, text, uuid, text, text, text, text, integer, integer, text, text[], boolean, integer
   )
 to service_role;
+
+-- Restore migration role and remove temporary privileges.
+reset role;
+
+revoke usage, create on schema public from ai_reader;
+
+do $$
+begin
+  if not (
+    select rolsuper
+    from pg_roles
+    where rolname = current_user
+  ) then
+    revoke ai_reader from current_user
+      granted by current_user;
+  end if;
+end;
+$$;
 
 -- =============================================================================
 -- 4. Server-Authoritative Conversations & Retention Tables (service_role only)

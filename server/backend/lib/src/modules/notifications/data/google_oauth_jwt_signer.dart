@@ -7,7 +7,7 @@ import 'package:kantin_cerdas_backend/src/modules/notifications/data/rsa_sha256_
 export 'package:kantin_cerdas_backend/src/modules/notifications/data/rsa_sha256_crypto.dart'
     show RsaPrivateKeyMaterial, sha256Digest;
 
-/// Pure-Dart RSASSA-PKCS1-v1_5 + SHA-256 JWT assertion signer for Google OAuth2 / FCM HTTP v1.
+/// Penanda tangan JWT assertion RSASSA-PKCS1-v1_5 + SHA-256 murni Dart untuk Google OAuth2 / FCM HTTP v1.
 class GoogleServiceAccountJwtSigner {
   const GoogleServiceAccountJwtSigner({
     required this.clientEmail,
@@ -51,7 +51,7 @@ class GoogleServiceAccountJwtSigner {
       signRs256Bytes(message, key);
 }
 
-/// Exchanges a signed RS256 service-account JWT for a short-lived Google OAuth2 bearer token.
+/// Menukar JWT service account RS256 bertanda tangan menjadi bearer token Google OAuth2 berumur pendek.
 class GoogleOAuth2TokenProvider {
   GoogleOAuth2TokenProvider({
     required this.clientEmail,

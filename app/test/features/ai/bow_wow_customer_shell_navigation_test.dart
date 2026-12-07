@@ -238,13 +238,13 @@ void main() {
 
         expect(find.byType(CustomerShellPage), findsOneWidget, reason: sc.label);
 
-        // Open Bow Wow from real CustomerShellPage
+        // Buka Bow Wow langsung dari CustomerShellPage nyata.
         await tester.tap(find.byIcon(Icons.smart_toy_rounded));
         await tester.pumpAndSettle();
 
         expect(find.byType(FoodAssistantPage), findsOneWidget, reason: sc.label);
 
-        // Verify actual Material theme brightness matches expected Light/Dark mode
+        // Pastikan brightness tema Material cocok dengan mode Light/Dark yang diharapkan.
         final brightness = Theme.of(
           tester.element(find.byType(FoodAssistantPage)),
         ).brightness;
@@ -254,7 +254,7 @@ void main() {
           reason: sc.label,
         );
 
-        // Verify adaptive sidebar vs mobile history drawer trigger
+        // Pastikan sidebar adaptif atau tombol drawer riwayat mobile tampil sesuai lebar layar.
         if (sc.isWide) {
           expect(find.byType(ConversationHistoryPanel), findsOneWidget, reason: sc.label);
           expect(find.byTooltip('Riwayat percakapan'), findsNothing, reason: sc.label);
@@ -262,7 +262,7 @@ void main() {
           expect(find.byTooltip('Riwayat percakapan'), findsOneWidget, reason: sc.label);
         }
 
-        // Verify BackButton is present and returns cleanly to CustomerShellPage!
+        // Pastikan tombol Back tersedia dan kembali dengan bersih ke CustomerShellPage.
         final backBtn = find.descendant(
           of: find.byType(FoodAssistantPage),
           matching: find.byType(BackButton),

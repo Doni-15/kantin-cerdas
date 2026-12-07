@@ -1,7 +1,7 @@
--- Run against a disposable PostgreSQL database after all migrations (01..04).
+-- Jalankan pada database PostgreSQL disposable setelah seluruh migrasi diterapkan.
 begin;
 
--- 1. Verify RLS and least-privilege isolation for anon & authenticated
+-- 1. Verifikasi RLS dan isolasi hak minimal untuk anon dan authenticated.
 do $$
 declare
   client_role text;
@@ -21,14 +21,14 @@ begin
 end;
 $$;
 
--- 2. Seed test users (Owner A, Owner B, Inactive Owner C, Customer 1)
+-- 2. Siapkan akun uji (Owner A, Owner B, Owner C nonaktif, Customer 1).
 insert into auth.users (id, email, banned_until) values
   ('10000000-0000-0000-0000-000000000001', 'ownera@example.test', null),
   ('10000000-0000-0000-0000-000000000002', 'ownerb@example.test', null),
   ('10000000-0000-0000-0000-000000000003', 'ownerc@example.test', now() + interval '1 day'),
   ('10000000-0000-0000-0000-000000000004', 'customer1@example.test', null);
 
--- Verify bucket kantin-media exists and is private (checked as superuser/owner like verify_initial_schema.sql)
+-- Pastikan bucket kantin-media tersedia dan bersifat privat (diperiksa sebagai owner/superuser seperti verify_initial_schema.sql).
 do $$
 begin
   if not exists (
@@ -64,7 +64,7 @@ declare
   v_order_5 uuid := '20000000-0000-0000-0000-000000000005';
 begin
 
-  -- OWNER-001 & OWNER-002: Create stall for Owner A; second stall must fail
+  -- OWNER-001 & OWNER-002: Buat kantin untuk Owner A; kantin kedua wajib gagal.
   v_res := public.kc_owner_create_stall(v_owner_a, 'Kantin A', 'USU', 'Blok A-01', '', 15);
   v_stall_a := (v_res->'stall'->>'id')::uuid;
   if (v_res->'stall'->>'is_listed')::boolean or (v_res->'stall'->>'is_open')::boolean then
@@ -81,7 +81,7 @@ begin
       end if;
   end;
 
-  -- OWNER-004: Default 3 categories seeded
+  -- OWNER-004: 3 kategori default terbentuk otomatis.
   v_cats := public.kc_owner_list_categories(v_owner_a);
   if jsonb_array_length(v_cats) <> 3 then
     raise exception 'Expected 3 default categories, got %', jsonb_array_length(v_cats);
@@ -89,7 +89,7 @@ begin
   v_cat_makanan := (v_cats->0->>'id')::uuid;
   v_cat_camilan := (v_cats->2->>'id')::uuid;
 
-  -- OWNER-002: Cannot publish without at least 1 available menu
+  -- OWNER-002: Tidak dapat menerbitkan kantin tanpa minimal 1 menu tersedia.
   begin
     perform public.kc_owner_publish_stall(v_owner_a);
     raise exception 'Publish without menus should fail';
@@ -100,7 +100,7 @@ begin
       end if;
   end;
 
-  -- Add sold-out menu: publish must still fail
+  -- Tambah menu habis: publikasi wajib tetap ditolak.
   v_res := public.kc_owner_create_menu(v_owner_a, 'Es Teh', v_cat_makanan, 5000, false, 'Dingin');
   v_menu_1 := (v_res->>'id')::uuid;
   begin
@@ -113,7 +113,7 @@ begin
       end if;
   end;
 
-  -- Add available menu in custom category -> publish succeeds and starts Tutup!
+  -- Tambah menu tersedia pada kategori kustom -> publikasi berhasil dan dimulai dalam keadaan Tutup.
   v_res := public.kc_owner_create_category(v_owner_a, 'Spesial');
   v_cat_custom := (v_res->>'id')::uuid;
   v_res := public.kc_owner_create_menu(v_owner_a, 'Nasi Goreng', v_cat_custom, 18000, true, '');
@@ -124,7 +124,7 @@ begin
     raise exception 'Published stall must be listed and initially closed';
   end if;
 
-  -- OWNER-002B: Unpublish via direct SQL update is blocked by trigger
+  -- OWNER-002B: Unpublish via SQL UPDATE langsung diblokir oleh trigger.
   begin
     update public.catalog_stalls set is_listed = false where id = v_stall_a;
     raise exception 'Unpublish trigger failed to block';
@@ -135,7 +135,7 @@ begin
       end if;
   end;
 
-  -- OWNER-004A: Archive menu_2 -> category Spesial STILL cannot be deleted!
+  -- OWNER-004A: Arsipkan menu_2 -> kategori Spesial tetap tidak dapat dihapus.
   perform public.kc_owner_archive_menu(v_owner_a, v_menu_2);
   if public.kc_order_is_menu_orderable(v_menu_2) then
     raise exception 'Archived menu must not be orderable';
@@ -151,24 +151,24 @@ begin
       end if;
   end;
 
-  -- Move archived menu_2 to Camilan -> now Spesial can be deleted
+  -- Pindahkan menu_2 terarsip ke Camilan -> kategori Spesial kini dapat dihapus.
   perform public.kc_owner_update_menu(v_owner_a, v_menu_2, 'Nasi Goreng', v_cat_camilan, 20000, true, '');
   perform public.kc_owner_delete_category(v_owner_a, v_cat_custom);
 
-  -- Restore menu_2 and open stall
+  -- Pulihkan menu_2 dan buka kantin.
   perform public.kc_owner_restore_menu(v_owner_a, v_menu_2);
   perform public.kc_owner_set_stall_open(v_owner_a, true);
   if not public.kc_order_is_menu_orderable(v_menu_2) then
     raise exception 'Restored available menu on open listed active stall must be orderable';
   end if;
 
-  -- OWNER-002A: Even when all menus become sold-out or archived, stall stays listed and open
+  -- OWNER-002A: Meski seluruh menu habis atau diarsipkan, kantin tetap terbit dan buka.
   perform public.kc_owner_set_menu_availability(v_owner_a, v_menu_2, false);
   if not exists (select 1 from public.kc_catalog_stalls('', null, v_stall_a, 1)) then
     raise exception 'Published stall with all menus unavailable must remain visible';
   end if;
 
-  -- OWNER-003: Informative schedule does not toggle is_open
+  -- OWNER-003: Jadwal informatif tidak mengubah status is_open.
   perform public.kc_owner_set_stall_schedule(
     v_owner_a,
     jsonb_build_array(
@@ -182,7 +182,7 @@ begin
     )
   );
 
-  -- ADMIN-003B: Inactive owner stall cannot accept new orders even when listed & open
+  -- ADMIN-003B: Kantin milik Owner nonaktif tidak dapat menerima pesanan baru meski terbit dan buka.
   v_res := public.kc_owner_create_stall(v_owner_c, 'Kantin C', 'USU', 'Blok C', '', 10);
   v_stall_c := (v_res->'stall'->>'id')::uuid;
   v_cats := public.kc_owner_list_categories(v_owner_c);
@@ -193,7 +193,7 @@ begin
     raise exception 'Inactive owner stall must not accept new orders';
   end if;
 
-  -- Snapshot immutability + Order state transitions + Gagal Diambil
+  -- Immutability snapshot + transisi status pesanan + Gagal Diambil.
   insert into public.orders (id, order_number, stall_id, customer_id, customer_name, status, payment_status, total_amount)
   values
     (v_order_1, '0042', v_stall_a, v_cust, 'Budi', 'menunggu_konfirmasi', 'belum_lunas', 20000),
@@ -207,14 +207,14 @@ begin
     (v_order_1, v_menu_2, 'Nasi Goreng', 20000, 1, 20000),
     (v_order_2, v_menu_2, 'Nasi Goreng', 20000, 1, 20000);
 
-  -- Edit menu price to 25000 and archive it -> existing order_items snapshot stays 20000!
+  -- Ubah harga menu menjadi 25000 dan arsipkan -> snapshot order_items lama tetap 20000.
   perform public.kc_owner_update_menu(v_owner_a, v_menu_2, 'Nasi Goreng Spesial', v_cat_camilan, 25000, true, '');
   perform public.kc_owner_archive_menu(v_owner_a, v_menu_2);
   if (select unit_price from public.order_items where order_id = v_order_1) <> 20000 then
     raise exception 'Order snapshot price changed after menu update';
   end if;
 
-  -- Direct mutation/deletion of order_items snapshot must be blocked by trigger
+  -- Mutasi atau penghapusan langsung snapshot order_items wajib diblokir trigger.
   begin
     update public.order_items set unit_price = 99999 where order_id = v_order_1;
     raise exception 'Order snapshot update must fail';
@@ -234,7 +234,7 @@ begin
       end if;
   end;
 
-  -- Invariant check: non-selesai order cannot be lunas; notification event limited to 7 types
+  -- Pemeriksaan invarian: pesanan non-selesai tidak boleh lunas; event notifikasi dibatasi pada 7 tipe.
   begin
     update public.orders set payment_status = 'lunas' where id = v_order_1;
     raise exception 'orders_payment_status_invariant must block lunas before selesai';
@@ -242,7 +242,7 @@ begin
     when check_violation then null;
   end;
 
-  -- Leading zero lookup + Owner isolation
+  -- Lookup mempertahankan nol di depan + isolasi antar-Owner.
   if public.kc_owner_lookup_order(v_owner_a, '0042') is null then
     raise exception 'Lookup with leading zero failed';
   end if;
@@ -250,12 +250,12 @@ begin
     raise exception 'Owner B must not see Owner A order';
   end if;
 
-  -- Order 1: accept -> ready -> complete (Selesai + Lunas, no push event)
+  -- Pesanan 1: accept -> ready -> complete (Selesai + Lunas, tanpa event push).
   v_res := public.kc_owner_transition_order(v_owner_a, v_order_1, 'accept');
   if (v_res->>'prep_estimate_minutes')::integer <> 15 then
     raise exception 'Accept must capture prep_estimate_minutes';
   end if;
-  -- ORDER-013A: cannot fail_fulfillment from siap_diambil
+  -- ORDER-013A: tidak boleh fail_fulfillment dari status siap_diambil.
   perform public.kc_owner_transition_order(v_owner_a, v_order_1, 'ready');
   begin
     perform public.kc_owner_transition_order(v_owner_a, v_order_1, 'fail_fulfillment', 'Habis');
@@ -266,13 +266,13 @@ begin
         raise;
       end if;
   end;
-  -- Complete requires both cash_received and food_handed_over
+  -- Penyelesaian mewajibkan cash_received dan food_handed_over keduanya true.
   v_res := public.kc_owner_transition_order(v_owner_a, v_order_1, 'complete', null, true, true);
   if v_res->>'status' <> 'selesai' or v_res->>'payment_status' <> 'lunas' then
     raise exception 'Complete must set selesai and lunas atomically';
   end if;
 
-  -- Order 2: accept -> ready -> fail_pickup (Gagal Diambil, Belum Lunas, no push)
+  -- Pesanan 2: accept -> ready -> fail_pickup (Gagal Diambil, Belum Lunas, tanpa push).
   perform public.kc_owner_transition_order(v_owner_a, v_order_2, 'accept');
   perform public.kc_owner_transition_order(v_owner_a, v_order_2, 'ready');
   begin
@@ -290,7 +290,7 @@ begin
     raise exception 'fail_pickup did not store gagal_diambil + belum_lunas + reason';
   end if;
 
-  -- Verify ORDER-017A push outbox does NOT include selesai or gagal_diambil
+  -- Pastikan outbox push ORDER-017A tidak menyertakan selesai maupun gagal_diambil.
   if exists (
     select 1 from public.order_notification_events
     where order_id = v_order_2 and event_type not in ('order_accepted', 'order_ready')
@@ -298,20 +298,20 @@ begin
     raise exception 'Unexpected push notification for gagal_diambil';
   end if;
 
-  -- Order 3: reject (requires reason)
+  -- Pesanan 3: reject (alasan wajib).
   v_res := public.kc_owner_transition_order(v_owner_a, v_order_3, 'reject', 'Bahan habis');
   if v_res->>'status' <> 'ditolak' or v_res->>'payment_status' <> 'belum_lunas' then
     raise exception 'Reject failed';
   end if;
 
-  -- Order 4: accept -> fail_fulfillment
+  -- Pesanan 4: accept -> fail_fulfillment.
   perform public.kc_owner_transition_order(v_owner_a, v_order_4, 'accept');
   v_res := public.kc_owner_transition_order(v_owner_a, v_order_4, 'fail_fulfillment', 'Kompor mati');
   if v_res->>'status' <> 'gagal_dipenuhi' or v_res->>'payment_status' <> 'belum_lunas' then
     raise exception 'fail_fulfillment failed';
   end if;
 
-  -- Order 5: accept -> ready -> not_picked_up
+  -- Pesanan 5: accept -> ready -> not_picked_up.
   perform public.kc_owner_transition_order(v_owner_a, v_order_5, 'accept');
   perform public.kc_owner_transition_order(v_owner_a, v_order_5, 'ready');
   v_res := public.kc_owner_transition_order(v_owner_a, v_order_5, 'not_picked_up');

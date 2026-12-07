@@ -8,7 +8,7 @@ import 'package:kantin_cerdas/shared/widgets/kc_reason_sheet.dart';
 import 'package:kantin_cerdas/shared/widgets/kc_status_text.dart';
 import 'package:kantin_cerdas/theme/kc_theme_exports.dart';
 
-/// UI-ADMIN-003 — Detail Pengguna & Aktivasi/Nonaktifkan Akun (STATUS: DRAFT).
+/// UI-ADMIN-003 — Detail Pengguna & Aktivasi/Nonaktifkan Akun.
 ///
 /// Menampilkan identitas dasar, role sah, status Aktif/Nonaktif, indikator
 /// pesanan aktif read-only (tanpa rincian order), serta riwayat tindakan admin.

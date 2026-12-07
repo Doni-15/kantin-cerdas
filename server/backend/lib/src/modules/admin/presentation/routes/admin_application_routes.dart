@@ -10,7 +10,7 @@ void registerAdminApplicationRoutes(
   Router router, {
   required AdminRouteContext context,
 }) {
-  // Owner Applications Queue & Manual Review (ADMIN-001, ADMIN-002, CUSTOMER-006A).
+  // Antrean pengajuan Owner dan review manual (ADMIN-001, ADMIN-002, CUSTOMER-006A).
   router.get('/applications', (Request request) async {
     final admin = await context.requireAdmin(request);
     final query = request.url.queryParameters;

@@ -220,7 +220,7 @@ void main() {
         expect(createdStall['is_listed'], isFalse);
         expect(createdStall['is_open'], isFalse);
 
-        // Concurrent or duplicate second stall creation fails
+        // Pembuatan kantin kedua secara bersamaan atau duplikat ditolak.
         await _expectError(
           await _req(
             app,
@@ -233,7 +233,7 @@ void main() {
           'STALL_ALREADY_EXISTS',
         );
 
-        // Cannot open before publish
+        // Tidak dapat membuka kantin sebelum diterbitkan.
         await _expectError(
           await _req(
             app,
@@ -246,7 +246,7 @@ void main() {
           'STALL_NOT_PUBLISHED',
         );
 
-        // Cannot publish without available menu
+        // Tidak dapat menerbitkan kantin tanpa menu tersedia.
         await _expectError(
           await _req(
             app,
@@ -258,7 +258,7 @@ void main() {
           'PUBLISH_MENU_REQUIRED',
         );
 
-        // Add sold-out menu -> still rejected
+        // Tambah menu habis -> publikasi tetap ditolak.
         final cats =
             ((await _decodeData(
                       await _req(
@@ -297,7 +297,7 @@ void main() {
           'PUBLISH_MENU_REQUIRED',
         );
 
-        // Mark available -> publish succeeds and starts Tutup
+        // Tandai tersedia -> publikasi berhasil dan dimulai dalam keadaan Tutup.
         await _req(
           app,
           'PUT',
@@ -315,7 +315,7 @@ void main() {
         expect(pubStall['is_listed'], isTrue);
         expect(pubStall['is_open'], isFalse);
 
-        // Re-publish fails with 409 STALL_ALREADY_PUBLISHED
+        // Publikasi ulang ditolak dengan 409 STALL_ALREADY_PUBLISHED.
         await _expectError(
           await _req(
             app,
@@ -327,7 +327,7 @@ void main() {
           'STALL_ALREADY_PUBLISHED',
         );
 
-        // No unpublish route
+        // Tidak tersedia route unpublish.
         final unpublish = await _req(
           app,
           'POST',
@@ -336,7 +336,7 @@ void main() {
         );
         expect(unpublish.statusCode, 404);
 
-        // Update stall profile via PUT /v1/owner/stall
+        // Perbarui profil kantin melalui PUT /v1/owner/stall.
         final updatedStallRes = await _req(
           app,
           'PUT',
@@ -371,7 +371,7 @@ void main() {
           'INVALID_INPUT',
         );
 
-        // Manual open & close toggle works
+        // Toggle Buka/Tutup manual bekerja.
         final opened = await _req(
           app,
           'PUT',
@@ -384,7 +384,7 @@ void main() {
           isTrue,
         );
 
-        // Informative schedule does not close an open stall; rejects invalid schedules
+        // Jadwal informatif tidak menutup kantin yang sedang buka dan menolak jadwal tidak valid.
         await _expectError(
           await _req(
             app,
@@ -480,7 +480,7 @@ void main() {
         );
         final menuId = (await _decodeData(menuRes) as Map)['id'] as String;
 
-        // Check stall & menu photo 204 before upload
+        // Cek foto kantin dan menu mengembalikan 204 sebelum unggahan.
         final emptyStallPhoto = await _req(
           app,
           'GET',
@@ -496,7 +496,7 @@ void main() {
         );
         expect(emptyMenuPhoto.statusCode, 204);
 
-        // Reject unsupported media type & corrupt image bytes
+        // Tolak tipe media tidak didukung dan byte gambar rusak.
         await _expectError(
           await _reqRaw(
             app,
@@ -522,7 +522,7 @@ void main() {
           'INVALID_MEDIA_PHOTO',
         );
 
-        // Upload stall and menu photos, read, then delete both
+        // Unggah foto kantin dan menu, baca kembali, lalu hapus keduanya.
         final png = _validPngBytes();
         final stallPhotoPut = await _reqRaw(
           app,
@@ -579,7 +579,7 @@ void main() {
         );
         expect((await _decodeData(menuPhotoDel) as Map)['has_photo'], isFalse);
 
-        // Rename category & reject duplicate category name (case-insensitive)
+        // Ubah nama kategori dan tolak nama kategori duplikat (case-insensitive).
         await _expectError(
           await _req(
             app,
@@ -604,7 +604,7 @@ void main() {
                 as Map;
         expect(renamedCat['name'], 'Paket Spesial');
 
-        // List active menus via GET /v1/owner/menus
+        // Daftar menu aktif melalui GET /v1/owner/menus.
         final activeMenus =
             await _decodeData(
                   await _req(
@@ -627,7 +627,7 @@ void main() {
           'INVALID_INPUT',
         );
 
-        // Archive menu -> category STILL cannot be deleted
+        // Arsipkan menu -> kategori tetap tidak dapat dihapus.
         final archived = await _req(
           app,
           'POST',
@@ -657,7 +657,7 @@ void main() {
           'CATEGORY_NOT_EMPTY',
         );
 
-        // No permanent delete route
+        // Tidak tersedia route hapus permanen.
         final delMenu = await _req(
           app,
           'DELETE',
@@ -666,7 +666,7 @@ void main() {
         );
         expect(delMenu.statusCode, 404);
 
-        // Move menu to Makanan, then category delete succeeds
+        // Pindahkan menu ke Makanan, lalu penghapusan kategori berhasil.
         final cats =
             ((await _decodeData(
                       await _req(
@@ -700,7 +700,7 @@ void main() {
         );
         expect(deleted.statusCode, 200);
 
-        // Restore menu
+        // Pulihkan menu dari arsip.
         final restored = await _req(
           app,
           'POST',
@@ -748,7 +748,7 @@ void main() {
         expect(dash.containsKey('sales'), isFalse);
         expect((dash['active_counts'] as Map)['menunggu_konfirmasi'], 5);
 
-        // List active orders + filter + invalid scope
+        // Daftar pesanan aktif + filter + scope tidak valid.
         final activeOrders =
             await _decodeData(
                   await _req(
@@ -771,7 +771,7 @@ void main() {
           'INVALID_INPUT',
         );
 
-        // Happy-path GET /orders/<id> and lookup preserves leading zeros without mutation
+        // GET /orders/<id> dan lookup mempertahankan nol di depan tanpa mutasi.
         final detailO1 =
             await _decodeData(
                   await _req(
@@ -806,7 +806,7 @@ void main() {
           'INVALID_INPUT',
         );
 
-        // Accept -> Ready -> Complete (requires both cash and food flags)
+        // Terima -> Siap -> Selesai (mensyaratkan konfirmasi tunai dan serah terima makanan).
         final accepted =
             await _decodeData(
                   await _req(
@@ -862,7 +862,7 @@ void main() {
         expect(completed['status'], 'selesai');
         expect(completed['payment_status'], 'lunas');
 
-        // Order 2: Accept -> Ready -> Gagal Diambil (mandatory reason, Belum Lunas)
+        // Pesanan 2: Terima -> Siap -> Gagal Diambil (alasan wajib, Belum Lunas).
         await _req(
           app,
           'POST',
@@ -904,7 +904,7 @@ void main() {
           'Makanan terjatuh saat disiapkan',
         );
 
-        // Order 3: Reject (requires reason)
+        // Pesanan 3: Tolak (alasan wajib).
         await _expectError(
           await _req(
             app,
@@ -930,7 +930,7 @@ void main() {
         expect(rejected['status'], 'ditolak');
         expect(rejected['payment_status'], 'belum_lunas');
 
-        // Order 4: Accept -> fail_fulfillment (happy path)
+        // Pesanan 4: Terima -> fail_fulfillment (alur normal).
         await _req(
           app,
           'POST',
@@ -962,7 +962,7 @@ void main() {
         expect(failedFulfill['status'], 'gagal_dipenuhi');
         expect(failedFulfill['payment_status'], 'belum_lunas');
 
-        // Order 5: Accept -> Ready -> not_picked_up (and invalid state guard)
+        // Pesanan 5: Terima -> Siap -> not_picked_up (dan guard status tidak valid).
         await _expectError(
           await _req(
             app,
@@ -998,7 +998,7 @@ void main() {
         expect(notPicked['status'], 'tidak_diambil');
         expect(notPicked['payment_status'], 'belum_lunas');
 
-        // All 5 are now in history, 0 active
+        // Seluruh 5 pesanan kini berada di riwayat, 0 aktif.
         final dashAfter =
             await _decodeData(
                   await _req(
@@ -1150,7 +1150,7 @@ Future<void> _expectError(Response response, int status, String code) async {
 }
 
 Uint8List _validPngBytes() => Uint8List.fromList([
-  // 1x1 transparent PNG
+  // PNG transparan 1x1.
   0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A,
   0x00, 0x00, 0x00, 0x0D, 0x49, 0x48, 0x44, 0x52,
   0x00, 0x00, 0x00, 0x01, 0x00, 0x00, 0x00, 0x01,

@@ -137,16 +137,16 @@ void main() {
     }
 
     test('SEC-001..005: enforces auth, active session, profile completion, and blocks Admin while allowing Customer & Owner', () async {
-      // Missing auth
+      // Tanpa header autentikasi.
       expect((await send('GET', '/status')).statusCode, 401);
       expect((await send('POST', '/chat', body: {'message': 'hi'})).statusCode, 401);
-      // Invalid token
+      // Token tidak valid.
       expect((await send('GET', '/status', token: 'bad')).statusCode, 401);
-      // Inactive account
+      // Akun nonaktif.
       expect((await send('GET', '/status', token: 'tok-inactive')).statusCode, 403);
-      // Incomplete profile
+      // Profil belum lengkap.
       expect((await send('GET', '/status', token: 'tok-incomplete')).statusCode, 409);
-      // Admin blocked on all endpoints
+      // Admin diblokir pada seluruh endpoint Bow Wow.
       expect((await send('GET', '/status', token: 'tok-admin-a')).statusCode, 403);
       expect(
         (await send(
@@ -159,7 +159,7 @@ void main() {
         403,
       );
       expect((await send('GET', '/conversations', token: 'tok-admin-a')).statusCode, 403);
-      // Customer & Owner allowed (FINAL-005)
+      // Customer dan Owner diizinkan mengakses Bow Wow.
       expect((await send('GET', '/status', token: 'tok-cust-a')).statusCode, 200);
       expect((await send('GET', '/status', token: 'tok-owner-a')).statusCode, 200);
     });
@@ -177,7 +177,7 @@ void main() {
           ((jsonDecode(await created.readAsString()) as Map)['data'] as Map)['conversation_id']
               as String;
 
-      // Customer B cannot read Customer A's conversation messages
+      // Customer B tidak dapat membaca pesan percakapan milik Customer A.
       final readB = await send(
         'GET',
         '/conversations/$convId/messages',
@@ -185,7 +185,7 @@ void main() {
       );
       expect(readB.statusCode, 404);
 
-      // Customer B cannot continue Customer A's conversation
+      // Customer B tidak dapat melanjutkan percakapan milik Customer A.
       final chatB = await send(
         'POST',
         '/chat',
@@ -195,7 +195,7 @@ void main() {
       );
       expect(chatB.statusCode, 404);
 
-      // Customer B cannot delete Customer A's conversation
+      // Customer B tidak dapat menghapus percakapan milik Customer A.
       final delB = await send(
         'DELETE',
         '/conversations/$convId',
@@ -203,7 +203,7 @@ void main() {
       );
       expect(delB.statusCode, 404);
 
-      // Customer A still owns and can read their conversation
+      // Customer A tetap memiliki dan dapat membaca percakapannya.
       final readA = await send(
         'GET',
         '/conversations/$convId/messages',
@@ -213,7 +213,7 @@ void main() {
     });
 
     test('SEC-021..030 & A2 #9: rejects missing Idempotency-Key, v1 conversation_context (426), forbidden client tampering fields, bad media type, oversized body, and invalid inputs', () async {
-      // Missing Idempotency-Key -> 400
+      // Tanpa header Idempotency-Key -> 400.
       final noKey = await send(
         'POST',
         '/chat',
@@ -223,7 +223,7 @@ void main() {
       expect(noKey.statusCode, 400);
       expect(jsonDecode(await noKey.readAsString())['error']['code'], 'IDEMPOTENCY_KEY_REQUIRED');
 
-      // Legacy v1 conversation_context -> 426 CLIENT_UPGRADE_REQUIRED
+      // Payload v1 usang (`conversation_context`) -> 426 CLIENT_UPGRADE_REQUIRED.
       final v1 = await send(
         'POST',
         '/chat',
@@ -236,7 +236,7 @@ void main() {
       expect(v1.statusCode, 426);
       expect(jsonDecode(await v1.readAsString())['error']['code'], 'CLIENT_UPGRADE_REQUIRED');
 
-      // Client quota/model/endpoint/role tampering -> 400 INVALID_INPUT
+      // Upaya manipulasi kuota, model, endpoint, atau role dari klien -> 400 INVALID_INPUT.
       for (final tampered in [
         {'message': 'halo', 'quota': 999999},
         {'message': 'halo', 'remaining_tokens': 999999},
@@ -261,7 +261,7 @@ void main() {
         );
       }
 
-      // Bad media type -> 415
+      // Media type tidak didukung -> 415.
       final badMime = await send(
         'POST',
         '/chat',
@@ -272,7 +272,7 @@ void main() {
       );
       expect(badMime.statusCode, 415);
 
-      // Oversized payload (>16KB) -> 413
+      // Payload melebihi batas (>16KB) -> 413.
       final huge = await send(
         'POST',
         '/chat',
@@ -282,7 +282,7 @@ void main() {
       );
       expect(huge.statusCode, 413);
 
-      // Empty / >2000 chars / control chars -> 400
+      // Pesan kosong, >2000 karakter, atau mengandung karakter kontrol -> 400.
       for (final badMsg in ['', '   ', 'A' * 2001, 'hello\x00world']) {
         final res = await send(
           'POST',
@@ -294,7 +294,7 @@ void main() {
         expect(res.statusCode, 400);
       }
 
-      // Invalid UUID conversation_id -> 400
+      // Format UUID conversation_id tidak valid -> 400.
       final badUuid = await send(
         'POST',
         '/chat',

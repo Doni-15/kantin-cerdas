@@ -15,7 +15,7 @@ Mahasiswa memilih kantin di area layanan USU, memesan di Android, mengambil maka
 | Dart Shelf | Memeriksa identitas, sesi, akun aktif, peran, dan kepemilikan objek. Menyediakan hasil checkout, rincian pesanan, pencarian katalog dan rekomendasi. | Harga, hak akses, nomor pesanan, dan status pembayaran ditentukan di backend. |
 | PostgreSQL | Menyimpan akun aplikasi, kantin/menu, keranjang, snapshot pesanan, riwayat status, pengajuan, audit Admin, kuota harian dan antrean notifikasi. | Perubahan yang saling memengaruhi memakai transaksi dengan urutan penguncian yang sama. |
 | Supabase Realtime dan FCM | Broadcast privat memberi sinyal perubahan. Worker Dart membaca antrean tersimpan dan mengirim push Android lewat FCM HTTP v1. | Setelah menerima sinyal atau tersambung kembali, aplikasi membaca ulang keadaan terbaru melalui Shelf. Rincian pesanan hanya keluar melalui akses yang sah. |
-| Gemini dan pencarian katalog | Gemini membantu memahami percakapan kuliner. Backend memvalidasi kartu menu terhadap katalog saat ini. Pencarian sederhana tersedia ketika Gemini tidak dapat dipakai. | AI hanya membuka detail menu. Pengguna sendiri mengubah keranjang dan mengirim checkout. |
+| Gemini dan pencarian katalog | Asisten AI **Bow Wow** (Google Gemini) membantu percakapan kuliner dan rekomendasi menu berbasis 6 retrieval tools read-only terhadap katalog nyata. Saat tidak aktif atau kuota habis, pengguna diarahkan ke fitur Pencarian Kantin utama. | AI hanya membuka detail menu. Pengguna sendiri mengubah keranjang dan mengirim checkout. |
 
 ## Data dan batas konsistensi
 
@@ -29,7 +29,7 @@ Nama berikut menjelaskan isi data yang perlu disimpan. Nama tabel dan alamat API
 | Keranjang dan upaya checkout | Draft milik satu Customer dan memuat satu kantin. Versi draft mengikat isi yang telah disetujui. Backend menyimpan ID upaya, pemilik, versi, ciri isi permintaan dan hasilnya. Satu versi keranjang hanya dapat dikonversi menjadi satu pesanan. |
 | Pesanan, item, dan riwayat | Simpan Customer, kantin, nomor pesanan, jumlah, harga, catatan, estimasi terkait dan rincian saat pemesanan. Perubahan menu sesudah checkout tidak mengubah snapshot. Simpan asal dan tujuan setiap transisi, pelaksana, waktu, serta alasan bila wajib. |
 | Perangkat, peristiwa, dan pengiriman | Bedakan peristiwa bisnis dari percobaan pengiriman ke tiap perangkat. ID peristiwa stabil memungkinkan penanganan duplikat. Hapus keterkaitan perangkat dengan sesi yang sudah keluar. |
-| Kuota Gemini | Kunci penghitungan adalah Customer dan tanggal Asia/Jakarta. Simpan reservasi dan apakah permintaan telah dikirim atau hasil pengirimannya belum pasti. Fallback katalog tidak memerlukan reservasi. |
+| Kuota Gemini (Bow Wow) | Kunci penghitungan adalah Customer dan tanggal `Asia/Jakarta` (reset 00.00 WIB, tanpa rollover). Pada v2.0.3 berlaku batas 4.000 *user-visible tokens* per hari beserta batas token proyek terpisah dan reservasi atomik per turn. |
 
 ## Alur implementasi per fitur
 
@@ -77,11 +77,13 @@ Tampilkan barcode Code 128 di detail Customer hanya saat Siap Diambil. Simpan no
 
 Selesai dan Gagal Diambil diperbarui melalui realtime dan riwayat tanpa push khusus. Worker mengirim setelah transaksi pesanan selesai. Catat hasil pengiriman dan batasi percobaan ulang. Kegagalan FCM tidak membatalkan pesanan. Aplikasi membaca kembali status saat dibuka walau pengguna menolak notifikasi. Uji sesi lama yang masih tersambung setelah pencabutan akses. Supabase menyimpan evaluasi kebijakan channel selama koneksi, sehingga solusi rotasi topik masih perlu dibuktikan. [Otorisasi Realtime](https://supabase.com/docs/guides/realtime/authorization) · [FCM Flutter](https://firebase.google.com/docs/cloud-messaging/flutter/receive-messages)
 
-### 6. Food Assistant dan kegagalan layanan
+### 6. Asisten AI Bow Wow (Food Assistant) dan Kegagalan Layanan
 
-Ambil menu serta harga dari katalog. Untuk rekomendasi yang dapat dipesan, periksa publikasi, Buka/Tutup, Owner aktif, menu tersedia dan tidak diarsipkan. Anggaran maksimum bersifat mengikat. Menu yang tidak tersedia boleh dijelaskan jika diminta dengan label yang jelas. Jangan membuat klaim pasti tentang alergen, kandungan, nutrisi, atau sertifikasi tanpa data terverifikasi.
+> **Catatan Amendemen v2.0.3:** Rancangan awal v1.0 (kuota 10 pemanggilan/hari dengan fallback percakapan katalog) telah diamendemen pada v2.0.3 menjadi arsitektur **Bow Wow** (lihat [09_Keputusan_dan_Perubahan.md](../development/09_Keputusan_dan_Perubahan.md#amendemen-v203--arsitektur-asisten-ai-bow-wow--manajemen-multi-percakapan)).
 
-Backend melakukan reservasi kuota secara atomik sebelum mengirim permintaan. Batas individu adalah 10 per tanggal Asia/Jakarta, dengan batas proyek Google tetap berlaku. Jika kuota habis, jawaban tidak valid, atau layanan gagal, gunakan pencarian katalog dan jelaskan bahwa percakapan kuliner umum sementara tidak tersedia. Checkout tetap berfungsi secara mandiri. Ketentuan usia audiens dan data yang dapat dikirim harus dituntaskan sebelum aktivasi Gemini untuk pengguna nyata. [Kuota](https://ai.google.dev/gemini-api/docs/rate-limits) · [Ketentuan Gemini](https://ai.google.dev/gemini-api/terms)
+Ambil menu serta harga secara real-time melalui 6 retrieval tools read-only di atas schema `ai_context` (`ai_reader`). Untuk rekomendasi yang dapat dipesan, periksa publikasi, Buka/Tutup, Owner aktif, menu tersedia, dan tidak diarsipkan. Anggaran maksimum bersifat mengikat. Menu yang tidak tersedia boleh dijelaskan jika diminta dengan label yang jelas. Jangan membuat klaim pasti tentang alergen, kandungan, nutrisi, atau sertifikasi tanpa data terverifikasi.
+
+Backend melakukan idempotency claim dan reservasi kuota token secara atomik sebelum mengirim permintaan ke Google Gemini (`gemini-3.5-flash-lite` dengan 6 gerbang aktivasi fail-closed). Batas individu adalah **4.000 user-visible tokens** per Customer per tanggal `Asia/Jakarta` (reset 00.00 WIB, tanpa rollover), terpisah dari batas token harian proyek (`AI_PROJECT_DAILY_TOKEN_CAP`). Jika layanan tidak aktif, kuota habis, atau layanan gagal, tidak ada legacy conversational fallback; pengguna diarahkan ke fitur Pencarian Kantin utama (`/customer/search`). Checkout tetap berfungsi secara mandiri. Ketentuan usia audiens dan privasi Free Tier wajib dituntaskan sebelum aktivasi produksi. [Kuota](https://ai.google.dev/gemini-api/docs/rate-limits) · [Ketentuan Gemini](https://ai.google.dev/gemini-api/terms)
 
 ## Urutan integrasi
 

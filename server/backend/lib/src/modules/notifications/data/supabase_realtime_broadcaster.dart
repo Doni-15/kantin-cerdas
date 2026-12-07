@@ -9,8 +9,8 @@ import 'package:kantin_cerdas_backend/src/modules/notifications/domain/realtime_
 
 export 'package:kantin_cerdas_backend/src/modules/notifications/domain/realtime_broadcaster.dart';
 
-/// Publishes minimal order signals to Supabase Realtime HTTP Broadcast API
-/// (`POST /realtime/v1/api/broadcast`) using server-side credentials (RT-TECH-001, RT-TECH-003).
+/// Menerbitkan sinyal pesanan minimal ke Supabase Realtime HTTP Broadcast API
+/// (`POST /realtime/v1/api/broadcast`) menggunakan kredensial server (`RT-TECH-001`, `RT-TECH-003`).
 class SupabaseHttpRealtimeBroadcaster implements RealtimeBroadcaster {
   SupabaseHttpRealtimeBroadcaster({
     required this._supabaseConfig,
@@ -67,7 +67,7 @@ class SupabaseHttpRealtimeBroadcaster implements RealtimeBroadcaster {
           )
           .timeout(timeout);
       if (response.statusCode < 200 || response.statusCode >= 300) {
-        // Best-effort: clients still recover via Shelf SSE / REST polling (ORDER-017).
+        // Best-effort: klien tetap dapat pulih melalui Shelf SSE atau polling REST (ORDER-017).
         return;
       }
     } on TimeoutException {

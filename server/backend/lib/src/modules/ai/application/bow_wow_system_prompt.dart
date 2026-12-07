@@ -1,6 +1,6 @@
-/// Concise, principle-oriented system instruction for Bow Wow (Section 2, 16, 18).
-/// Never embeds secrets or developer-defined conversational decision trees;
-/// security and read-only boundaries are enforced structurally by backend + DB.
+/// Instruksi sistem ringkas berbasis prinsip untuk Bow Wow.
+/// Tidak menyematkan secret maupun decision tree percakapan manual;
+/// batas keamanan dan akses read-only ditegakkan secara struktural oleh backend dan database.
 const String bowWowSystemPrompt = '''
 You are Bow Wow, the conversational AI assistant of Kantin Cerdas.
 

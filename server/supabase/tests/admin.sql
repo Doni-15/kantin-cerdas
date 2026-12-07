@@ -1,8 +1,8 @@
--- SQL verification suite for Admin Module (ADMIN-001..ADMIN-005,
+-- Suite verifikasi SQL modul Admin (ADMIN-001..ADMIN-005,
 -- ADMIN-003A, ADMIN-003B, CUSTOMER-006A, ORDER-013B).
 begin;
 
--- 1. Verify anon/authenticated cannot access admin_action_logs or execute kc_admin_* RPCs.
+-- 1. Pastikan anon dan authenticated tidak dapat mengakses admin_action_logs atau memanggil RPC kc_admin_*.
 do $$
 declare
   client_role text;
@@ -20,7 +20,7 @@ begin
 end;
 $$;
 
--- 2. Seed two Admins, one active Owner with open published stall, and two Customers.
+-- 2. Siapkan dua Admin, satu Owner aktif dengan kantin terbit buka, dan dua Customer.
 insert into auth.users (id, email, email_confirmed_at, raw_app_meta_data, raw_user_meta_data) values
   ('00000000-0000-0000-0000-00000000a001', 'adm1@example.test', now(), '{"kantin_role":"admin"}', '{"display_name":"Admin Satu"}'),
   ('00000000-0000-0000-0000-00000000a002', 'adm2@example.test', now(), '{"kantin_role":"admin"}', '{"display_name":"Admin Dua"}'),
@@ -53,7 +53,7 @@ declare
   v_stall_detail jsonb;
   v_err text;
 begin
-  -- Owner creates, publishes, and opens stall + menu.
+  -- Owner membuat, menerbitkan, dan membuka kantin beserta menu.
   perform public.kc_owner_create_stall(v_owner, 'Kantin Admin QA', 'USU', 'Blok D-01', 'Segar', 10);
   select id into v_stall_id from public.catalog_stalls where owner_id = v_owner;
   select id into v_cat_id from public.owner_menu_categories where stall_id = v_stall_id limit 1;
@@ -61,7 +61,7 @@ begin
   perform public.kc_owner_publish_stall(v_owner);
   perform public.kc_owner_set_stall_open(v_owner, true);
 
-  -- Non-admin must fail Admin RPC.
+  -- Non-admin wajib ditolak saat memanggil RPC Admin.
   begin
     perform public.kc_admin_dashboard(v_cust1);
     raise exception 'Expected KC_ADMIN_REQUIRED';
@@ -70,7 +70,7 @@ begin
     if v_err <> 'KC_ADMIN_REQUIRED' then raise exception 'Unexpected err: %', v_err; end if;
   end;
 
-  -- Customer 1 creates an active order and submits an Owner application (CUSTOMER-006A).
+  -- Customer 1 membuat pesanan aktif dan mengajukan permohonan Owner (CUSTOMER-006A).
   v_cart := public.kc_customer_add_cart_item(v_cust1, v_menu_id, 1, '', false);
   v_attempt := ((public.kc_customer_create_checkout_attempt(v_cust1, (v_cart->>'draft_version')::integer))->>'attempt_id')::uuid;
   v_order_id := ((public.kc_customer_checkout(v_cust1, 'Pemohon Satu', v_attempt, (v_cart->>'draft_version')::integer))->'order'->>'id')::uuid;
@@ -80,13 +80,13 @@ begin
   );
   v_app_id := (v_app_state->'latest_application'->>'id')::uuid;
 
-  -- Dashboard counts reflect pending application cleanly.
+  -- Angka ringkasan dashboard mencerminkan pengajuan pending secara akurat.
   v_dash := public.kc_admin_dashboard(v_admin1);
   if (v_dash->>'pending_applications')::integer < 1 or (v_dash->>'open_stalls')::integer < 1 then
     raise exception 'Unexpected dashboard counts: %', v_dash;
   end if;
 
-  -- Approve while Customer 1 still has active order must fail (CUSTOMER-006A).
+  -- Persetujuan saat Customer 1 masih memiliki pesanan aktif wajib ditolak (CUSTOMER-006A).
   begin
     perform public.kc_admin_review_application(v_admin1, v_app_id, 'disetujui', null);
     raise exception 'Expected KC_ACTIVE_ORDERS_PRESENT on approval with active order';
@@ -95,7 +95,7 @@ begin
     if v_err <> 'KC_ACTIVE_ORDERS_PRESENT' then raise exception 'Unexpected err: %', v_err; end if;
   end;
 
-  -- Reject without reason must fail (ADMIN-002).
+  -- Penolakan tanpa alasan wajib gagal (ADMIN-002).
   begin
     perform public.kc_admin_review_application(v_admin1, v_app_id, 'ditolak', '   ');
     raise exception 'Expected KC_REASON_REQUIRED';
@@ -104,7 +104,7 @@ begin
     if v_err <> 'KC_REASON_REQUIRED' then raise exception 'Unexpected err: %', v_err; end if;
   end;
 
-  -- Reject with valid reason succeeds & writes audit log.
+  -- Penolakan dengan alasan valid berhasil dan mencatat audit log.
   v_reviewed := public.kc_admin_review_application(
     v_admin1, v_app_id, 'ditolak', 'Masih memiliki pesanan aktif menunggu konfirmasi.'
   );
@@ -112,7 +112,7 @@ begin
     raise exception 'Expected ditolak status, got %', v_reviewed;
   end if;
 
-  -- Deactivating Customer 1 OR Owner while order is active must fail (ADMIN-003A).
+  -- Penonaktifan Customer 1 atau Owner saat ada pesanan aktif wajib ditolak (ADMIN-003A).
   begin
     perform public.kc_admin_set_user_active_status(v_admin1, v_cust1, false, 'Uji nonaktif saat aktif');
     raise exception 'Expected KC_ACTIVE_ORDERS_PRESENT on cust1 deactivate';
@@ -129,12 +129,12 @@ begin
     if v_err <> 'KC_ACTIVE_ORDERS_PRESENT' then raise exception 'Unexpected err: %', v_err; end if;
   end;
 
-  -- Move order to Siap Diambil -> Gagal Diambil (ORDER-013B terminal, NOT active).
+  -- Transisikan pesanan ke Siap Diambil -> Gagal Diambil (status terminal ORDER-013B, bukan aktif).
   perform public.kc_owner_transition_order(v_owner, v_order_id, 'accept');
   perform public.kc_owner_transition_order(v_owner, v_order_id, 'ready');
   perform public.kc_owner_transition_order(v_owner, v_order_id, 'fail_pickup', 'Pemesan tidak datang');
 
-  -- Customer 1 resubmits Owner application; now zero active orders -> Admin approves -> role becomes owner!
+  -- Customer 1 mengajukan ulang Owner; kini tanpa pesanan aktif -> Admin menyetujui -> role menjadi owner.
   v_app_state := public.kc_customer_submit_owner_application(
     v_cust1, 'Warung Baru', 'Blok E-02', 'Semua pesanan sudah selesai/terminal.'
   );
@@ -152,12 +152,12 @@ begin
     raise exception 'ADMIN-001 violation: approval must not auto-create stall';
   end if;
 
-  -- Customer 2 prepares cart & checkout attempt BEFORE Owner is deactivated (ADMIN-003B race).
+  -- Customer 2 menyiapkan keranjang dan checkout attempt sebelum Owner dinonaktifkan (race ADMIN-003B).
   v_cart := public.kc_customer_add_cart_item(v_cust2, v_menu_id, 1, '', false);
   v_attempt := ((public.kc_customer_create_checkout_attempt(v_cust2, (v_cart->>'draft_version')::integer))->>'attempt_id')::uuid;
 
-  -- Deactivating Owner now succeeds (gagal_diambil does not block per ORDER-013B)
-  -- AND preserves stall is_listed=true & is_open=true (ADMIN-003B), while blocking Customer 2 checkout.
+  -- Penonaktifan Owner kini berhasil (gagal_diambil tidak memblokir sesuai ORDER-013B)
+  -- sekaligus mempertahankan is_listed=true dan is_open=true (ADMIN-003B), namun memblokir checkout Customer 2.
   v_user_detail := public.kc_admin_set_user_active_status(v_admin1, v_owner, false, 'Audit kelayakan');
   if (v_user_detail->>'is_active')::boolean then
     raise exception 'Expected owner inactive';
@@ -167,7 +167,7 @@ begin
     raise exception 'Expected ADMIN-003B stall open/listed preserved while owner_is_active=false: %', v_stall_detail;
   end if;
 
-  -- Customer 2 cannot checkout from deactivated Owner's stall (ADMIN-003B).
+  -- Customer 2 tidak dapat checkout dari kantin milik Owner nonaktif (ADMIN-003B).
   begin
     perform public.kc_customer_checkout(v_cust2, 'Pembeli Dua', v_attempt, (v_cart->>'draft_version')::integer);
     raise exception 'Expected KC_OWNER_INACTIVE';
@@ -176,7 +176,7 @@ begin
     if v_err <> 'KC_OWNER_INACTIVE' then raise exception 'Unexpected err: %', v_err; end if;
   end;
 
-  -- Check list queries return expected administrative records.
+  -- Periksa query daftar mengembalikan record administratif yang sesuai.
   if jsonb_array_length(public.kc_admin_list_applications(v_admin1, 'history', 10, 0)->'items') < 2 then
     raise exception 'Expected >= 2 history applications';
   end if;
@@ -190,14 +190,14 @@ begin
     raise exception 'Expected >= 3 audit log entries';
   end if;
 
-  -- Reactivate Owner (ADMIN-003) -> Customer 2 checkout now succeeds.
+  -- Aktifkan kembali Owner (ADMIN-003) -> checkout Customer 2 kini berhasil.
   v_user_detail := public.kc_admin_set_user_active_status(v_admin1, v_owner, true, 'Terverifikasi kembali');
   if not (v_user_detail->>'is_active')::boolean then
     raise exception 'Expected owner reactivated';
   end if;
 
-  -- Admin 1 deactivates Admin 2 (reason required), then Admin 2 cannot run Admin RPC,
-  -- and Admin 1 is now the last active Admin so self-deactivation is blocked (ADMIN-005).
+  -- Admin 1 menonaktifkan Admin 2 (alasan wajib), Admin 2 tidak dapat memanggil RPC Admin,
+  -- dan Admin 1 sebagai Admin aktif terakhir diblokir dari self-deactivation (ADMIN-005).
   begin
     perform public.kc_admin_set_user_active_status(v_admin1, v_admin2, false, '');
     raise exception 'Expected KC_REASON_REQUIRED';
@@ -223,7 +223,7 @@ begin
     if v_err <> 'KC_SELF_DEACTIVATION_NOT_ALLOWED' then raise exception 'Unexpected err: %', v_err; end if;
   end;
 
-  -- Verify service_role lacks update/delete privileges on audit logs.
+  -- Pastikan service_role tidak memiliki hak UPDATE maupun DELETE pada audit log.
   begin
     update public.admin_action_logs set summary = 'tamper';
     raise exception 'Expected insufficient_privilege on audit log update';
@@ -233,7 +233,7 @@ begin
 end;
 $$;
 
--- Verify database immutability trigger also rejects table-owner update/delete.
+-- Pastikan trigger immutability database juga menolak UPDATE/DELETE oleh pemilik tabel.
 reset role;
 do $$
 declare

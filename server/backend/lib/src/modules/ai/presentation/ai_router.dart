@@ -30,7 +30,7 @@ Handler buildAiHandler(
   registerAiChatRoutes(router, context: context);
   registerAiConversationRoutes(router, context: context);
 
-  // Explicit 410 GONE tombstone for removed legacy AI recommendations endpoint (A3).
+  // Respons eksplisit 410 Gone untuk endpoint rekomendasi AI lama yang telah dihapus.
   Future<Response> removedRecommendationsHandler(Request request) async {
     await context.requireCustomerActor(request);
     throw const AiFailure(

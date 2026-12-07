@@ -9,7 +9,7 @@ void registerCustomerApplicationRoutes(
   Router router, {
   required CustomerRouteContext context,
 }) {
-  // --- Owner Applications (CUSTOMER-006A, ADMIN-001, ADMIN-002) ---
+  // Pengajuan menjadi Pemilik Kantin (CUSTOMER-006A, ADMIN-001, ADMIN-002).
   router.get('/owner-application', (Request request) async {
     final customer = await context.requireActor(request);
     return ApiResponse.success(

@@ -1,7 +1,7 @@
--- Catalog compatibility test after Owner migrations (OWNER-002 one-owner-one-stall).
--- Historical server/supabase/tests/catalog.sql seeded 3 stalls under 1 owner_id prior
--- to OWNER-002's unique index `catalog_stalls_one_per_owner` and is preserved unchanged.
--- This test uses distinct owners per stall to verify Catalog + Owner behavior together.
+-- Pengujian kompatibilitas katalog pascamigrasi Owner (OWNER-002 satu Owner satu kantin).
+-- Suite historis server/supabase/tests/catalog.sql mengisi 3 kantin pada 1 owner_id sebelum
+-- unique index OWNER-002 `catalog_stalls_one_per_owner` dan dipertahankan tanpa diubah.
+-- Pengujian ini memakai Owner berbeda untuk tiap kantin guna memverifikasi Catalog dan Owner bersamaan.
 begin;
 
 do $$

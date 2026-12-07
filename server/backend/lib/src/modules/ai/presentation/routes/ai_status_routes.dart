@@ -5,7 +5,7 @@ import 'package:shelf/shelf.dart';
 import 'package:shelf_router/shelf_router.dart';
 
 void registerAiStatusRoutes(Router router, {required AiRouteContext context}) {
-  // Read-only Bow Wow v2 status & verified Asia/Jakarta token quota without exposing secrets.
+  // Status kesiapan Bow Wow read-only dan kuota token harian Asia/Jakarta tanpa mengekspos secret.
   router.get('/status', (Request request) async {
     final actor = await context.requireCustomerActor(request);
     final status = await context.service.getStatus(actor.id);

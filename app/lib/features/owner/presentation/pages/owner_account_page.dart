@@ -7,7 +7,7 @@ import 'package:kantin_cerdas/shared/widgets/kc_primary_button.dart';
 import 'package:kantin_cerdas/shared/widgets/kc_status_text.dart';
 import 'package:kantin_cerdas/theme/kc_theme_exports.dart';
 
-/// UI-OWNER-008 — Akun Owner & Beralih ke Mode Customer (STATUS: DRAFT).
+/// UI-OWNER-008 — Akun Owner & Beralih ke Mode Customer.
 ///
 /// Menyediakan identitas akun Owner, tautan informasi akun & pengaturan,
 /// tombol eksplisit `Beralih ke Customer` (berpindah shell UI tanpa mengubah

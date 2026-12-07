@@ -9,7 +9,7 @@ import 'package:supabase/supabase.dart';
 export 'package:kantin_cerdas_backend/src/modules/auth/data/supabase_auth_error_mapper.dart'
     show SignupFailureReporter;
 
-/// Keeps provider responses, exception messages, and SDK objects inside data.
+/// Mengisolasi respons provider, pesan exception, dan objek SDK di dalam lapisan data.
 class SupabaseAuthGateway implements AuthGateway {
   const SupabaseAuthGateway(
     this._source, {
@@ -135,8 +135,8 @@ class SupabaseAuthGateway implements AuthGateway {
     AuthResponse response, {
     required AuthFailure rejected,
   }) async {
-    // Supabase owns identity linking. Accept its principal with a Google
-    // identity, including one that already has a verified password method.
+    // Supabase mengelola identity linking. Terima principal dengan identitas Google,
+    // termasuk akun yang sudah memiliki metode login password terverifikasi.
     final identities = response.session?.user.identities;
     if (identities?.any((identity) => identity.provider == 'google') != true) {
       throw rejected;
@@ -329,7 +329,7 @@ class SupabaseAuthGateway implements AuthGateway {
       );
       return _sanitizeDeactivationReason(raw);
     } catch (_) {
-      // Degrade gracefully when the RPC is unmigrated or temporarily unavailable.
+      // Lakukan degradasi aman jika RPC belum dimigrasi atau sementara tidak tersedia.
       return null;
     }
   }

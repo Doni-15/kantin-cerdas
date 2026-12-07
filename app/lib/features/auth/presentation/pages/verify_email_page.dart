@@ -3,7 +3,7 @@ import 'package:flutter/material.dart';
 import 'package:kantin_cerdas/shared/widgets/kc_primary_button.dart';
 import 'package:kantin_cerdas/theme/kc_theme_exports.dart';
 
-/// UI-AUTH-003 — Verifikasi Email melalui tautan (STATUS: DRAFT).
+/// UI-AUTH-003 — Verifikasi Email melalui tautan.
 ///
 /// Layar murni UI tanpa input OTP 6 digit dan tanpa menetapkan status
 /// verifikasi secara lokal. Pengecekan selalu didelegasikan ke backend.

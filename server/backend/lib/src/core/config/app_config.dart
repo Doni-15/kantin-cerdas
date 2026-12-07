@@ -30,7 +30,7 @@ class AppConfig {
     required this.proxy,
   });
 
-  // A. Application
+  // A. Konfigurasi aplikasi
   final String appName;
   final AppEnvironment environment;
   final bool debug;
@@ -38,7 +38,7 @@ class AppConfig {
   final String locale;
   final String version;
 
-  // B-I. Application configuration groups
+  // B-I. Grup konfigurasi modul inti
   final ServerConfig server;
   final SupabaseConfig supabase;
   final AuthConfig auth;
@@ -54,7 +54,7 @@ class AppConfig {
   bool get isProduction => environment == AppEnvironment.production;
 
   factory AppConfig.fromEnv(EnvConfig env) {
-    // A. APPLICATION
+    // A. Konfigurasi aplikasi
     final appName = readEnvString(
       env,
       'APP_NAME',
@@ -88,7 +88,7 @@ class AppConfig {
       throw FormatException('APP_VERSION tidak valid: $version');
     }
 
-    // B-I. Parse each configuration using its own class.
+    // B-I. Parsing tiap grup konfigurasi melalui kelas masing-masing.
     final server = ServerConfig.fromEnv(env);
     final supabase = SupabaseConfig.fromEnv(
       env,
@@ -113,7 +113,7 @@ class AppConfig {
     final logging = LoggingConfig.fromEnv(env);
     final proxy = ProxyConfig.fromEnv(env);
 
-    // Cross-configuration validation.
+    // Validasi konsistensi lintas grup konfigurasi.
     _validateSupabaseIntegration(
       supabase: supabase,
       auth: auth,

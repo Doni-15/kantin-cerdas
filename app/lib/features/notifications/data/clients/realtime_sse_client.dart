@@ -124,7 +124,7 @@ class IoKcSseClient implements KcSseClient {
   }) : _httpClientFactory = httpClientFactory ?? HttpClient.new;
 
   final KcAppConfig config;
-  // The Shelf heartbeat interval is configurable up to 60 seconds.
+  // Interval heartbeat Shelf dapat dikonfigurasi hingga 60 detik.
   final Duration heartbeatTimeout;
   final HttpClient Function() _httpClientFactory;
   final Set<void Function()> _activeAborters = <void Function()>{};

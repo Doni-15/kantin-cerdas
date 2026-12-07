@@ -7,7 +7,7 @@ import 'package:kantin_cerdas/shared/widgets/kc_confirm_sheet.dart';
 import 'package:kantin_cerdas/shared/widgets/kc_status_text.dart';
 import 'package:kantin_cerdas/theme/kc_theme_exports.dart';
 
-/// UI-CUSTOMER-009 — Profil Customer (STATUS: DRAFT).
+/// UI-CUSTOMER-009 — Profil Customer.
 ///
 /// Profil ringkas (tanpa statistik belanja), pintu Edit Profil & Pengaturan,
 /// kartu status Pengajuan Pemilik Kantin kontekstual, tombol "Masuk Area Owner"

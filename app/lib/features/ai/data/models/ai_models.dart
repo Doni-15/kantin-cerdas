@@ -1,4 +1,4 @@
-/// Status respons dari endpoint Bow Wow `POST /v1/ai/chat` (v2 contract).
+/// Status respons dari endpoint Bow Wow `POST /v1/ai/chat`.
 enum AiResponseStatus {
   aiResponse('ai_response'),
   aiUnavailable('ai_unavailable'),
@@ -245,7 +245,7 @@ class AiMenuRecommendationDto {
   };
 }
 
-/// Respons endpoint `POST /v1/ai/chat` (Bow Wow v2).
+/// Respons endpoint `POST /v1/ai/chat` Bow Wow.
 class AiChatResultDto {
   const AiChatResultDto({
     required this.status,
@@ -291,7 +291,7 @@ class AiChatResultDto {
   final bool idempotentReplay;
 }
 
-/// Respons endpoint `GET /v1/ai/status` (Bow Wow v2).
+/// Respons endpoint `GET /v1/ai/status` Bow Wow.
 class AiStatusSnapshotDto {
   const AiStatusSnapshotDto({
     this.apiContractVersion = 2,
@@ -418,7 +418,7 @@ class AiConversationListPageDto {
   final bool isAuthoritative;
 }
 
-/// Cursor paginasi pesan historis (`GET /v1/ai/conversations/:id/messages`, MC-001).
+/// Cursor paginasi pesan historis (`GET /v1/ai/conversations/:id/messages`).
 class AiMessageCursorDto {
   const AiMessageCursorDto({
     required this.beforeTurnIndex,

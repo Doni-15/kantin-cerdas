@@ -8,7 +8,7 @@ import 'package:kantin_cerdas/shared/widgets/kc_confirm_sheet.dart';
 import 'package:kantin_cerdas/shared/widgets/kc_status_text.dart';
 import 'package:kantin_cerdas/theme/kc_theme_exports.dart';
 
-/// UI-ADMIN-005 — Akun Admin dan Pengaturan (STATUS: DRAFT).
+/// UI-ADMIN-005 — Akun Admin dan Pengaturan.
 ///
 /// Menampilkan identitas Admin, pilihan tema (`Ikuti sistem` / `Mode Terang` /
 /// `Mode Gelap`), informasi keamanan login sesuai metode Auth aktual, info

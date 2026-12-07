@@ -10,10 +10,10 @@ import 'package:kantin_cerdas_backend/src/core/middleware/request_timeout_middle
 import 'package:kantin_cerdas_backend/src/core/middleware/security_headers.dart';
 import 'package:shelf/shelf.dart';
 
-/// Builds the canonical Shelf middleware pipeline while preserving exact order.
+/// Menyusun pipeline middleware Shelf kanonis dengan urutan eksekusi tetap.
 Pipeline buildMiddlewarePipeline(AppConfig config) {
   return const Pipeline()
-      // Correlate requests and responses with x-request-id first so logs and errors share it.
+      // Korelasikan request dan response dengan x-request-id lebih dulu agar log dan error konsisten.
       .addMiddleware(requestIdMiddleware())
       // Security Headers membungkus seluruh middleware berikutnya.
       .addMiddleware(securityHeaders(config.security))

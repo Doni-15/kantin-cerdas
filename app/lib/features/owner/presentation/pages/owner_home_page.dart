@@ -9,7 +9,7 @@ import 'package:kantin_cerdas/shared/widgets/kc_primary_button.dart';
 import 'package:kantin_cerdas/shared/widgets/kc_status_text.dart';
 import 'package:kantin_cerdas/theme/kc_theme_exports.dart';
 
-/// UI-OWNER-001 — Beranda Owner (STATUS: DRAFT).
+/// UI-OWNER-001 — Beranda Owner.
 ///
 /// Menampilkan state Owner baru ("Siapkan kantinmu"), draft belum terbit,
 /// atau kantin terbit (status Diterbitkan + Buka/Tutup manual + ringkasan

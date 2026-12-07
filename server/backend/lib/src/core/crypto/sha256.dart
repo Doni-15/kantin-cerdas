@@ -1,7 +1,7 @@
 import 'dart:convert';
 import 'dart:typed_data';
 
-/// Pure-Dart FIPS 180-4 SHA-256 hex digest helper (zero external dependencies).
+/// Helper digest heksadesimal SHA-256 (FIPS 180-4) murni Dart tanpa dependensi eksternal.
 String sha256Hex(String input) => sha256BytesHex(utf8.encode(input));
 
 String sha256BytesHex(List<int> input) {

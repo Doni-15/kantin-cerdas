@@ -6,8 +6,8 @@ import 'package:kantin_cerdas_backend/src/modules/notifications/domain/notificat
 import 'package:kantin_cerdas_backend/src/modules/notifications/domain/notification_store.dart';
 import 'package:kantin_cerdas_backend/src/modules/notifications/domain/notifications_config.dart';
 
-/// Drains public.order_notification_events via bounded single-in-flight batches.
-/// Best-effort by contract (ORDER-017): push failures never roll back or alter order state.
+/// Memproses antrean `public.order_notification_events` dalam batch terbatas satu proses aktif.
+/// Bersifat best-effort sesuai kontrak (`ORDER-017`): kegagalan push tidak pernah membatalkan status pesanan.
 class PushNotificationWorker {
   PushNotificationWorker({
     required this._store,
@@ -26,7 +26,7 @@ class PushNotificationWorker {
 
   bool get isEnabled => _transport.isLiveEnabled;
 
-  /// Bounded exponential backoff: 15s, 30s, 60s, 120s, 240s, capped at 600s.
+  /// Exponential backoff terbatas: 15 dtk, 30 dtk, 60 dtk, 120 dtk, 240 dtk, maksimal 600 dtk.
   static int retryDelaySecondsForAttempt(int attemptCount) {
     final exponent = max(0, min(attemptCount - 1, 6));
     return min(600, 15 * (1 << exponent));
@@ -130,7 +130,7 @@ class PushNotificationWorker {
         }
       }
     } catch (_) {
-      // Best-effort worker: swallow store/network errors so API lifecycle stays unaffected.
+      // Worker best-effort: tahan error store/jaringan agar lifecycle API tidak terganggu.
     } finally {
       _inFlight = false;
     }
@@ -174,7 +174,7 @@ class PushNotificationWorker {
         now: now,
       );
     } catch (_) {
-      // Locked row will safely expire and recover via crash-recovery claim window.
+      // Baris terkunci akan kedaluwarsa aman dan dipulihkan pada window klaim crash-recovery.
     }
   }
 

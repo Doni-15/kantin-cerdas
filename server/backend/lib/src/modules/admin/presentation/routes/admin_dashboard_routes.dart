@@ -8,7 +8,7 @@ void registerAdminDashboardRoutes(
   Router router, {
   required AdminRouteContext context,
 }) {
-  // Administrative Dashboard Summary (ADMIN-005, zero transaction totals).
+  // Ringkasan dashboard administratif tanpa total transaksi (ADMIN-005).
   router.get('/dashboard', (Request request) async {
     final admin = await context.requireAdmin(request);
     return ApiResponse.success(

@@ -4,7 +4,7 @@ Gunakan proyek Supabase pengujian, akun pengujian, dan SMTP yang dapat mengirim 
 
 ## Shelf dan database
 
-Terapkan [migrasi berurutan](../server/supabase/README.md) ke database pengujian sebelum menjalankan Shelf. Pengaturan issuer, audience dan algoritme JWT harus sama dengan konfigurasi token proyek Supabase. Shelf memakai endpoint Auth `/user` untuk validasi tanda tangan, lalu mencocokkan subjek dan memeriksa status sesi dari database. Sesi yang sudah dicabut dan akun dengan larangan aktif ditolak.
+Terapkan [seluruh 14 migrasi berurutan](../README.md#database-migration) (`server/supabase/migrations/`) ke database pengujian sebelum menjalankan Shelf. Pengaturan issuer, audience dan algoritme JWT harus sama dengan konfigurasi token proyek Supabase. Shelf memakai endpoint Auth `/user` untuk validasi tanda tangan, lalu mencocokkan subjek dan memeriksa status sesi dari database. Sesi yang sudah dicabut dan akun dengan larangan aktif ditolak.
 
 Aktifkan konfirmasi email pada Supabase, konfigurasi SMTP, atur masa berlaku email OTP, dan gunakan Secure Email Change untuk konfirmasi di alamat lama dan baru. Perubahan password di aplikasi meminta password saat ini. Token dan alamat email dari template pengujian tidak perlu dicantumkan dalam log.
 
@@ -61,7 +61,7 @@ Tombol **Lanjutkan dengan Google** menggunakan alur OAuth browser dengan PKCE. F
 
 5. Masuk lewat browser, lalu periksa bahwa aplikasi menerima sesi Shelf dan membuka profil atau langkah foto sesuai akun yang dikonfirmasi. Jika browser kembali ke Site URL, periksa allowlist Supabase dan `kc_state`. Jika Google menampilkan `redirect_uri_mismatch`, cocokkan callback HTTPS Supabase dengan Authorized redirect URIs di Web Client. Jika aplikasi menampilkan Google belum tersedia, periksa flag di APK dan Shelf QA.
 
-[KC-AUTH-AMEND-2026-11-20-01](development/Kantin_Cerdas_AUTH_005A_Amendment_Final/AMENDEMEN_AUTH_005_005A_2026-11-20.md) mengizinkan linking bawaan Supabase sesuai pemeriksaan provider. GoTrue dapat menautkan sebelum Shelf menerima kode. Shelf memeriksa identitas, sesi, status akun dan kepemilikan berdasarkan ID yang sah. Pertahankan Google nonaktif pada provider dan build produksi sampai A1–A4 lulus. Shelf juga menonaktifkan rute tersebut di `APP_ENV=production`. Verified App Links untuk tautan email mengikuti konfigurasi HTTPS terpisah di atas. [Identity linking](https://supabase.com/docs/guides/auth/auth-identity-linking)
+[KC-AUTH-AMEND-2026-11-20-01](development/09_Keputusan_dan_Perubahan.md#keputusan-teknis-yang-menjadi-acuan) mengizinkan linking bawaan Supabase sesuai pemeriksaan provider. GoTrue dapat menautkan sebelum Shelf menerima kode. Shelf memeriksa identitas, sesi, status akun dan kepemilikan berdasarkan ID yang sah. Pertahankan Google nonaktif pada provider dan build produksi sampai A1–A4 lulus. Shelf juga menonaktifkan rute tersebut di `APP_ENV=production`. Verified App Links untuk tautan email mengikuti konfigurasi HTTPS terpisah di atas. [Identity linking](https://supabase.com/docs/guides/auth/auth-identity-linking)
 
 ## Skenario penerimaan
 

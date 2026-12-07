@@ -2,8 +2,8 @@ import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:kantin_cerdas/features/notifications/data/models/notification_models.dart';
 
-/// Coordinates the current authenticated binding with the Android receiver.
-/// Only opaque binding/role metadata crosses this channel.
+/// Mengoordinasikan binding terautentikasi saat ini dengan receiver Android.
+/// Hanya metadata binding dan role yang bersifat opak yang melewati channel ini.
 abstract interface class PushInstallationFence {
   Future<bool> bind({required String bindingId, required String role});
   Future<bool> clear([String? expectedBindingId]);

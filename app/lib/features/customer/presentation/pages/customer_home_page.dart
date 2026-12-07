@@ -7,7 +7,7 @@ import 'package:kantin_cerdas/shared/widgets/kc_loading_state.dart';
 import 'package:kantin_cerdas/shared/widgets/kc_search_field.dart';
 import 'package:kantin_cerdas/theme/kc_theme_exports.dart';
 
-/// UI-CUSTOMER-001 — Beranda Customer (STATUS: FINAL · LOCKED).
+/// UI-CUSTOMER-001 — Beranda Customer.
 ///
 /// Header tunggal "Mau makan apa hari ini?" + ikon keranjang kanan atas
 /// (tanpa judul kecil "Kantin Cerdas" dan tanpa ikon Profil duplikat);

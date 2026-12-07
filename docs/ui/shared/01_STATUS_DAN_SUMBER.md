@@ -4,15 +4,15 @@
 
 1. Enam spesifikasi bisnis **terbaru** (`01_Order...` hingga `06_AI...`, edisi 19 November 2026) dan keputusan/amendemen yang tercatat pada `09_Keputusan_dan_Perubahan.md`.
 2. UI yang **secara eksplisit LOCKED**: UI-AUTH-001, UI-CUSTOMER-001, UI-CUSTOMER-002. Struktur visual jangan diubah diam-diam.
-3. Kode sumber tema yang dapat diperiksa: `theme.zip` (7 file). Nilai token dan komponen asli menang atas angka/warna sketsa.
-4. UI DRAFT dalam paket ini: representasi diskusi sebagai rancangan kerja, bukan persetujuan final.
+3. Kode sumber tema aktual pada `app/lib/theme/` (7 file). Nilai token dan komponen asli menang atas angka/warna sketsa.
+4. Spesifikasi UI DRAFT pada direktori `docs/ui/`: rancangan kerja layar sebelum finalisasi implementasi.
 5. Keputusan teknis yang telah disetujui, hanya dalam ruang lingkupnya (misalnya Code128). Desain uji dan pilihan yang belum terbukti tidak boleh disebut telah lulus uji.
 
 ## Audit otentisitas sumber
 
-- Sumber bisnis terbaru dari Library Project `Pemrograman Mobile`: `01_Order_Business_Specification_v1.0(1).md`, `02_Owner_Business_Specification_v1.0(1).md`, `03_Customer_Business_Specification_v1.0(1).md`, `04_Authentication_Business_Specification_v1.0(1).md`, `05_Admin_Business_Specification_v1.0(1).md`, `06_AI_Food_Assistant_Business_Specification_v1.0(1).md`, `07_Arsitektur_MVP_Android.md`, `08_Pengujian_dan_Kriteria_Penerimaan.md`, `09_Keputusan_dan_Perubahan.md`, `11_Metadata_Proyek.json`.
-- Source `theme.zip` diperiksa secara langsung; mengandung `kc_theme.dart`, `kc_colors.dart`, `kc_typography.dart`, `kc_spacing.dart`, `kc_radius.dart`, `kc_sizes.dart`, `kc_theme_exports.dart`.
-- Authentication UI asli (9 file) dari `Kantin_Cerdas_UI_Authentication_Per_Layar.zip` dipertahankan pada folder `auth/` tanpa mengganti isi layar yang sudah disetujui. Lihat gateway untuk ketentuan jika ada pembaruan bisnis.
+- Sumber bisnis dan teknis pada repository ini: `docs/business/01_Order_Business_Specification_v1.0.md` hingga `06_AI_Food_Assistant_Business_Specification_v1.0.md`, `docs/architecture/07_Arsitektur_MVP_Android.md`, `docs/development/08_Pengujian_dan_Kriteria_Penerimaan.md`, dan `docs/development/09_Keputusan_dan_Perubahan.md`.
+- Sumber tema aktual di `app/lib/theme/` terdiri atas `kc_theme.dart`, `kc_colors.dart`, `kc_typography.dart`, `kc_spacing.dart`, `kc_radius.dart`, `kc_sizes.dart`, dan `kc_theme_exports.dart`.
+- Spesifikasi Authentication UI (9 file) dipertahankan pada folder `docs/ui/auth/`. Lihat `docs/ui/auth/00_GATEWAY.md` untuk catatan amendemen bisnis terbaru.
 - Business spec Order/Owner/Customer mencatat bahwa sebagian naskah user belum ditranskripsi verbatim; ringkasan file ini **bukan pengganti naskah verbatim**.
 
 ## Status per modul

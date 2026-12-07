@@ -7,8 +7,8 @@ import 'package:shelf/shelf.dart';
 import 'package:shelf_router/shelf_router.dart';
 
 void registerAiChatRoutes(Router router, {required AiRouteContext context}) {
-  // Bow Wow LLM-first conversational endpoint (v2 contract):
-  // AuthN/AuthZ -> Validation & Mandatory Idempotency-Key -> Service orchestration.
+  // Endpoint percakapan LLM-first Bow Wow:
+  // AuthN/AuthZ -> validasi & header wajib Idempotency-Key -> orkestrasi layanan.
   router.post('/chat', (Request request) async {
     final actor = await context.requireCustomerActor(request);
     final body = await readAiJsonBody(request);

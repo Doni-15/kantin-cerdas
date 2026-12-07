@@ -10,7 +10,7 @@ bool isStorageObjectMissing(StorageException error) {
   if (error.statusCode != '404' && error.statusCode != '400') return false;
   final body = error.message.trim();
   if (body.startsWith('{') && body.length <= 4096) {
-    // Binary download leaves the provider's error body as JSON text.
+    // Unduhan biner tetap mengembalikan body error provider dalam bentuk teks JSON.
     try {
       final decoded = jsonDecode(body);
       if (decoded is Map<String, dynamic>) {

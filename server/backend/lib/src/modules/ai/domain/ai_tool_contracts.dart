@@ -1,4 +1,4 @@
-/// Declarative OpenAPI-compatible tool declaration for Gemini native function calling.
+/// Deklarasi tool kompatibel OpenAPI untuk Gemini native function calling.
 class AiToolDeclaration {
   const AiToolDeclaration({
     required this.name,
@@ -17,7 +17,7 @@ class AiToolDeclaration {
   };
 }
 
-/// Incoming function call emitted by the LLM.
+/// Permintaan function call yang dikembalikan oleh LLM.
 class AiToolCall {
   const AiToolCall({
     required this.name,
@@ -28,7 +28,7 @@ class AiToolCall {
   final Map<String, Object?> args;
 }
 
-/// Structured result returned back to the LLM via `functionResponse`.
+/// Hasil terstruktur yang dikirim kembali ke LLM melalui `functionResponse`.
 class AiToolExecutionResult {
   const AiToolExecutionResult({
     required this.name,
@@ -45,7 +45,7 @@ class AiToolExecutionResult {
   final String? errorCode;
 }
 
-/// Typed structured query parameters for `query_menu_items` (`kc_ai_tool_query_menu_items`).
+/// Parameter query terstruktur untuk `query_menu_items` (`kc_ai_tool_query_menu_items`).
 class AiMenuQueryInput {
   const AiMenuQueryInput({
     this.searchText,
@@ -88,7 +88,7 @@ class AiMenuQueryInput {
   final int offset;
 }
 
-/// Typed structured query parameters for `query_stalls` (`kc_ai_tool_query_stalls`).
+/// Parameter query terstruktur untuk `query_stalls` (`kc_ai_tool_query_stalls`).
 class AiStallQueryInput {
   const AiStallQueryInput({
     this.searchText,
@@ -115,7 +115,7 @@ class AiStallQueryInput {
   final int offset;
 }
 
-/// Typed structured query parameters for `aggregate_catalog` (`kc_ai_tool_aggregate_catalog`).
+/// Parameter query terstruktur untuk `aggregate_catalog` (`kc_ai_tool_aggregate_catalog`).
 class AiAggregateCatalogInput {
   const AiAggregateCatalogInput({
     required this.entity,

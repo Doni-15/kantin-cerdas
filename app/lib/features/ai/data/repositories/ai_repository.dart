@@ -20,7 +20,7 @@ class AiConversationMessagesPageDto {
   final AiMessageCursorDto? nextCursor;
 }
 
-/// Kontrak repository Bow Wow AI Assistant sesuai endpoint `/v1/ai/*` (v2).
+/// Kontrak repository asisten AI Bow Wow sesuai endpoint `/v1/ai/*`.
 /// Bersifat read-only terhadap katalog — TIDAK ada endpoint keranjang/checkout (`AI-005`).
 abstract interface class AiRepository {
   Future<AiStatusSnapshotDto> getStatus({required String bearerToken});
@@ -70,7 +70,7 @@ abstract interface class AiRepository {
 class HttpAiRepository implements AiRepository {
   const HttpAiRepository(this._client);
 
-  /// 35s client timeout > 30s Shelf request timeout > 25s Bow Wow turn deadline (FINAL-002).
+  /// Timeout klien 35 dtk > timeout request Shelf 30 dtk > deadline turn Bow Wow 25 dtk.
   static const Duration chatTimeout = Duration(seconds: 35);
 
   final KcHttpClient _client;

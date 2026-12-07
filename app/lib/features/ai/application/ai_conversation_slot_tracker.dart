@@ -2,7 +2,7 @@ import 'package:kantin_cerdas/features/ai/data/models/ai_chat_message.dart';
 import 'package:kantin_cerdas/features/ai/data/models/ai_models.dart';
 
 /// State percobaan ulang per-slot percakapan/draft untuk menjaga `Idempotency-Key`
-/// yang persis sama saat retry gagal jaringan/timeout (REV-001, MC-002).
+/// yang persis sama saat retry gagal jaringan atau timeout.
 class AiSlotPendingRetry {
   const AiSlotPendingRetry({
     required this.draftText,
@@ -57,8 +57,8 @@ class AiConversationSlot {
       !isLoadingMessages;
 }
 
-/// Koordinator identitas slot percakapan & draft, paginasi pesan per-slot,
-/// rebinding draft -> server UUID, serta tombstone percakapan terhapus (MC-001, MC-002, MC-004, MC-005).
+/// Koordinator identitas slot percakapan dan draft, paginasi pesan per-slot,
+/// rebinding draft ke server UUID, serta tombstone percakapan terhapus.
 class AiConversationSlotTracker {
   AiConversationSlotTracker() {
     reset();
@@ -126,8 +126,8 @@ class AiConversationSlotTracker {
     return created;
   }
 
-  /// Memulai New Chat dengan identitas draft sementara yang stabil (MC-002).
-  /// Penekanan berulang saat sudah berada di draft kosong idle tidak membuat slot/row baru (CHAT-031).
+  /// Memulai percakapan baru dengan identitas draft sementara yang stabil.
+  /// Penekanan berulang saat sudah berada di draft kosong idle tidak membuat slot baru.
   String startNewDraft() {
     final current = activeSlot;
     if (current.isIdleEmptyDraft) {
@@ -148,7 +148,7 @@ class AiConversationSlotTracker {
     _activeSlotKey = resolved;
   }
 
-  /// Mengikat slot `draft-N` ke `serverConversationId` secara atomik setelah turn pertama sukses (MC-002).
+  /// Mengikat slot `draft-N` ke `serverConversationId` secara atomik setelah turn pertama sukses.
   AiConversationSlot rebindDraftToConversation(
     String rawDraftKey,
     String serverConversationId, {
@@ -206,7 +206,7 @@ class AiConversationSlotTracker {
     }
   }
 
-  /// Menyisipkan halaman pesan lebih lama di awal daftar secara kronologis tanpa duplikasi (MC-001).
+  /// Menyisipkan halaman pesan lebih lama di awal daftar secara kronologis tanpa duplikasi.
   void prependOlderMessages(
     String rawSlotKey,
     List<AiChatMessage> olderPage, {

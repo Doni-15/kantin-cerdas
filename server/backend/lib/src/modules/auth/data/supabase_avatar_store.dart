@@ -68,8 +68,8 @@ class SupabaseAvatarStore implements AvatarStore {
       return jpeg;
     } on AuthFailure catch (failure) {
       if (failure != AuthFailure.unavailable) rethrow;
-      // Another request may have stored a photo first, or the upload may
-      // have committed before its response was lost.
+      // Permintaan lain mungkin telah menyimpan foto lebih dulu, atau unggahan
+      // sebelumnya sudah tersimpan sebelum responsnya terputus.
       final saved = await read(accountId);
       if (saved == null) rethrow;
       return saved;
