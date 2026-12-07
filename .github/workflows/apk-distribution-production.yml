@@ -101,6 +101,8 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 45
     environment: apk-production
+    outputs:
+      fcm_enabled: ${{ steps.verify_apk.outputs.fcm_enabled }}
     permissions:
       contents: read
     env:
@@ -111,6 +113,7 @@ jobs:
       AUTH_EMAIL_LINK_HOST: ${{ vars.AUTH_EMAIL_LINK_HOST }}
       SUPABASE_URL: ${{ vars.SUPABASE_URL }}
       EXPECTED_CERT_SHA256: ${{ vars.KC_RELEASE_CERT_SHA256 }}
+      KC_FCM_ENABLED: ${{ vars.KC_FCM_ENABLED }}
     steps:
       - uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6.0.2
         with:
@@ -131,13 +134,19 @@ jobs:
           "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --sdk_root="$ANDROID_HOME" \
             'platforms;android-36' 'build-tools;36.0.0' 'ndk;28.2.13676358'
           echo "JAVA_HOME=$JAVA_HOME" >> "$GITHUB_ENV"
-          echo "$JAVA_HOME/bin" >> "$GITHUB_PATH"
-          echo "$ANDROID_HOME/build-tools/36.0.0" >> "$GITHUB_PATH"
-          echo "$ANDROID_HOME/cmdline-tools/latest/bin" >> "$GITHUB_PATH"
+          {
+            echo "$JAVA_HOME/bin"
+            echo "$ANDROID_HOME/build-tools/36.0.0"
+            echo "$ANDROID_HOME/cmdline-tools/latest/bin"
+          } >> "$GITHUB_PATH"
           flutter pub get --enforce-lockfile
       - name: Validate public team configuration
         run: |
           set -euo pipefail
+          case "$KC_FCM_ENABLED" in
+            true|false) ;;
+            *) echo "ERROR: KC_FCM_ENABLED must be true or false." >&2; exit 1 ;;
+          esac
           test "$API_BASE_URL" = "https://kantin-cerdas-production.up.railway.app"
           test "$AUTH_EMAIL_LINK_HOST" = "kantin-cerdas-production.up.railway.app"
           test "$SUPABASE_URL" = "https://dnntlgdvpsdlxzqnpqbi.supabase.co"
@@ -152,6 +161,7 @@ jobs:
         working-directory: app
         env:
           KEYSTORE_BASE64: ${{ secrets.KC_RELEASE_KEYSTORE_BASE64 }}
+          FIREBASE_CONFIG_JSON: ${{ secrets.KC_FIREBASE_GOOGLE_SERVICES_JSON }}
           KC_RELEASE_STORE_PASSWORD: ${{ secrets.KC_RELEASE_STORE_PASSWORD }}
           KC_RELEASE_KEY_ALIAS: ${{ vars.KC_RELEASE_KEY_ALIAS }}
           KC_RELEASE_KEY_PASSWORD: ${{ secrets.KC_RELEASE_KEY_PASSWORD }}
@@ -162,8 +172,26 @@ jobs:
           test -n "$KC_RELEASE_STORE_PASSWORD"
           test -n "$KC_RELEASE_KEY_ALIAS"
           test -n "$KC_RELEASE_KEY_PASSWORD"
+          firebase_config=android/app/src/release/google-services.json
+          test ! -e "$firebase_config" && test ! -L "$firebase_config" || {
+            echo 'ERROR: Unexpected pre-existing Firebase configuration.' >&2
+            exit 1
+          }
           signing_dir=$(mktemp -d "$RUNNER_TEMP/signing.XXXXXX")
-          trap 'rm -rf "$signing_dir"' EXIT
+          trap 'rm -f -- "$firebase_config"; rm -rf -- "$signing_dir"' EXIT
+          if [ "$KC_FCM_ENABLED" = true ]; then
+            if [ -z "$FIREBASE_CONFIG_JSON" ]; then
+              echo 'ERROR: Missing KC_FIREBASE_GOOGLE_SERVICES_JSON.' >&2
+              exit 1
+            fi
+            mkdir -p -- "$(dirname "$firebase_config")"
+            printf '%s' "$FIREBASE_CONFIG_JSON" > "$firebase_config"
+            if ! jq -e '.project_info.project_id == "kantin-cerdas-dev" and any(.client[]; .client_info.android_client_info.package_name == "id.kantincerdas.app")' "$firebase_config" >/dev/null 2>&1; then
+              echo 'ERROR: Invalid Firebase JSON, project ID, or Android package.' >&2
+              exit 1
+            fi
+          fi
+          unset FIREBASE_CONFIG_JSON
           export KC_RELEASE_STORE_FILE="$signing_dir/release.jks"
           printf '%s' "$KEYSTORE_BASE64" | base64 --decode > "$KC_RELEASE_STORE_FILE"
           unset KEYSTORE_BASE64
@@ -174,8 +202,9 @@ jobs:
             --dart-define="SUPABASE_URL=$SUPABASE_URL" \
             --dart-define=AUTH_GOOGLE_ENABLED=true \
             --dart-define=KC_LOCAL_QA=false \
-            --dart-define=KC_FCM_ENABLED=false
+            --dart-define="KC_FCM_ENABLED=$KC_FCM_ENABLED"
       - name: Verify signature, package, version, manifest and checksum
+        id: verify_apk
         working-directory: app
         run: |
           set -euo pipefail
@@ -192,10 +221,49 @@ jobs:
           for path in /auth/verify-email /auth/reset-password /auth/change-email; do
             grep -F "android:path=\"$path\"" "$RUNNER_TEMP/distribution-manifest.xml"
           done
+          python3 - "$RUNNER_TEMP/distribution-manifest.xml" "$KC_FCM_ENABLED" <<'PY_MANIFEST'
+          import sys
+          import xml.etree.ElementTree as ET
+
+          manifest = ET.parse(sys.argv[1]).getroot()
+          expected = sys.argv[2]
+          android = '{http://schemas.android.com/apk/res/android}'
+          app = manifest.find('application')
+          if app is None:
+              raise SystemExit('Missing application manifest')
+          flags = [m.get(android + 'value') for m in app.findall('meta-data')
+                   if m.get(android + 'name') == 'id.kantincerdas.app.FCM_ENABLED']
+          if flags != [expected]:
+              raise SystemExit('FCM manifest flag mismatch')
+          if expected == 'true':
+              services = [s for s in app.findall('service')
+                          if s.get(android + 'name') in ('.KcFirebaseMessagingService', 'id.kantincerdas.app.KcFirebaseMessagingService')]
+              if len(services) != 1 or services[0].get(android + 'exported') != 'false':
+                  raise SystemExit('Missing or exported custom FCM service')
+              if not any(a.get(android + 'name') == 'com.google.firebase.MESSAGING_EVENT'
+                         for a in services[0].findall('intent-filter/action')):
+                  raise SystemExit('Missing FCM messaging intent')
+              if not any(p.get(android + 'name') == 'android.permission.POST_NOTIFICATIONS'
+                         for p in manifest.findall('uses-permission')):
+                  raise SystemExit('Missing notification permission')
+          PY_MANIFEST
+          if [ "$KC_FCM_ENABLED" = true ]; then
+            resources=$(aapt2 dump resources "$apk")
+            for name in google_app_id gcm_defaultSenderId project_id google_api_key; do
+              if ! grep -Eq "string/$name([[:space:]]|$)" <<< "$resources"; then
+                echo "ERROR: Missing Firebase resource $name." >&2
+                exit 1
+              fi
+            done
+            unset resources
+            project_id=$(apkanalyzer resources value --config default --name project_id --type string "$apk")
+            test "$project_id" = kantin-cerdas-dev
+          fi
           mkdir -p "$RUNNER_TEMP/apk-distribution"
           cp "$apk" "$RUNNER_TEMP/apk-distribution/kantin-cerdas-$BUILD_NAME-$BUILD_NUMBER.apk"
           cd "$RUNNER_TEMP/apk-distribution"
           sha256sum ./*.apk > SHA256SUMS.txt
+          printf 'fcm_enabled=%s\n' "$KC_FCM_ENABLED" >> "$GITHUB_OUTPUT"
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         with:
           name: team-signed-apk-${{ needs.gate.outputs.build_name }}-${{ needs.gate.outputs.build_number }}
@@ -215,6 +283,7 @@ jobs:
     env:
       BUILD_NAME: ${{ needs.gate.outputs.build_name }}
       BUILD_NUMBER: ${{ needs.gate.outputs.build_number }}
+      FCM_ENABLED: ${{ needs.build.outputs.fcm_enabled }}
     steps:
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
         with:
@@ -226,6 +295,10 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           set -euo pipefail
+          case "$FCM_ENABLED" in
+            true|false) ;;
+            *) echo "ERROR: Missing verified FCM flag." >&2; exit 1 ;;
+          esac
           sha256sum --check SHA256SUMS.txt
           test "$(gh api "repos/$GITHUB_REPOSITORY/branches/main" --jq '.commit.sha')" = "$GITHUB_SHA"
           tag="qa-v$BUILD_NAME-build-$BUILD_NUMBER"
@@ -233,4 +306,4 @@ jobs:
           gh release create "$tag" "kantin-cerdas-$BUILD_NAME-$BUILD_NUMBER.apk" SHA256SUMS.txt \
             --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --prerelease \
             --title "Kantin Cerdas $BUILD_NAME — QA build $BUILD_NUMBER" \
-            --notes "Team environment, staging QA only. App version: $BUILD_NAME+$BUILD_NUMBER. Android FCM is disabled. External Gemini activation and privacy readiness must be verified separately. Physical-device QA and outstanding findings are not yet closed. Source: $GITHUB_SHA. Verify APK using SHA256SUMS.txt."
+            --notes "Team environment, staging QA only. App version: $BUILD_NAME+$BUILD_NUMBER. Android FCM build flag: $FCM_ENABLED. Push delivery is not yet verified. External Gemini activation and privacy readiness must be verified separately. Physical-device QA and outstanding findings are not yet closed. Source: $GITHUB_SHA. Verify APK using SHA256SUMS.txt."
