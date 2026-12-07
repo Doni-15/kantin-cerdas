@@ -94,3 +94,6 @@ __pycache__/
 .svn/
 .swiftpm/
 migrate_working_dir/
+
+# Temporary script
+script/

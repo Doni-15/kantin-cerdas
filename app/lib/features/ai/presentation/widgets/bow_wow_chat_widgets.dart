@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:flutter_markdown_plus/flutter_markdown_plus.dart';
 
 import 'package:kantin_cerdas/features/ai/application/ai_state.dart';
 import 'package:kantin_cerdas/shared/utils/kc_formatters.dart';
@@ -318,12 +319,7 @@ class _BowWowChatBubbleState extends State<BowWowChatBubble> {
                       borderRadius: BorderRadius.circular(KcRadius.card),
                       border: Border.all(color: colors.outlineVariant),
                     ),
-                    child: Text(
-                      message.text,
-                      style: textTheme.bodyMedium?.copyWith(
-                        color: colors.onSurface,
-                      ),
-                    ),
+                    child: _BowWowAssistantMarkdownBody(data: message.text),
                   ),
                 ),
                 if (message.recommendations.isNotEmpty) ...[
@@ -363,6 +359,124 @@ class _BowWowChatBubbleState extends State<BowWowChatBubble> {
               ],
             ),
           ),
+        );
+      },
+    );
+  }
+}
+
+/// Renderer Markdown non-scrollable khusus pesan Assistant pada [BowWowChatBubble].
+///
+/// Menjaga tipografi & token tema [KcTheme] (Light/Dark), memblokir pemuatan
+/// semua sumber gambar Markdown (HTTP/HTTPS, file, resource, data URI, maupun
+/// URI tidak valid), menonaktifkan pembukaan tautan tidak terkontrol, serta
+/// mencegah overflow pada blok kode atau tabel yang lebar.
+class _BowWowAssistantMarkdownBody extends StatelessWidget {
+  const _BowWowAssistantMarkdownBody({required this.data});
+
+  final String data;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final colors = theme.colorScheme;
+    final textTheme = theme.textTheme;
+    final baseBodyStyle = textTheme.bodyMedium?.copyWith(
+      color: colors.onSurface,
+    );
+    final codeFontSize = (baseBodyStyle?.fontSize ?? 14) - 1;
+
+    final styleSheet = MarkdownStyleSheet.fromTheme(theme).copyWith(
+      p: baseBodyStyle,
+      pPadding: EdgeInsets.zero,
+      strong: const TextStyle(fontWeight: FontWeight.w700),
+      em: const TextStyle(fontStyle: FontStyle.italic),
+      del: const TextStyle(decoration: TextDecoration.lineThrough),
+      h1: textTheme.titleLarge?.copyWith(color: colors.onSurface),
+      h1Padding: const EdgeInsets.only(top: 4, bottom: 2),
+      h2: textTheme.titleMedium?.copyWith(color: colors.onSurface),
+      h2Padding: const EdgeInsets.only(top: 4, bottom: 2),
+      h3: textTheme.titleSmall?.copyWith(color: colors.onSurface),
+      h3Padding: const EdgeInsets.only(top: 2, bottom: 2),
+      h4: textTheme.titleSmall?.copyWith(color: colors.onSurface),
+      h4Padding: const EdgeInsets.only(top: 2, bottom: 2),
+      h5: textTheme.titleSmall?.copyWith(color: colors.onSurface),
+      h5Padding: const EdgeInsets.only(top: 2, bottom: 2),
+      h6: textTheme.titleSmall?.copyWith(color: colors.onSurface),
+      h6Padding: const EdgeInsets.only(top: 2, bottom: 2),
+      listBullet: baseBodyStyle,
+      listIndent: 24,
+      listBulletPadding: const EdgeInsets.only(right: 6),
+      blockSpacing: KcSpacing.xs,
+      a: TextStyle(color: colors.onSurface, decoration: TextDecoration.none),
+      code: TextStyle(
+        fontFamily: 'monospace',
+        fontSize: codeFontSize,
+        height: baseBodyStyle?.height,
+        color: colors.onSurface,
+        backgroundColor: colors.surfaceContainerHigh,
+      ),
+      codeblockPadding: const EdgeInsets.all(KcSpacing.xs),
+      codeblockDecoration: BoxDecoration(
+        color: colors.surfaceContainerHigh,
+        borderRadius: BorderRadius.circular(KcRadius.small),
+        border: Border.all(color: colors.outlineVariant),
+      ),
+      blockquote: baseBodyStyle?.copyWith(color: colors.onSurfaceVariant),
+      blockquotePadding: const EdgeInsets.symmetric(
+        horizontal: KcSpacing.xs,
+        vertical: 4,
+      ),
+      blockquoteDecoration: BoxDecoration(
+        color: colors.surfaceContainer,
+        border: Border(left: BorderSide(color: colors.outline, width: 3)),
+        borderRadius: const BorderRadius.only(
+          topRight: Radius.circular(KcRadius.small),
+          bottomRight: Radius.circular(KcRadius.small),
+        ),
+      ),
+      horizontalRuleDecoration: BoxDecoration(
+        border: Border(top: BorderSide(color: colors.outlineVariant, width: 1)),
+      ),
+      tableHead: textTheme.labelLarge?.copyWith(color: colors.onSurface),
+      tableBody: baseBodyStyle,
+      tableHeadAlign: TextAlign.left,
+      tableBorder: TableBorder.all(color: colors.outlineVariant),
+      tableColumnWidth: const IntrinsicColumnWidth(),
+      tablePadding: const EdgeInsets.only(bottom: 4),
+      tableCellsPadding: const EdgeInsets.symmetric(
+        horizontal: KcSpacing.xs,
+        vertical: 6,
+      ),
+      tableHeadCellsPadding: const EdgeInsets.symmetric(
+        horizontal: KcSpacing.xs,
+        vertical: 6,
+      ),
+      tableHeadCellsDecoration: BoxDecoration(color: colors.surfaceContainer),
+      tableCellsDecoration: const BoxDecoration(),
+    );
+
+    return MarkdownBody(
+      data: data,
+      shrinkWrap: true,
+      fitContent: true,
+      selectable: false,
+      softLineBreak: true,
+      styleSheet: styleSheet,
+      // Tautan tidak dibuka secara otomatis demi keamanan.
+      onTapLink: null,
+      // Blokir seluruh sumber gambar (HTTP/HTTPS, file, resource, data URI)
+      // dan tampilkan fallback teks alt/title yang aman.
+      imageBuilder: (uri, title, alt) {
+        final fallback = (alt?.trim().isNotEmpty ?? false)
+            ? alt!.trim()
+            : title?.trim();
+        if (fallback == null || fallback.isEmpty) {
+          return const SizedBox.shrink();
+        }
+        return Text(
+          fallback,
+          style: baseBodyStyle?.copyWith(color: colors.onSurfaceVariant),
         );
       },
     );
