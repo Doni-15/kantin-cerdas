@@ -2,9 +2,14 @@
 
 Aplikasi mobile Android dan REST API untuk pemesanan makanan kantin kampus di area layanan Universitas Sumatera Utara (USU). Kantin Cerdas dirancang untuk mengurangi antrean pemesanan di jam sibuk melalui mekanisme pesan dari aplikasi, pantau status persiapan secara realtime, lalu ambil langsung di kantin dengan pembayaran tunai saat serah terima.
 
-- **Versi aplikasi Flutter:** `2.0.3+7` (`app/pubspec.yaml`)
+- **Versi aplikasi Flutter:** `2.0.3+7` (`app/pubspec.yaml` saat peninjauan)
+- **Target versi hotfix Markdown:** `2.0.4+8` (belum dipublikasikan)
 - **Versi paket backend Dart Shelf:** `2.0.2` (`server/backend/pubspec.yaml`)
+- **Versi runtime backend hosted:** `2.0.3` (Railway, lingkungan `staging`)
 - **Repository:** `Doni-15/kantin-cerdas` (branch utama: `main`)
+- **Distribusi APK:** [GitHub Releases](https://github.com/Doni-15/kantin-cerdas/releases)
+
+> **Status rilis:** APK `2.0.3+7` telah dipublikasikan pada 7 Desember 2026 melalui CI/CD. Hotfix Markdown menargetkan `2.0.4+8`; versi pada `main` saat peninjauan masih `2.0.3+7` dan harus diselaraskan sebelum CD. APK hotfix belum dipublikasikan. Distribusi ditujukan untuk QA tim dan demonstrasi, bukan klaim penerimaan produksi akhir.
 
 ---
 
@@ -16,14 +21,14 @@ Satu aplikasi Android melayani tiga peran dengan otorisasi penuh di sisi server.
 - **Autentikasi & Akun:** Registrasi 2 langkah (identitas dan foto profil wajib), verifikasi email, login email/password, pemulihan password, pengubahan email/password aman, serta login Google OAuth PKCE (*opt-in*).
 - **Katalog & Pencarian:** Daftar kantin terbit di beranda (termasuk status buka/tutup), detail kantin, pencarian menu per kantin, dan pencarian global lintas kantin serta menu.
 - **Keranjang & Checkout Tunai:** Keranjang terbatas satu kantin per transaksi, checkout idempotent dengan pemeriksaan ulang harga/ketersediaan/status kantin secara atomik di database, serta pemulihan hasil checkout apabila koneksi terputus.
-- **Pesanan & Pengambilan:** Daftar pesanan aktif dan riwayat 6 status terminal (`Selesai`, `Dibatalkan`, `Ditolak`, `Gagal Dipenuhi`, `Tidak Diambil`, `Gagal Diambil`), sinkronisasi status via Server-Sent Events (SSE) dan fallback REST, serta barcode Code 128 yang hanya tampil saat status `Siap Diambil`.
+- **Pesanan & Pengambilan:** Daftar pesanan aktif dan riwayat 6 status terminal (`Selesai`, `Dibatalkan`, `Ditolak`, `Gagal Dipenuhi`, `Tidak Diambil`, `Gagal Diambil`), sinkronisasi status via Server-Sent Events (SSE) dan fallback REST, dukungan push notification Android untuk perubahan pesanan, serta barcode Code 128 yang hanya tampil saat status `Siap Diambil`.
 - **Pengajuan Owner:** Pengajuan peningkatan peran menjadi Pemilik Kantin langsung dari profil (diblokir apabila masih memiliki pesanan aktif).
-- **Asisten AI Bow Wow (*opt-in / fail-closed*):** Percakapan kuliner dan rekomendasi menu berbasis katalog nyata melalui Google Gemini native function calling (6 retrieval tools read-only), manajemen multi-percakapan (buat percakapan baru, riwayat terkelompok per tanggal WIB, ubah judul, hapus, pencarian riwayat server-side, paginasi), serta kuota 4.000 user-visible tokens per Customer per hari (reset 00.00 WIB). Apabila layanan AI tidak aktif atau kuota habis, pengguna diarahkan ke fitur Pencarian Kantin utama tanpa legacy conversational fallback.
+- **Asisten AI Bow Wow (*opt-in / fail-closed*):** Percakapan kuliner dan rekomendasi menu berbasis katalog nyata melalui Google Gemini native function calling (6 retrieval tools read-only), manajemen multi-percakapan (buat percakapan baru, riwayat terkelompok per tanggal WIB, ubah judul, hapus, pencarian riwayat server-side, paginasi), serta kuota 4.000 user-visible tokens per Customer per hari (reset 00.00 WIB). Respons Assistant (live maupun historis) mendukung Markdown, termasuk teks tebal/miring, heading, daftar, paragraf, kode dan tabel, dengan tema light/dark. Pesan Customer tetap plain text. Gambar Markdown diblokir, tautan tidak interaktif, dan HTML aktif tidak dieksekusi. Apabila layanan AI tidak aktif, mengalami gangguan, atau kuota habis, pengguna dapat beralih ke Pencarian Kantin utama tanpa legacy conversational fallback.
 
 ### Owner
 - **Manajemen Kantin & Menu:** Pembuatan profil kantin (1 Owner maksimal 1 kantin), publikasi awal (dimulai dalam keadaan `Tutup`), kendali buka/tutup manual, jadwal operasional informatif, pengelolaan kategori menu (hanya dapat dihapus jika benar-benar kosong termasuk arsip), serta tambah/ubah/arsip/pulihkan menu.
 - **Pengelolaan Pesanan & Serah Terima:** Dashboard operasional jumlah pesanan aktif per status, terima/tolak pesanan (dengan alasan wajib), tandai `Siap Diambil`, catat `Gagal Dipenuhi`, `Tidak Diambil`, atau `Gagal Diambil`, serta konfirmasi serah terima tunai (`Selesai` dan `Lunas` secara atomik).
-- **Pemindaian Pengambilan & Mode Customer:** Pemindai kamera barcode Code 128 dan pencarian nomor pesanan manual untuk identifikasi pesanan milik kantin sendiri, serta opsi beralih ke tampilan Customer.
+- **Pemindaian Pengambilan & Mode Customer:** Pemindai kamera barcode Code 128 dan pencarian nomor pesanan manual untuk identifikasi pesanan milik kantin sendiri, serta opsi beralih ke tampilan Customer. Push notification Android mendukung pemberitahuan pesanan baru dan pembatalan pesanan.
 
 ### Admin
 - **Dashboard & Review Pengajuan:** Ringkasan operasional pengguna, pengajuan pending, kantin, dan akun nonaktif, serta review manual pengajuan Owner (dengan indikator pesanan aktif dan alasan penolakan wajib).
@@ -35,13 +40,32 @@ Satu aplikasi Android melayani tiga peran dengan otorisasi penuh di sisi server.
 | :--- | :--- | :--- | :--- |
 | Auth Email/Password, Katalog, Keranjang, Checkout, Owner, Admin | Tersedia | Aktif | Memerlukan konfigurasi Supabase & SMTP sesuai lingkungan |
 | Realtime Pesanan via SSE + REST Fallback | Tersedia | Aktif | Berjalan penuh tanpa ketergantungan FCM |
-| Google Sign-In OAuth PKCE | Tersedia | Nonaktif (*opt-in*) | Memerlukan `AUTH_GOOGLE_ENABLED=true` dan verifikasi QA hosted A1–A4 sebelum produksi |
-| Asisten AI Bow Wow (Google Gemini) | Tersedia | Nonaktif (*fail-closed*) | Memerlukan seluruh 6 gerbang aktivasi di backend (`AI_PROVIDER_ENABLED=true`, verifikasi Free Tier, privasi/audiens, model allowlist, API key, dan token cap proyek) |
+| Google Sign-In OAuth PKCE | Tersedia | Nonaktif (*opt-in*) | Flag diaktifkan pada APK distribusi QA; verifikasi alur hosted A1–A4 tetap diperlukan sebelum produksi |
+| Asisten AI Bow Wow (Google Gemini) | Tersedia | Nonaktif (*fail-closed*) | Diaktifkan pada Railway staging; inferensi langsung dan follow-up telah berhasil diuji. Bergantung pada kapasitas provider dan kuota. Keenam gerbang aktivasi tetap berlaku |
+| Rendering Markdown Bow Wow | Hotfix di `main` | Aktif pada build hotfix | 9 targeted widget tests dilaporkan lulus; penerimaan visual Android fisik dan distribusi hotfix belum selesai |
 | Supabase Realtime Broadcast | Tersedia | Nonaktif (*opt-in*) | Dikendalikan `REALTIME_SUPABASE_BROADCAST_ENABLED`; SSE + REST tetap aktif tanpa flag ini |
-| Push Notification Android (FCM HTTP v1) | Tersedia | Nonaktif (*blocked* di Railway) | Terhalang kebijakan GCP `iam.disableServiceAccountKeyCreation` & ketiadaan OIDC runtime Railway; detail di [REALTIME_PUSH_FINALIZATION.md](docs/development/notifications/REALTIME_PUSH_FINALIZATION.md) |
+| Push Notification Android (FCM HTTP v1) | Tersedia | Nonaktif (*opt-in*) | FCM dan worker diaktifkan di Railway staging menggunakan service account lintas proyek; APK `2.0.3+7` dibangun dengan FCM aktif. Registrasi perangkat fisik HTTP 200 teramati; push delivery dan isolasi antar akun belum diterima secara end-to-end |
 | Skema & 14 Migrasi Database PostgreSQL | Tersedia | Terverifikasi di produksi | Seluruh 14 migrasi (termasuk patch kompatibilitas PostgreSQL 17) telah diterapkan ke Supabase production (`17.12`, Supabase CLI `3.5.0`) |
 
 ---
+
+## Unduh Aplikasi
+
+APK distribusi Android bertanda tangan tersedia di [GitHub Releases](https://github.com/Doni-15/kantin-cerdas/releases).
+
+| Artefak | Versi / status |
+| :--- | :--- |
+| [Kantin Cerdas APK](https://github.com/Doni-15/kantin-cerdas/releases/download/qa-v2.0.3-build-7/kantin-cerdas-2.0.3-7.apk) | `2.0.3+7` — 7 Desember 2026, sekitar 78 MB |
+| [SHA256SUMS.txt](https://github.com/Doni-15/kantin-cerdas/releases/download/qa-v2.0.3-build-7/SHA256SUMS.txt) | Checksum APK untuk verifikasi integritas |
+| Hotfix Markdown | Target `2.0.4+8`; belum dipublikasikan saat peninjauan |
+
+Verifikasi checksum setelah mengunduh APK dan `SHA256SUMS.txt` pada direktori yang sama:
+
+```bash
+sha256sum -c SHA256SUMS.txt
+```
+
+Instal APK melalui perangkat Android. Jika memperbarui aplikasi lama dengan application ID dan sertifikat signing yang sama, gunakan mekanisme update Android tanpa menghapus data aplikasi terlebih dahulu.
 
 ## Desain Antarmuka (UI/UX)
 
@@ -67,7 +91,7 @@ flowchart LR
     Auth["Supabase Auth\n(GoTrue JWT / OAuth PKCE)"]
     Storage["Supabase Storage\n(Private Buckets via Proxy)"]
     Gemini["Google Gemini API v1beta\n(Bow Wow - Fail-Closed Opt-In)"]
-    FCM["Firebase Cloud Messaging v1\n(Opt-In / Nonaktif Default)"]
+    FCM["Firebase Cloud Messaging v1\n(Opt-In / Aktif di Staging QA)"]
 
     App -->|"HTTPS REST + SSE (/v1)"| Shelf
     App -.->|"OAuth Browser Redirect (Opt-In)"| Auth
@@ -75,15 +99,17 @@ flowchart LR
     Shelf -->|"Validasi Token & Sesi"| Auth
     Shelf -->|"Proxy Media Privat"| Storage
     Shelf -.->|"generateContent & countTokens\n(6 Activation Gates)"| Gemini
-    Shelf -.->|"Push Data-Only\n(Worker Nonaktif Default)"| FCM
+    Shelf -.->|"Push Data-Only\n(FCM Worker / OAuth 2.0)"| FCM
+    FCM -.->|"Push Android"| App
 ```
 
-- **Flutter Mobile (`app/`):** Menggunakan Riverpod untuk state management, GoRouter untuk routing berbasis peran, penyimpanan sesi terenkripsi (`flutter_secure_storage`), serta Deep Link / Android App Links (`app_links`).
+- **Flutter Mobile (`app/`):** Menggunakan Riverpod untuk state management, GoRouter untuk routing berbasis peran, penyimpanan sesi terenkripsi (`flutter_secure_storage`), Deep Link / Android App Links (`app_links`), dan rendering Markdown respons Assistant (`flutter_markdown_plus`).
 - **Dart Shelf Backend (`server/backend/`):** Satu proses modular monolith (`bin/server.dart`) yang memisahkan lapisan `presentation`, `application`, `domain`, dan `data` pada 7 modul (`auth`, `catalog`, `owner`, `customer`, `admin`, `ai`, `notifications`).
 - **Supabase PostgreSQL (`server/supabase/`):** Menegakkan Row Level Security (RLS), transaksi penguncian deterministik, fungsi RPC atomik, serta isolasi batas baca AI melalui schema `ai_context` dan role read-only `ai_reader`.
 - **Supabase Storage:** Menggunakan bucket privat `kantin-avatars` dan `kantin-media` yang diakses secara eksklusif melalui proxy backend Shelf.
 - **Google Gemini API:** Dipanggil khusus dari backend dengan endpoint resmi `https://generativelanguage.googleapis.com/v1beta`, `followRedirects = false`, model allowlist `gemini-3.5-flash-lite`, dan dual token accounting (kuota pengguna vs batas token proyek).
-- **Railway:** Target hosting container Docker backend berbasis AOT binary non-root dengan healthcheck `GET /v1/health` (`server/backend/railway.json`).
+- **Firebase Cloud Messaging:** Backend mengirim pesan data-only melalui FCM HTTP v1 dengan autentikasi OAuth 2.0 service account lintas proyek. Konfigurasi pengirim hanya berada pada backend; registrasi perangkat diikat pada sesi pengguna. SSE dan REST tetap tersedia apabila push tidak tersedia.
+- **Railway:** Hosting container Docker backend berbasis AOT binary non-root dengan healthcheck `GET /v1/health` (`server/backend/railway.json`). Runtime hosted `2.0.3` berjalan dalam lingkungan `staging` untuk QA dan demonstrasi.
 
 ---
 
@@ -125,6 +151,7 @@ Daftar berikut memuat seluruh direct dependencies pada `pubspec.yaml` beserta re
 | `mobile_scanner` | `7.5.0` (pinned) | Pemindaian kamera barcode Code 128 nomor pesanan oleh Owner |
 | `firebase_core` | `5.2.0` (pinned) | Inisialisasi Firebase Android secara kondisional saat `KC_FCM_ENABLED=true` |
 | `firebase_messaging` | `17.1.0` (pinned) | Penerimaan pesan data-only dan pengelolaan token perangkat Android (opt-in) |
+| `flutter_markdown_plus` | `^1.0.12` (resolved `1.0.12`) | Rendering Markdown non-scrollable khusus pesan Assistant Bow Wow; parser transitive `markdown` resolved `7.3.1` |
 | `cupertino_icons` | `^1.0.8` (resolved `1.0.9`) | Aset font ikon bawaan template Flutter (tidak diimpor langsung di `app/lib/`) |
 | `flutter_lints` *(dev)* | `^6.0.0` (resolved `6.0.0`) | Aturan analisis statis Flutter (`app/analysis_options.yaml`) |
 
@@ -200,6 +227,8 @@ Konfigurasi publik dikirim saat kompilasi menggunakan `--dart-define`:
 | `KC_FCM_ENABLED` | `false` | Mengaktifkan plugin Google Services & inisialisasi FCM Android |
 
 Signing release distribusi membaca variabel lingkungan proses Gradle (`KC_RELEASE_STORE_FILE`, `KC_RELEASE_STORE_PASSWORD`, `KC_RELEASE_KEY_ALIAS`, `KC_RELEASE_KEY_PASSWORD`) dan tidak dimasukkan ke `--dart-define`.
+
+Untuk distribusi QA dengan FCM, workflow membaca `KC_FCM_ENABLED` dari GitHub Environment `apk-production` dan `KC_FIREBASE_GOOGLE_SERVICES_JSON` dari Environment Secrets. Konfigurasi Firebase ditulis sementara ke `app/android/app/src/release/google-services.json` saat build. File konfigurasi dan kredensial signing tidak dimasukkan ke repository.
 
 ### Backend Dart Shelf (`server/backend/.env.example`)
 
@@ -277,6 +306,32 @@ flutter analyze --no-pub --fatal-infos --fatal-warnings lib test
 flutter test --no-pub
 ```
 
+Targeted widget test untuk Markdown Bow Wow:
+
+```bash
+cd app
+flutter test --no-pub test/features/ai/bow_wow_markdown_rendering_test.dart
+```
+
+### Status Verifikasi QA
+
+| Pengujian | Hasil terakhir yang dilaporkan |
+| :--- | :--- |
+| Flutter analyze (hotfix) | PASS |
+| Markdown widget tests (hotfix) | 9/9 PASS |
+| AI feature tests (hotfix) | 37/37 PASS |
+| Full Flutter regression (hotfix) | 257/257 PASS |
+| Backend regression (baseline `2.0.3`) | 406/406 PASS |
+| Migrasi database hosted | 14/14 diterapkan |
+| GitHub CI/CD (`2.0.3+7`) | PASS; APK dipublikasikan |
+| GitHub CI (commit hotfix `2df4d2b`) | Berjalan saat peninjauan; belum diklaim PASS |
+| Bow Wow hosted inference dan follow-up | Smoke test PASS; provider pernah mengembalikan HTTP 503 karena high demand |
+| FCM device registration | HTTP 200 teramati pada perangkat Android |
+| FCM push delivery dan isolasi antar akun | Belum diterima end-to-end |
+| Markdown hotfix pada Android fisik | PENDING |
+
+Angka pengujian otomatis lokal berasal dari laporan implementasi, bukan hasil rerun independen saat pembaruan README. Hasil smoke test tidak menggantikan full end-to-end acceptance. Gangguan eksternal Gemini HTTP 503 harus dicatat sebagai BLOCKED jika terjadi saat pengujian; fitur transaksi dan Pencarian Kantin tetap dapat diuji secara terpisah.
+
 ### Dart Backend Analyze, Architecture Boundary & Tests
 
 ```bash
@@ -326,4 +381,16 @@ docker build -f server/backend/Dockerfile -t kantin-cerdas-backend:local server/
 - Deployment Railway menggunakan `Root Directory = /server/backend` dan `Railway Config File Path = /server/backend/railway.json` dengan healthcheck `GET /v1/health`.
 - Jangan menyetel `SERVER_PORT` tetap di Railway Variables; `docker-entrypoint.sh` otomatis memetakan `PORT` dinamis dari Railway dan menetapkan `SERVER_HOST=0.0.0.0`.
 - Pastikan `SECURITY_ALLOWED_HOSTS` menyertakan `<domain-railway>,healthcheck.railway.app`.
-- Workflow [.github/workflows/apk-distribution-production.yml](.github/workflows/apk-distribution-production.yml) ditujukan untuk distribusi APK QA tim bertanda tangan secara manual (`workflow_dispatch`); publikasi distribusi produksi akhir memerlukan penyelarasan parameter rilis serta verifikasi perangkat fisik dan layanan eksternal yang masih terbuka.
+
+### GitHub Actions CD — Signed Android APK
+
+Workflow [.github/workflows/apk-distribution-production.yml](.github/workflows/apk-distribution-production.yml) mendistribusikan APK QA tim secara manual (`workflow_dispatch`). Workflow menggunakan GitHub Environment `apk-production` untuk signing dan konfigurasi Firebase.
+
+1. Pastikan versi aplikasi dan build number pada `app/pubspec.yaml` sudah sesuai dengan rilis berikutnya, serta tag target belum digunakan.
+2. Pastikan commit `main` yang akan didistribusikan telah melewati `CI Required Gate` pada workflow CI untuk commit yang sama.
+3. Buka [APK Distribution](https://github.com/Doni-15/kantin-cerdas/actions/workflows/apk-distribution-production.yml), pilih branch `main`, lalu jalankan workflow. Biarkan `build_number` kosong untuk mengikuti versi pada `pubspec.yaml`.
+4. Workflow memvalidasi konfigurasi, membangun dan memverifikasi signed APK (application ID, version code, sertifikat, manifest, dan resource Firebase jika FCM aktif), lalu membuat checksum SHA-256.
+5. Workflow menerbitkan tag `qa-v<version>-build-<number>` dan GitHub pre-release berisi APK serta `SHA256SUMS.txt`.
+6. Uji instalasi/update dan fitur pada perangkat fisik sebelum menyatakan final acceptance. Jangan menimpa tag atau APK rilis sebelumnya.
+
+Rilis `qa-v2.0.3-build-7` telah berhasil didistribusikan dengan FCM aktif. Target hotfix selanjutnya adalah `qa-v2.0.4-build-8` setelah penyelarasan versi dan CI sukses. Hotfix Markdown hanya membutuhkan distribusi ulang aplikasi Flutter; tidak membutuhkan perubahan backend atau migrasi database. Publikasi distribusi produksi akhir tetap memerlukan verifikasi perangkat fisik, layanan eksternal, dan penyelesaian temuan kritis.
