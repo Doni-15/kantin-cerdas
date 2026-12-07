@@ -12,6 +12,7 @@ import 'package:kantin_cerdas_backend/src/modules/admin/application/admin_servic
 import 'package:kantin_cerdas_backend/src/modules/admin/data/supabase_admin_store.dart';
 import 'package:kantin_cerdas_backend/src/modules/admin/domain/admin_store.dart';
 import 'package:kantin_cerdas_backend/src/modules/admin/presentation/admin_router.dart';
+import 'package:kantin_cerdas_backend/src/modules/ai/application/ai_observability.dart';
 import 'package:kantin_cerdas_backend/src/modules/ai/application/ai_service.dart';
 import 'package:kantin_cerdas_backend/src/modules/ai/data/gemini_ai_provider.dart';
 import 'package:kantin_cerdas_backend/src/modules/ai/data/supabase_ai_store.dart';
@@ -66,6 +67,7 @@ AppRuntime buildAppRuntime(
   CustomerStore? customerStore,
   AdminStore? adminStore,
   AiStore? aiStore,
+  AiRetrievalStore? aiRetrievalStore,
   AiProvider? aiProvider,
   NotificationStore? notificationStore,
   FcmTransport? fcmTransport,
@@ -106,6 +108,8 @@ AppRuntime buildAppRuntime(
           ? AiProviderConfig.fromEnv(env)
           : const AiProviderConfig.disabled());
   final resolvedAiStore = aiStore ?? SupabaseAiStore(factory);
+  final resolvedAiRetrievalStore =
+      aiRetrievalStore ?? SupabaseAiRetrievalStore(factory);
   final resolvedAiProvider =
       aiProvider ?? GeminiAiProvider(config: resolvedAiConfig);
 
@@ -169,8 +173,10 @@ AppRuntime buildAppRuntime(
     avatars: avatars,
     service: AiService(
       store: resolvedAiStore,
+      retrievalStore: resolvedAiRetrievalStore,
       provider: resolvedAiProvider,
       config: resolvedAiConfig,
+      logger: AiObservabilityLogger(enabled: config.logging.requestEnabled),
     ),
   );
 
@@ -214,6 +220,7 @@ Handler buildAppHandler(
   CustomerStore? customerStore,
   AdminStore? adminStore,
   AiStore? aiStore,
+  AiRetrievalStore? aiRetrievalStore,
   AiProvider? aiProvider,
   NotificationStore? notificationStore,
   FcmTransport? fcmTransport,
@@ -231,6 +238,7 @@ Handler buildAppHandler(
   customerStore: customerStore,
   adminStore: adminStore,
   aiStore: aiStore,
+  aiRetrievalStore: aiRetrievalStore,
   aiProvider: aiProvider,
   notificationStore: notificationStore,
   fcmTransport: fcmTransport,

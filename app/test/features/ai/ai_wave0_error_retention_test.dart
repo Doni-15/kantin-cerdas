@@ -2,28 +2,25 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:kantin_cerdas/core/network/kc_api_exception.dart';
 import 'package:kantin_cerdas/features/ai/application/ai_controller.dart';
-import 'package:kantin_cerdas/features/ai/data/models/ai_conversation_context_dto.dart';
+import 'package:kantin_cerdas/features/ai/data/models/ai_chat_message.dart';
 import 'package:kantin_cerdas/features/ai/data/models/ai_models.dart';
 import 'package:kantin_cerdas/features/ai/data/repositories/ai_repository.dart';
 
-import 'ai_conversation_context_test.dart';
-
-class _TrackingAiRepository
-    implements AiRepository, AiConversationalRepository {
-  final List<AiConversationContextDto?> sentContexts = [];
+class _TrackingAiRepository implements AiRepository {
+  final List<({String message, String key, String? convId})> calls = [];
   KcApiException? nextError;
-  Object? nextRawException;
   AiChatResultDto? nextResult;
 
   static const _quota = AiQuotaSnapshotDto(
-    jakartaDate: '2026-12-05',
-    dailyLimit: 10,
-    usedToday: 0,
-    remainingToday: 10,
-    resetSchedule: '00:00 WIB',
+    jakartaDate: '2026-12-07',
+    dailyTokenLimit: 4000,
+    usedTokens: 100,
+    reservedTokens: 0,
+    remainingTokens: 3900,
+    resetSchedule: '00:00 WIB (Asia/Jakarta)',
     projectCapConfigured: true,
     projectQuotaKnown: true,
-    projectRemainingToday: 450,
+    projectRemainingTokens: 100000,
   );
 
   @override
@@ -31,8 +28,6 @@ class _TrackingAiRepository
     return const AiStatusSnapshotDto(
       providerEnabled: true,
       providerReady: true,
-      model: 'gemini-3.5-flash-lite',
-      fallbackActive: false,
       reasonCode: 'ready',
       reasonMessage: 'Siap',
       quota: _quota,
@@ -43,270 +38,211 @@ class _TrackingAiRepository
   Future<AiChatResultDto> chat({
     required String bearerToken,
     required String message,
-    int? maxBudget,
-    bool? includeUnavailable,
+    required String idempotencyKey,
+    String? conversationId,
   }) async {
-    sentContexts.add(null);
-    if (nextRawException != null) {
-      final err = nextRawException!;
-      nextRawException = null;
-      throw err;
-    }
+    calls.add((message: message, key: idempotencyKey, convId: conversationId));
     if (nextError != null) {
       final err = nextError!;
       nextError = null;
       throw err;
     }
-    return nextResult!;
+    return nextResult ??
+        AiChatResultDto(
+          status: AiResponseStatus.aiResponse,
+          conversationId:
+              conversationId ?? '88888888-8888-4888-8888-000000000001',
+          turnIndex: calls.length,
+          reply: 'Sip! Ada Mie Ayam Bakso Rp13.000.',
+          recommendations: const [],
+          quota: _quota,
+        );
   }
 
   @override
-  Future<AiChatResultDto> chatWithContext({
+  Future<AiConversationListPageDto> listConversations({
     required String bearerToken,
-    required String message,
-    int? maxBudget,
-    bool? includeUnavailable,
-    required AiConversationContextDto context,
-  }) async {
-    sentContexts.add(context);
-    if (nextRawException != null) {
-      final err = nextRawException!;
-      nextRawException = null;
-      throw err;
-    }
-    if (nextError != null) {
-      final err = nextError!;
-      nextError = null;
-      throw err;
-    }
-    return nextResult!;
-  }
+    String? query,
+    int limit = 20,
+    String? beforeUpdatedAt,
+    String? beforeId,
+  }) async => const AiConversationListPageDto(conversations: []);
 
   @override
-  Future<AiCatalogRecommendationsDto> recommendCatalog({
+  Future<AiConversationMessagesPageDto> getConversationMessagesPage({
     required String bearerToken,
-    String query = '',
-    int? maxBudget,
-    bool includeUnavailable = false,
-  }) async {
-    return const AiCatalogRecommendationsDto(items: [], quota: _quota);
-  }
+    required String conversationId,
+    int limit = 40,
+    int? beforeTurnIndex,
+    String? beforeRole,
+    String? beforeId,
+  }) async => AiConversationMessagesPageDto(
+    conversation: AiConversationSummaryDto(
+      id: conversationId,
+      turnCount: 0,
+      createdAt: '',
+      updatedAt: '',
+    ),
+    messages: const [],
+  );
+
+  @override
+  Future<List<AiChatMessage>> getConversationMessages({
+    required String bearerToken,
+    required String conversationId,
+    int limit = 40,
+  }) async => const [];
+
+  @override
+  Future<AiConversationSummaryDto> renameConversation({
+    required String bearerToken,
+    required String conversationId,
+    required String title,
+  }) async => AiConversationSummaryDto(
+    id: conversationId,
+    title: title,
+    turnCount: 1,
+    createdAt: '',
+    updatedAt: '',
+  );
+
+  @override
+  Future<AiDeleteHistoryResultDto> deleteConversationHistory({
+    required String bearerToken,
+    required String conversationId,
+  }) async => AiDeleteHistoryResultDto(
+    deleted: true,
+    conversationId: conversationId,
+    deletedMessages: 2,
+    scrubbedSnapshots: 1,
+  );
 }
 
-AiChatResultDto _catalogTurnResult(String id) => AiChatResultDto(
-  status: AiResponseStatus.catalogFallback,
-  reply: 'Menu tersedia.',
-  recommendations: [
-    AiMenuRecommendationDto(
-      id: id,
-      name: 'Nasi Goreng',
-      description: 'Nasi goreng',
-      category: 'Makanan Utama',
-      price: 12000,
-      hasPhoto: false,
-      isAvailable: true,
-      isOrderable: true,
-      availabilityLabel: 'Tersedia',
-      stall: const AiStallSummaryDto(
-        id: '20000000-0000-0000-0000-000000000001',
-        name: 'Warung Berkah',
-        block: 'A',
-        waitMinutes: 5,
-        isOpen: true,
-        ownerIsActive: true,
-      ),
-    ),
-  ],
-  isGeneralCulinary: false,
-  isVerifiedCatalogData: true,
-  hasUncertaintyNotice: false,
-  fallbackUsed: true,
-  fallbackReason: 'deterministic_catalog',
-  quota: _TrackingAiRepository._quota,
-  providerEnabled: true,
-  providerModel: 'gemini-3.5-flash-lite',
-  appliedMaxBudget: 15000,
-  conversationContext: AiConversationContextDto.tryFromJson(
-    catalogEnvelope([id], presented: 1),
-  ),
-);
-
 void main() {
-  group('Wave 0 — F-15 Flutter Transient Error Context Retention', () {
+  group('Bow Wow Idempotency-Key & Error Retention (REV-001, A3 #13-#14)', () {
     test(
-      'retains confirmed conversation context across transient network/timeout/5xx errors',
+      'retains EXACT Idempotency-Key and conversationId across retryable network/timeout/504/409 failures, and rotates key after success',
       () async {
         final repo = _TrackingAiRepository();
         final container = ProviderContainer(
           overrides: [aiRepositoryProvider.overrideWithValue(repo)],
         );
         addTearDown(container.dispose);
+        final ctrl = container.read(aiAssistantControllerProvider.notifier);
 
-        final controller = container.read(
-          aiAssistantControllerProvider.notifier,
+        // Turn 1 succeeds and establishes conversationId
+        expect(
+          await ctrl.sendMessage('Halo Bow Wow', bearerToken: 'tok-1'),
+          isTrue,
         );
-        final id = testId(1);
-        repo.nextResult = _catalogTurnResult(id);
+        final convId = container.read(aiAssistantControllerProvider).conversationId;
+        expect(convId, '88888888-8888-4888-8888-000000000001');
+        final key1 = repo.calls.last.key;
 
-        final ok1 = await controller.sendMessage(
-          'Makanan maksimal Rp15.000',
-          bearerToken: 'synthetic-token',
-        );
-        expect(ok1, isTrue);
-
-        // Transient network error MUST NOT wipe prior confirmed context.
+        // Turn 2 fails with network error -> retains key + conversationId!
         repo.nextError = KcApiException.network();
-        final failedNet = await controller.sendMessage(
-          'Yang pertama harganya berapa?',
-          bearerToken: 'synthetic-token',
+        expect(
+          await ctrl.sendMessage('Menu di bawah 15 ribu?', bearerToken: 'tok-1'),
+          isFalse,
         );
-        expect(failedNet, isFalse);
-
-        // Retry MUST carry prior confirmed context!
-        repo.nextResult = _catalogTurnResult(id);
-        final okRetry = await controller.sendMessage(
-          'Yang pertama harganya berapa?',
-          bearerToken: 'synthetic-token',
+        final retryKey = ctrl.pendingIdempotencyKey;
+        expect(retryKey, isNotNull);
+        expect(retryKey, isNot(key1));
+        expect(
+          container.read(aiAssistantControllerProvider).lastErrorRetryable,
+          isTrue,
         );
-        expect(okRetry, isTrue);
-        expect(repo.sentContexts.last?.topic, AiConversationTopic.catalog);
-        expect(repo.sentContexts.last?.refs, [id]);
 
-        // Transient timeout and HTTP 500 MUST ALSO retain confirmed context.
+        // Retry with timeout -> STILL reuses exact same Idempotency-Key!
         repo.nextError = KcApiException.timeout();
         expect(
-          await controller.sendMessage(
-            'Ada yang lebih murah?',
-            bearerToken: 'synthetic-token',
-          ),
+          await ctrl.sendMessage('Menu di bawah 15 ribu?', bearerToken: 'tok-1'),
           isFalse,
         );
-        repo.nextError = KcApiException.invalidResponse(statusCode: 500);
+        expect(repo.calls.last.key, retryKey);
+        expect(repo.calls.last.convId, convId);
+
+        // Third attempt succeeds -> sends exact same Idempotency-Key and clears pending retry
         expect(
-          await controller.sendMessage(
-            'Ada yang lebih murah?',
-            bearerToken: 'synthetic-token',
-          ),
-          isFalse,
-        );
-        repo.nextResult = _catalogTurnResult(id);
-        expect(
-          await controller.sendMessage(
-            'Ada yang lebih murah?',
-            bearerToken: 'synthetic-token',
-          ),
+          await ctrl.sendMessage('Menu di bawah 15 ribu?', bearerToken: 'tok-1'),
           isTrue,
         );
-        expect(repo.sentContexts.last?.topic, AiConversationTopic.catalog);
-        expect(repo.sentContexts.last?.refs, [id]);
+        expect(repo.calls.last.key, retryKey);
+        expect(repo.calls.last.convId, convId);
+        expect(ctrl.pendingIdempotencyKey, isNull);
       },
     );
 
     test(
-      'still clears conversation context on 401 unauthorized and 400 INVALID_INPUT',
+      'syncs verifiedQuota from 429 error details, handles 426 upgrade required, and clears deleted conversationId on 409 CONVERSATION_DELETED',
       () async {
-        for (final error in [
-          const KcApiException(
-            statusCode: 401,
-            code: 'UNAUTHORIZED',
-            message: 'Sesi habis',
-          ),
-          const KcApiException(
-            statusCode: 400,
-            code: 'INVALID_INPUT',
-            message: 'Konteks percakapan tidak valid.',
-          ),
-          const KcApiException(
-            statusCode: 413,
-            code: 'PAYLOAD_TOO_LARGE',
-            message: 'Payload terlalu besar.',
-          ),
-          const KcApiException(
-            statusCode: 422,
-            code: 'UNPROCESSABLE_ENTITY',
-            message: 'Input tidak dapat diproses.',
-          ),
-        ]) {
-          final repo = _TrackingAiRepository();
-          final container = ProviderContainer(
-            overrides: [aiRepositoryProvider.overrideWithValue(repo)],
-          );
-          addTearDown(container.dispose);
-
-          final controller = container.read(
-            aiAssistantControllerProvider.notifier,
-          );
-          final id = testId(1);
-          repo.nextResult = _catalogTurnResult(id);
-
-          expect(
-            await controller.sendMessage(
-              'Makanan maksimal Rp15.000',
-              bearerToken: 'synthetic-token',
-            ),
-            isTrue,
-          );
-
-          repo.nextError = error;
-          expect(
-            await controller.sendMessage(
-              'Lanjut',
-              bearerToken: 'synthetic-token',
-            ),
-            isFalse,
-          );
-
-          repo.nextResult = _catalogTurnResult(id);
-          expect(
-            await controller.sendMessage(
-              'Coba lagi',
-              bearerToken: 'synthetic-token',
-            ),
-            isTrue,
-          );
-          expect(
-            repo.sentContexts.last?.topic,
-            isNull,
-            reason: 'Must clear context on ${error.statusCode} ${error.code}',
-          );
-        }
-
-        // Audit #7: unexpected non-KcApiException (e.g. FormatException) MUST fail closed and clear context.
         final repo = _TrackingAiRepository();
         final container = ProviderContainer(
           overrides: [aiRepositoryProvider.overrideWithValue(repo)],
         );
         addTearDown(container.dispose);
-        final controller = container.read(
-          aiAssistantControllerProvider.notifier,
+        final ctrl = container.read(aiAssistantControllerProvider.notifier);
+
+        expect(await ctrl.sendMessage('Halo', bearerToken: 'tok-1'), isTrue);
+
+        // 409 CONVERSATION_DELETED clears conversationId so next turn creates a new one
+        repo.nextError = const KcApiException(
+          statusCode: 409,
+          code: 'CONVERSATION_DELETED',
+          message: 'Percakapan sudah dihapus.',
         );
-        final id = testId(1);
-        repo.nextResult = _catalogTurnResult(id);
+        expect(await ctrl.sendMessage('Lanjut', bearerToken: 'tok-1'), isFalse);
         expect(
-          await controller.sendMessage(
-            'Makanan maksimal Rp15.000',
-            bearerToken: 'synthetic-token',
-          ),
-          isTrue,
+          container.read(aiAssistantControllerProvider).conversationId,
+          isNull,
         );
-        repo.nextRawException = const FormatException('Corrupt JSON');
-        expect(
-          await controller.sendMessage(
-            'Lanjut',
-            bearerToken: 'synthetic-token',
-          ),
-          isFalse,
+        expect(ctrl.pendingIdempotencyKey, isNull);
+
+        // 429 AI_QUOTA_EXHAUSTED updates verifiedQuota immediately from error.details['quota']
+        repo.nextError = const KcApiException(
+          statusCode: 429,
+          code: 'AI_QUOTA_EXHAUSTED',
+          message: 'Kuota token harian habis.',
+          details: {
+            'retryable': false,
+            'quota': {
+              'jakarta_date': '2026-12-07',
+              'unit': 'tokens',
+              'daily_token_limit': 4000,
+              'used_tokens': 4000,
+              'reserved_tokens': 0,
+              'remaining_tokens': 0,
+              'reset_schedule': '00:00 WIB (Asia/Jakarta)',
+              'project_cap_configured': true,
+              'project_quota_known': true,
+            },
+          },
         );
-        repo.nextResult = _catalogTurnResult(id);
-        expect(
-          await controller.sendMessage(
-            'Coba lagi',
-            bearerToken: 'synthetic-token',
-          ),
-          isTrue,
-        );
-        expect(repo.sentContexts.last?.topic, isNull);
+        expect(await ctrl.sendMessage('Tanya lagi', bearerToken: 'tok-1'), isFalse);
+        final exhausted = container.read(aiAssistantControllerProvider);
+        expect(exhausted.isQuotaExhausted, isTrue);
+        expect(exhausted.canSendMessage, isFalse);
+        expect(exhausted.verifiedQuota?.remainingTokens, 0);
       },
     );
+
+    test('handles 426 CLIENT_UPGRADE_REQUIRED cleanly', () async {
+      final repo = _TrackingAiRepository()
+        ..nextError = const KcApiException(
+          statusCode: 426,
+          code: 'CLIENT_UPGRADE_REQUIRED',
+          message: 'Perbarui aplikasi.',
+        );
+      final container = ProviderContainer(
+        overrides: [aiRepositoryProvider.overrideWithValue(repo)],
+      );
+      addTearDown(container.dispose);
+      final ctrl = container.read(aiAssistantControllerProvider.notifier);
+
+      expect(await ctrl.sendMessage('Halo', bearerToken: 'tok-1'), isFalse);
+      final st = container.read(aiAssistantControllerProvider);
+      expect(st.isUpgradeRequired, isTrue);
+      expect(st.canSendMessage, isFalse);
+    });
   });
 }

@@ -1,18 +1,16 @@
-// Konfigurasi utama, status DISABLED default, TODO aktivasi, dan contoh URL
-// placeholder ada di `ai_provider_config.dart`. Jangan memanggil endpoint
-// placeholder maupun menambahkan API key langsung di file ini.
-
 import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 
 import 'package:http/http.dart' as http;
 import 'package:kantin_cerdas_backend/src/modules/ai/data/ai_http_transport.dart';
-import 'package:kantin_cerdas_backend/src/modules/ai/data/gemini_payload_builder.dart';
-import 'package:kantin_cerdas_backend/src/modules/ai/data/gemini_response_parser.dart';
+import 'package:kantin_cerdas_backend/src/modules/ai/data/gemini_turn_codec.dart';
 import 'package:kantin_cerdas_backend/src/modules/ai/domain/ai_provider.dart';
 import 'package:kantin_cerdas_backend/src/modules/ai/domain/ai_provider_config.dart';
+import 'package:kantin_cerdas_backend/src/modules/ai/domain/ai_tool_contracts.dart';
 
+/// Backend-only Gemini REST API v1beta adapter supporting native Function Calling,
+/// `thoughtSignature` protocol preservation, `usageMetadata`, and `:countTokens`.
 class GeminiAiProvider implements AiProvider {
   GeminiAiProvider({
     required AiProviderConfig config,
@@ -38,7 +36,7 @@ class GeminiAiProvider implements AiProvider {
   String get providerId => 'gemini';
 
   @override
-  String get modelName => _config.model;
+  String get modelName => _config.model.trim();
 
   @override
   AiActivationCheck checkActivation() => _config.validateActivation();
@@ -47,7 +45,57 @@ class GeminiAiProvider implements AiProvider {
   bool get isReady => checkActivation().isValid;
 
   @override
-  Future<AiProviderReply> generateReply(AiProviderRequest request) async {
+  Future<int> countTokens({
+    required List<AiLlmContent> contents,
+    String? systemInstruction,
+    List<AiToolDeclaration>? tools,
+    Duration? timeoutOverride,
+  }) async {
+    final endpoint = _requireActivatedEndpoint(_config.resolveCountTokensUri());
+    final payload = buildGeminiCountTokensPayload(
+      contents: contents,
+      systemInstruction: systemInstruction,
+      tools: tools,
+    );
+    final response = await _postToGemini(
+      endpoint,
+      payload: payload,
+      timeout: timeoutOverride ?? const Duration(seconds: 5),
+      operationName: 'count_tokens',
+    );
+    try {
+      return parseGeminiCountTokensResponse(response.body);
+    } on AiProviderException catch (error) {
+      _logger(
+        'ai.gemini.count_tokens_validation reason=${error.diagnosticCode ?? error.kind.name} model=$modelName',
+      );
+      rethrow;
+    }
+  }
+
+  @override
+  Future<AiLlmTurnResponse> generateTurn(AiLlmTurnRequest request) async {
+    final endpoint = _requireActivatedEndpoint(
+      _config.resolveGenerateContentUri(),
+    );
+    final payload = buildGeminiGeneratePayload(request);
+    final response = await _postToGemini(
+      endpoint,
+      payload: payload,
+      timeout: request.timeoutOverride ?? _config.requestTimeout,
+      operationName: 'generate_content',
+    );
+    try {
+      return parseGeminiTurnResponse(response.body);
+    } on AiProviderException catch (error) {
+      _logger(
+        'ai.gemini.response_validation reason=${error.diagnosticCode ?? error.kind.name} model=$modelName',
+      );
+      rethrow;
+    }
+  }
+
+  Uri _requireActivatedEndpoint(Uri? endpoint) {
     final activation = checkActivation();
     if (!activation.isValid) {
       throw AiProviderException(
@@ -55,19 +103,25 @@ class GeminiAiProvider implements AiProvider {
             ? AiProviderErrorKind.invalidConfig
             : AiProviderErrorKind.disabled,
         activation.message,
+        diagnosticCode: activation.reasonCode,
       );
     }
-
-    final endpoint = _config.resolveEndpointUri();
     if (endpoint == null) {
       throw const AiProviderException(
         AiProviderErrorKind.invalidConfig,
-        'Endpoint Gemini tidak valid atau belum disiapkan.',
+        'Endpoint provider AI tidak valid.',
+        diagnosticCode: 'invalid_base_url',
       );
     }
+    return endpoint;
+  }
 
-    final payload = buildGeminiRequestPayload(request);
-
+  Future<AiHttpResponse> _postToGemini(
+    Uri endpoint, {
+    required Map<String, Object?> payload,
+    required Duration timeout,
+    required String operationName,
+  }) async {
     final AiHttpResponse response;
     try {
       response = await _transport.postJson(
@@ -77,51 +131,56 @@ class GeminiAiProvider implements AiProvider {
           'x-goog-api-key': _config.apiKey.trim(),
         },
         body: payload,
-        timeout: _config.requestTimeout,
+        timeout: timeout,
       );
     } on AiProviderException catch (error) {
       _logger(
-        'ai.gemini.transport_validation reason=${error.diagnosticCode ?? error.kind.name} model=${_config.model}',
+        'ai.gemini.$operationName.transport_error reason=${error.diagnosticCode ?? error.kind.name} model=$modelName',
       );
       rethrow;
     } on TimeoutException {
-      _logger('ai.gemini.timeout model=${_config.model}');
+      _logger('ai.gemini.$operationName.timeout model=$modelName');
       throw const AiProviderException(
         AiProviderErrorKind.timeout,
-        'Permintaan ke Gemini melebihi batas waktu.',
+        'Permintaan ke layanan AI melebihi batas waktu.',
         uncertainOutcome: true,
+        diagnosticCode: 'provider_timeout',
       );
     } on SocketException {
-      _logger('ai.gemini.network_error model=${_config.model}');
+      _logger('ai.gemini.$operationName.network_error model=$modelName');
       throw const AiProviderException(
         AiProviderErrorKind.networkError,
         'Koneksi ke layanan AI gagal.',
         uncertainOutcome: true,
+        diagnosticCode: 'provider_network_error',
       );
     } on http.ClientException {
-      _logger('ai.gemini.client_error model=${_config.model}');
+      _logger('ai.gemini.$operationName.client_error model=$modelName');
       throw const AiProviderException(
         AiProviderErrorKind.networkError,
         'Koneksi HTTP ke layanan AI terputus.',
         uncertainOutcome: true,
+        diagnosticCode: 'provider_client_error',
       );
     }
 
     if (response.statusCode == 429) {
-      _logger('ai.gemini.rate_limited status=429 model=${_config.model}');
+      _logger('ai.gemini.$operationName.rate_limited status=429 model=$modelName');
       throw const AiProviderException(
         AiProviderErrorKind.rateLimited,
-        'Batas rate limit atau kuota proyek Gemini Free Tier tercapai.',
+        'Batas rate limit layanan AI tercapai sementara.',
+        diagnosticCode: 'provider_rate_limited',
       );
     }
 
     if (response.statusCode == 401 || response.statusCode == 403) {
       _logger(
-        'ai.gemini.auth_or_config_error status=${response.statusCode} model=${_config.model}',
+        'ai.gemini.$operationName.auth_error status=${response.statusCode} model=$modelName',
       );
       throw const AiProviderException(
         AiProviderErrorKind.invalidConfig,
-        'Konfigurasi atau kredensial layanan Gemini ditolak.',
+        'Konfigurasi atau kredensial layanan AI ditolak.',
+        diagnosticCode: 'provider_auth_rejected',
       );
     }
 
@@ -130,41 +189,46 @@ class GeminiAiProvider implements AiProvider {
         response.statusCode == 422) {
       final safeReason = _extractSafeProviderStatus(response.body);
       _logger(
-        'ai.gemini.client_error status=${response.statusCode} reason=$safeReason model=${_config.model}',
+        'ai.gemini.$operationName.client_error status=${response.statusCode} reason=$safeReason model=$modelName',
       );
       throw AiProviderException(
         AiProviderErrorKind.invalidRequest,
-        'Permintaan ke layanan Gemini ditolak (HTTP ${response.statusCode}).',
+        'Permintaan ke layanan AI ditolak (HTTP ${response.statusCode}).',
         diagnosticCode: 'provider_http_${response.statusCode}',
+      );
+    }
+
+    if (response.statusCode >= 300 && response.statusCode < 400) {
+      _logger(
+        'ai.gemini.$operationName.redirect_blocked status=${response.statusCode} model=$modelName',
+      );
+      throw const AiProviderException(
+        AiProviderErrorKind.serverError,
+        'Pengalihan respons upstream layanan AI ditolak.',
+        diagnosticCode: 'provider_redirect_blocked',
       );
     }
 
     if (response.statusCode < 200 || response.statusCode >= 300) {
       _logger(
-        'ai.gemini.server_error status=${response.statusCode} model=${_config.model}',
+        'ai.gemini.$operationName.server_error status=${response.statusCode} model=$modelName',
       );
       throw AiProviderException(
         AiProviderErrorKind.serverError,
-        'Layanan Gemini mengembalikan status HTTP ${response.statusCode}.',
+        'Layanan AI mengembalikan status HTTP ${response.statusCode}.',
+        uncertainOutcome: true,
+        diagnosticCode: 'provider_http_${response.statusCode}',
       );
     }
 
-    try {
-      return parseGeminiStructuredResponse(response.body);
-    } on AiProviderException catch (error) {
-      _logger(
-        'ai.gemini.response_validation reason=${error.diagnosticCode ?? error.kind.name} model=${_config.model}',
-      );
-      rethrow;
-    }
+    return response;
   }
 
   static void _defaultSafeLogger(String message) {
-    stderr.writeln('${DateTime.now().toIso8601String()} WARN $message');
+    stderr.writeln('${DateTime.now().toUtc().toIso8601String()} WARN $message');
   }
 
-  /// Extracts only a bounded uppercase ASCII error status code (e.g.
-  /// INVALID_ARGUMENT / NOT_FOUND) without logging raw provider messages/PII.
+  /// Extracts only a bounded uppercase ASCII error status token without logging raw messages or secrets.
   static String _extractSafeProviderStatus(String body) {
     try {
       final decoded = jsonDecode(body);

@@ -4,6 +4,7 @@ class KcApiException implements Exception {
     required this.code,
     required this.message,
     this.reason,
+    this.details,
     this.isNetworkError = false,
     this.isTimeout = false,
   });
@@ -34,6 +35,7 @@ class KcApiException implements Exception {
   final String code;
   final String message;
   final String? reason;
+  final Map<String, Object?>? details;
   final bool isNetworkError;
   final bool isTimeout;
 

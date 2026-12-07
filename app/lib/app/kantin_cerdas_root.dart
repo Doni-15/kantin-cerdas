@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:go_router/go_router.dart';
 
 import 'package:kantin_cerdas/app/app_startup.dart';
 import 'package:kantin_cerdas/app/notifications/app_order_notification_wiring.dart';
@@ -137,12 +138,23 @@ class _KantinCerdasRootState extends ConsumerState<KantinCerdasRoot> {
   }
 
   void _pushFoodAssistant() {
-    unawaited(
-      ref.read(aiAssistantControllerProvider.notifier).ensureStatusLoaded(),
-    );
+    final aiCtrl = ref.read(aiAssistantControllerProvider.notifier);
+    unawaited(aiCtrl.ensureStatusLoaded());
+    unawaited(aiCtrl.ensureConversationsLoaded());
     _roleNavigator?.push<void>(
-      foodAssistantRoute(onOpenMenuDetail: _customerWiring.pushMenuDetailById),
+      foodAssistantRoute(
+        onOpenMenuDetail: _customerWiring.pushMenuDetailById,
+        onOpenCatalogSearch: _openCatalogSearchFromAssistant,
+      ),
     );
+  }
+
+  void _openCatalogSearchFromAssistant() {
+    final nav = _roleNavigator;
+    if (nav == null) return;
+    final router = GoRouter.maybeOf(nav.context);
+    if (nav.canPop()) nav.pop();
+    router?.go('/customer/search');
   }
 
   @override

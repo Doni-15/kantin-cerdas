@@ -4,6 +4,8 @@ class ApiException implements Exception {
     required this.code,
     required this.message,
     this.reason,
+    this.details,
+    this.headers = const {},
   }) {
     if (statusCode < 400 || statusCode > 599) {
       throw ArgumentError.value(
@@ -18,6 +20,8 @@ class ApiException implements Exception {
   final String code;
   final String message;
   final String? reason;
+  final Map<String, Object?>? details;
+  final Map<String, String> headers;
 
   @override
   String toString() => 'ApiException($statusCode, $code): $message';

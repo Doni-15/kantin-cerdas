@@ -1,101 +1,202 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 
 import 'package:kantin_cerdas/features/ai/application/ai_state.dart';
-import 'package:kantin_cerdas/shared/utils/kc_formatters.dart';
+import 'package:kantin_cerdas/features/ai/presentation/widgets/bow_wow_chat_widgets.dart';
+import 'package:kantin_cerdas/features/ai/presentation/widgets/conversation_history_panel.dart';
 import 'package:kantin_cerdas/shared/widgets/kc_confirm_sheet.dart';
-import 'package:kantin_cerdas/shared/widgets/kc_status_text.dart';
+import 'package:kantin_cerdas/shared/widgets/kc_loading_state.dart';
 import 'package:kantin_cerdas/theme/kc_theme_exports.dart';
 
-/// UI-AI-001 — Food Assistant Chat dan Rekomendasi (STATUS: DRAFT).
+/// Responsive breakpoint untuk transisi mobile left Drawer -> persistent Sidebar (Decision 2).
+const double kcBowWowWideLayoutBreakpoint = 840;
+
+/// Lebar default persistent left Sidebar pada layar lebar `>= 840dp` (Decision 2).
+const double kcBowWowSidebarWidth = 288;
+
+/// UI-AI-001 — Bow Wow AI Assistant Multi-Conversation Chat & Rekomendasi (v2).
 ///
-/// Subhalaman tanpa bottom nav:
-/// - AppBar kembali + `Icons.smart_toy_rounded` + judul "Food Assistant";
-///   indikator kuota HANYA ditampilkan jika backend mengirim nilai terverifikasi.
-/// - Chat bubble sederhana tanpa avatar robot berulang + quick suggestion chips.
-/// - Kartu rekomendasi katalog nyata dengan aksi tunggal **Lihat Detail**
-///   (menuju `UI-CUSTOMER-003`; DILARANG add-to-cart/checkout otomatis `AI-005`).
-/// - Balasan kuliner umum diberi label eksplisit bukan item katalog.
-/// - Mendukung penuh mode Catalog Fallback tanpa mengganggu alur pemesanan.
+/// Pengalaman responsif:
+/// - Mobile (`< 840dp`): AppBar (Back leading + Bow Wow & active title + History
+///   drawer button + New Chat button) + left `Drawer` (edge swipe dimatikan).
+/// - Layar lebar (`>= 840dp`): persistent left Sidebar (`288dp`) + Main Chat Pane
+///   (tombol History mobile disembunyikan; Back & New Chat tetap tersedia).
+/// - Mendukung paginasi pesan historis (`MC-001`) dengan preservasi posisi scroll.
 class FoodAssistantPage extends StatefulWidget {
   const FoodAssistantPage({
     super.key,
     required this.aiState,
     required this.onSendMessage,
     required this.onOpenMenuDetail,
-    this.onSearchCatalogFallback,
+    this.onOpenCatalogSearch,
     this.onClearHistory,
-    this.onCardsDisclosed,
     this.onSendWithAdmission,
-    this.onFallbackWithAdmission,
+    this.onNewChat,
+    this.onSelectConversation,
+    this.onRenameConversation,
+    this.onDeleteConversation,
+    this.onSearchConversations,
+    this.onLoadMoreConversations,
+    this.onRefreshConversations,
+    this.onLoadOlderMessages,
+    this.onRetryOpenConversation,
+    this.clock,
   });
 
   final AiAssistantState aiState;
   final Future<bool> Function(String text) onSendMessage;
   final ValueChanged<AiMenuRecommendationDto> onOpenMenuDetail;
-  final Future<bool> Function(String query)? onSearchCatalogFallback;
+  final VoidCallback? onOpenCatalogSearch;
   final VoidCallback? onClearHistory;
-  final void Function(String, int)? onCardsDisclosed;
   final Future<bool> Function(String, VoidCallback)? onSendWithAdmission;
-  final Future<bool> Function(String, VoidCallback)? onFallbackWithAdmission;
+
+  // Multi-conversation management callbacks (fully wired in production ai_routes.dart)
+  final VoidCallback? onNewChat;
+  final ValueChanged<String>? onSelectConversation;
+  final Future<String?> Function(String conversationId, String newTitle)?
+  onRenameConversation;
+  final Future<bool> Function(String conversationId)? onDeleteConversation;
+  final ValueChanged<String>? onSearchConversations;
+  final VoidCallback? onLoadMoreConversations;
+  final VoidCallback? onRefreshConversations;
+  final Future<bool> Function()? onLoadOlderMessages;
+  final VoidCallback? onRetryOpenConversation;
+  final DateTime Function()? clock;
 
   static const List<String> quickSuggestions = <String>[
     'Rekomendasi makan siang di bawah Rp15.000',
     'Minuman segar yang tersedia sekarang',
-    'Menu hemat cepat saji',
-    'Ide resep sarapan sederhana',
+    'Kantin mana saja yang sedang buka?',
+    'Bantu hitung paket makan dan minum budget Rp20.000',
   ];
+
+  bool get hasMultiConversationHistory =>
+      onNewChat != null &&
+      onSelectConversation != null &&
+      onRenameConversation != null &&
+      onDeleteConversation != null &&
+      onSearchConversations != null &&
+      onLoadMoreConversations != null &&
+      onRefreshConversations != null;
 
   @override
   State<FoodAssistantPage> createState() => _FoodAssistantPageState();
 }
 
 class _FoodAssistantPageState extends State<FoodAssistantPage> {
+  final _scaffoldKey = GlobalKey<ScaffoldState>();
   final _inputController = TextEditingController();
   final _scrollController = ScrollController();
+
+  final Map<String, String> _failedDraftBySlot = <String, String>{};
+  final Set<String> _submittingSlots = <String>{};
   bool _isConfirmingClear = false;
-  bool _submitting = false;
-  String? _failedDraft;
-  bool _failedCatalog = false;
+  bool _loadingOlderLocal = false;
+
+  @override
+  void initState() {
+    super.initState();
+    _scrollController.addListener(_handleScrollForOlderMessages);
+  }
 
   @override
   void dispose() {
+    _scrollController.removeListener(_handleScrollForOlderMessages);
     _inputController.dispose();
     _scrollController.dispose();
     super.dispose();
   }
 
-  Future<void> _submit([String? presetText]) =>
-      _dispatch(presetText: presetText);
-  Future<void> _submitCatalogFallback() => _dispatch(catalog: true);
+  bool get _isActiveSlotSubmitting =>
+      _submittingSlots.contains(widget.aiState.activeSlotKey);
 
-  Future<void> _dispatch({String? presetText, bool catalog = false}) async {
-    if (_submitting || widget.aiState.isSending) return;
+  String? get _activeFailedDraft =>
+      _failedDraftBySlot[widget.aiState.activeSlotKey];
+
+  void _handleScrollForOlderMessages() {
+    if (!_scrollController.hasClients) return;
+    if (_scrollController.position.pixels <= 80 &&
+        widget.aiState.hasMoreOlderMessages &&
+        !widget.aiState.isLoadingOlderMessages &&
+        !_loadingOlderLocal &&
+        widget.onLoadOlderMessages != null) {
+      unawaited(_triggerLoadOlderMessages());
+    }
+  }
+
+  /// Memuat pesan lebih lama sambil menjaga posisi scroll pengguna tetap stabil (MC-001).
+  Future<void> _triggerLoadOlderMessages() async {
+    final loadOlder = widget.onLoadOlderMessages;
+    if (loadOlder == null ||
+        _loadingOlderLocal ||
+        widget.aiState.isLoadingOlderMessages ||
+        !widget.aiState.hasMoreOlderMessages) {
+      return;
+    }
+
+    final hasClients = _scrollController.hasClients;
+    final beforeMaxExtent = hasClients
+        ? _scrollController.position.maxScrollExtent
+        : 0.0;
+    final beforePixels = hasClients ? _scrollController.position.pixels : 0.0;
+
+    setState(() => _loadingOlderLocal = true);
+    var loaded = false;
+    try {
+      loaded = await loadOlder();
+    } finally {
+      if (mounted) {
+        setState(() => _loadingOlderLocal = false);
+      }
+    }
+
+    if (loaded && mounted) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (!mounted || !_scrollController.hasClients) return;
+        final afterMaxExtent = _scrollController.position.maxScrollExtent;
+        final delta = afterMaxExtent - beforeMaxExtent;
+        if (delta > 0) {
+          final target = (beforePixels + delta).clamp(
+            0.0,
+            _scrollController.position.maxScrollExtent,
+          );
+          _scrollController.jumpTo(target);
+        }
+      });
+    }
+  }
+
+  Future<void> _submit([String? presetText]) async {
+    final slotKey = widget.aiState.activeSlotKey;
+    if (_submittingSlots.contains(slotKey) || !widget.aiState.canSendMessage) {
+      return;
+    }
     final text = (presetText ?? _inputController.text).trim();
-    if (!catalog && text.isEmpty) return;
-    final legacy = catalog
-        ? widget.onSearchCatalogFallback
-        : widget.onSendMessage;
-    final withAdmission = catalog
-        ? widget.onFallbackWithAdmission
-        : widget.onSendWithAdmission;
-    if (legacy == null && withAdmission == null) return;
+    if (text.isEmpty) return;
+
     final original = _inputController.text;
     var accepted = false;
-    setState(() => _submitting = true);
+    setState(() => _submittingSlots.add(slotKey));
+
     void admit() {
       if (!mounted || accepted) return;
       accepted = true;
-      if (presetText == null && _inputController.text == original) {
+      if (presetText == null &&
+          widget.aiState.activeSlotKey == slotKey &&
+          _inputController.text == original) {
         _inputController.clear();
       }
-      _scrollToBottom();
+      if (widget.aiState.activeSlotKey == slotKey) {
+        _scrollToBottom();
+      }
     }
 
     var sent = false;
     try {
-      sent = withAdmission != null
-          ? await withAdmission(text, admit)
-          : await legacy!(text);
+      sent = widget.onSendWithAdmission != null
+          ? await widget.onSendWithAdmission!(text, admit)
+          : await widget.onSendMessage(text);
     } catch (_) {
       sent = false;
     }
@@ -104,41 +205,52 @@ class _FoodAssistantPageState extends State<FoodAssistantPage> {
     if (!sent &&
         accepted &&
         presetText == null &&
+        widget.aiState.activeSlotKey == slotKey &&
         _inputController.text.isEmpty) {
       _inputController.text = original;
     }
     setState(() {
-      _submitting = false;
-      _failedDraft = sent ? null : text;
-      _failedCatalog = catalog;
+      _submittingSlots.remove(slotKey);
+      if (sent) {
+        _failedDraftBySlot.remove(slotKey);
+      } else {
+        _failedDraftBySlot[slotKey] = text;
+      }
     });
-    _scrollToBottom();
+    if (widget.aiState.activeSlotKey == slotKey) {
+      _scrollToBottom();
+    }
   }
 
   Future<void> _retryFailed() async {
-    final text = _failedDraft;
-    if (text == null || _submitting || widget.aiState.isSending) return;
-    if (!_failedCatalog) {
-      final confirmed = await KcConfirmSheet.show(
-        context,
-        title: 'Kirim ulang pertanyaan?',
-        description:
-            'Permintaan sebelumnya mungkin sudah diproses. Mengirim ulang dapat memakai kuota AI lagi.',
-        confirmLabel: 'Kirim ulang',
-        cancelLabel: 'Batal',
-      );
-      if (confirmed != true || !mounted) return;
+    final text = _activeFailedDraft;
+    if (text == null ||
+        _isActiveSlotSubmitting ||
+        !widget.aiState.canSendMessage) {
+      return;
     }
-    await _dispatch(
-      presetText: _inputController.text.trim() == text ? null : text,
-      catalog: _failedCatalog,
-    );
+    await _submit(_inputController.text.trim() == text ? null : text);
   }
 
-  Future<void> _confirmClearHistory() async {
+  void _handleNewChat({bool closeDrawer = false}) {
+    if (closeDrawer && (_scaffoldKey.currentState?.isDrawerOpen ?? false)) {
+      Navigator.of(context).pop();
+    }
+    _inputController.clear();
+    widget.onNewChat?.call();
+  }
+
+  void _handleSelectConversation(String id, {bool closeDrawer = false}) {
+    if (closeDrawer && (_scaffoldKey.currentState?.isDrawerOpen ?? false)) {
+      Navigator.of(context).pop();
+    }
+    widget.onSelectConversation?.call(id);
+  }
+
+  Future<void> _confirmLegacyClearHistory() async {
     final clear = widget.onClearHistory;
     if (clear == null ||
-        _submitting ||
+        _isActiveSlotSubmitting ||
         widget.aiState.isSending ||
         _isConfirmingClear) {
       return;
@@ -149,13 +261,13 @@ class _FoodAssistantPageState extends State<FoodAssistantPage> {
         context,
         title: 'Hapus riwayat percakapan?',
         description:
-            'Percakapan Food Assistant di perangkat ini akan dihapus dari sesi akunmu.',
+            'Percakapan Bow Wow akan dihapus dari server dan perangkat ini. Kuota token yang telah terpakai hari ini tidak berubah.',
         confirmLabel: 'Hapus',
         cancelLabel: 'Batal',
         isDestructive: true,
       );
       if (confirmed == true && mounted && !widget.aiState.isSending) {
-        setState(() => _failedDraft = null);
+        setState(() => _failedDraftBySlot.remove(widget.aiState.activeSlotKey));
         clear();
       }
     } finally {
@@ -176,540 +288,447 @@ class _FoodAssistantPageState extends State<FoodAssistantPage> {
 
   @override
   Widget build(BuildContext context) {
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        final hasHistory = widget.hasMultiConversationHistory;
+        final isWide =
+            hasHistory && constraints.maxWidth >= kcBowWowWideLayoutBreakpoint;
+
+        final mainChatPane = _buildMainChatPane(
+          context: context,
+          showMobileHistoryButton: hasHistory && !isWide,
+        );
+
+        if (isWide) {
+          return Scaffold(
+            key: _scaffoldKey,
+            backgroundColor: Theme.of(context).colorScheme.surface,
+            resizeToAvoidBottomInset: true,
+            body: Row(
+              children: [
+                SizedBox(
+                  width: kcBowWowSidebarWidth,
+                  child: ConversationHistoryPanel(
+                    aiState: widget.aiState,
+                    onNewChat: () => _handleNewChat(closeDrawer: false),
+                    onSelectConversation: (id) =>
+                        _handleSelectConversation(id, closeDrawer: false),
+                    onRenameConversation: widget.onRenameConversation!,
+                    onDeleteConversation: widget.onDeleteConversation!,
+                    onSearchConversations: widget.onSearchConversations!,
+                    onLoadMoreConversations: widget.onLoadMoreConversations!,
+                    onRefreshConversations: widget.onRefreshConversations!,
+                    clock: widget.clock,
+                  ),
+                ),
+                const VerticalDivider(width: 1, thickness: 1),
+                Expanded(child: mainChatPane),
+              ],
+            ),
+          );
+        }
+
+        return Scaffold(
+          key: _scaffoldKey,
+          backgroundColor: Theme.of(context).colorScheme.surface,
+          resizeToAvoidBottomInset: true,
+          drawerEnableOpenDragGesture: false,
+          drawer: hasHistory
+              ? Drawer(
+                  child: ConversationHistoryPanel(
+                    aiState: widget.aiState,
+                    onNewChat: () => _handleNewChat(closeDrawer: true),
+                    onSelectConversation: (id) =>
+                        _handleSelectConversation(id, closeDrawer: true),
+                    onRenameConversation: widget.onRenameConversation!,
+                    onDeleteConversation: widget.onDeleteConversation!,
+                    onSearchConversations: widget.onSearchConversations!,
+                    onLoadMoreConversations: widget.onLoadMoreConversations!,
+                    onRefreshConversations: widget.onRefreshConversations!,
+                    onClose: () => Navigator.of(context).pop(),
+                    clock: widget.clock,
+                  ),
+                )
+              : null,
+          appBar: _buildAppBar(
+            context: context,
+            showMobileHistoryButton: hasHistory,
+          ),
+          body: _buildChatBody(context),
+        );
+      },
+    );
+  }
+
+  Widget _buildMainChatPane({
+    required BuildContext context,
+    required bool showMobileHistoryButton,
+  }) {
+    return Column(
+      children: [
+        _buildAppBar(
+          context: context,
+          showMobileHistoryButton: showMobileHistoryButton,
+        ),
+        Expanded(child: _buildChatBody(context)),
+      ],
+    );
+  }
+
+  PreferredSizeWidget _buildAppBar({
+    required BuildContext context,
+    required bool showMobileHistoryButton,
+  }) {
     final theme = Theme.of(context);
     final colors = theme.colorScheme;
     final textTheme = theme.textTheme;
     final state = widget.aiState;
-    final quota = state.verifiedQuota;
+    final canPop = Navigator.of(context).canPop();
+    final activeTitle = state.activeConversationTitle?.trim();
+    final subtitleText = (activeTitle != null && activeTitle.isNotEmpty)
+        ? activeTitle
+        : 'Asisten Kantin Cerdas';
 
-    return Scaffold(
-      backgroundColor: colors.surface,
-      resizeToAvoidBottomInset: true,
-      appBar: AppBar(
-        titleSpacing: 0,
-        toolbarHeight: MediaQuery.textScalerOf(context).scale(16) > 21
-            ? 88
-            : 56,
-        title: LayoutBuilder(
-          builder: (context, constraints) {
-            final showSubtitle =
-                constraints.maxWidth >= 210 &&
-                MediaQuery.textScalerOf(context).scale(16) <= 19;
-            return Row(
-              children: [
-                Icon(Icons.smart_toy_rounded, color: colors.primary, size: 24),
-                const SizedBox(width: KcSpacing.xs),
-                Expanded(
-                  child: Column(
-                    mainAxisSize: MainAxisSize.min,
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Text(
-                        'Food Assistant',
-                        style: textTheme.titleMedium,
-                        maxLines: 2,
-                        overflow: TextOverflow.ellipsis,
-                      ),
-                      if (showSubtitle)
-                        Text(
-                          'Katalog & AI',
-                          style: textTheme.bodySmall,
+    return AppBar(
+      automaticallyImplyLeading: false,
+      leading: canPop ? const BackButton() : null,
+      titleSpacing: canPop ? 0 : KcSpacing.md,
+      toolbarHeight: MediaQuery.textScalerOf(context).scale(16) > 21 ? 88 : 56,
+      title: LayoutBuilder(
+        builder: (context, constraints) {
+          final showSubtitle =
+              constraints.maxWidth >= 150 &&
+              MediaQuery.textScalerOf(context).scale(16) <= 19;
+          return Row(
+            children: [
+              Icon(Icons.smart_toy_rounded, color: colors.primary, size: 24),
+              const SizedBox(width: KcSpacing.xs),
+              Expanded(
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      'Bow Wow',
+                      style: textTheme.titleMedium,
+                      maxLines: 2,
+                      overflow: TextOverflow.ellipsis,
+                    ),
+                    if (showSubtitle)
+                      Tooltip(
+                        message: subtitleText,
+                        child: Text(
+                          subtitleText,
+                          style: textTheme.bodySmall?.copyWith(
+                            color: colors.onSurfaceVariant,
+                          ),
                           maxLines: 1,
                           overflow: TextOverflow.ellipsis,
                         ),
-                    ],
-                  ),
-                ),
-              ],
-            );
-          },
-        ),
-        actions: [
-          if (widget.onClearHistory != null && state.messages.isNotEmpty)
-            IconButton(
-              onPressed: state.isSending || _submitting
-                  ? null
-                  : _confirmClearHistory,
-              tooltip: 'Hapus riwayat chat',
-              constraints: const BoxConstraints(
-                minWidth: KcSizes.minimumTouchTarget,
-                minHeight: KcSizes.minimumTouchTarget,
-              ),
-              icon: const Icon(
-                Icons.delete_outline_rounded,
-                semanticLabel: 'Hapus riwayat chat',
-              ),
-            ),
-        ],
-      ),
-      body: SafeArea(
-        top: false,
-        child: Column(
-          children: [
-            if (quota != null)
-              Padding(
-                padding: const EdgeInsets.symmetric(
-                  horizontal: KcSpacing.sm,
-                  vertical: KcSpacing.xs,
-                ),
-                child: Wrap(
-                  spacing: KcSpacing.xs,
-                  runSpacing: 4,
-                  crossAxisAlignment: WrapCrossAlignment.center,
-                  children: [
-                    Text('Sisa kuota AI', style: textTheme.bodySmall),
-                    Tooltip(
-                      message: 'Reset ${quota.resetSchedule}',
-                      child: KcStatusText(
-                        label:
-                            '${quota.remainingToday}/${quota.dailyLimit} · WIB',
-                        tone: quota.isExhausted
-                            ? KcStatusTone.warning
-                            : KcStatusTone.info,
                       ),
-                    ),
-                    Text(
-                      'Reset ${quota.resetSchedule}',
-                      style: textTheme.bodySmall,
-                    ),
                   ],
                 ),
               ),
-            if (state.isFallbackModeActive)
-              _FallbackBanner(
-                quota: quota,
-                reasonMessage: state.statusSnapshot?.reasonMessage,
-                isSending: state.isSending || _submitting,
-                onSearchCatalog: widget.onSearchCatalogFallback != null
-                    ? _submitCatalogFallback
-                    : null,
-              ),
-            Expanded(
-              child: ListView(
-                controller: _scrollController,
-                padding: const EdgeInsets.all(KcSpacing.pageHorizontal),
-                children: [
-                  if (state.messages.isEmpty) ...[
-                    Text(
-                      'Tanyakan rekomendasi menu sesuai selera atau budget, atau coba pertanyaan cepat di bawah:',
-                      style: textTheme.bodyMedium?.copyWith(
-                        color: colors.onSurfaceVariant,
-                      ),
-                    ),
-                    const SizedBox(height: KcSpacing.sm),
-                    Wrap(
-                      spacing: KcSpacing.xs,
-                      runSpacing: KcSpacing.xs,
-                      children: [
-                        for (final suggestion
-                            in FoodAssistantPage.quickSuggestions)
-                          ActionChip(
-                            label: Text(suggestion),
-                            onPressed: state.isSending || _submitting
-                                ? null
-                                : () => _submit(suggestion),
-                          ),
-                      ],
-                    ),
-                  ] else
-                    for (final message in state.messages) ...[
-                      _ChatBubble(
-                        key: ValueKey(message),
-                        message: message,
-                        onOpenMenuDetail: widget.onOpenMenuDetail,
-                        onCardsDisclosed: widget.onCardsDisclosed,
-                      ),
-                      const SizedBox(height: KcSpacing.sm),
-                    ],
-                  if (state.isSending || _submitting)
-                    const Align(
-                      alignment: Alignment.centerLeft,
-                      child: Padding(
-                        padding: EdgeInsets.symmetric(vertical: KcSpacing.xs),
-                        child: Row(
-                          mainAxisSize: MainAxisSize.min,
-                          children: [
-                            SizedBox(
-                              width: 16,
-                              height: 16,
-                              child: CircularProgressIndicator(strokeWidth: 2),
-                            ),
-                            SizedBox(width: 8),
-                            Text('Menyiapkan jawaban...'),
-                          ],
-                        ),
-                      ),
-                    ),
-                  if (_failedDraft != null && !_submitting && !state.isSending)
-                    Align(
-                      alignment: Alignment.centerLeft,
-                      child: TextButton(
-                        onPressed: _retryFailed,
-                        child: Text(
-                          _failedCatalog
-                              ? 'Coba lagi pencarian'
-                              : 'Coba lagi · mungkin memakai kuota',
-                        ),
-                      ),
-                    ),
-                  if (state.errorMessage != null &&
-                      state.errorMessage!.trim().isNotEmpty) ...[
-                    const SizedBox(height: KcSpacing.xs),
-                    Container(
-                      padding: const EdgeInsets.all(KcSpacing.sm),
-                      decoration: BoxDecoration(
-                        color: colors.errorContainer,
-                        borderRadius: BorderRadius.circular(KcRadius.control),
-                      ),
-                      child: Text(
-                        state.errorMessage!.trim(),
-                        style: textTheme.bodyMedium?.copyWith(
-                          color: colors.onErrorContainer,
-                        ),
-                      ),
-                    ),
-                  ],
-                ],
-              ),
-            ),
-            _ComposerBar(
-              controller: _inputController,
-              isSending: state.isSending || _submitting,
-              onSend: _submit,
-            ),
-          ],
-        ),
+            ],
+          );
+        },
       ),
-    );
-  }
-}
-
-class _FallbackBanner extends StatelessWidget {
-  const _FallbackBanner({
-    required this.quota,
-    required this.reasonMessage,
-    this.isSending = false,
-    this.onSearchCatalog,
-  });
-
-  final AiQuotaSnapshotDto? quota;
-  final String? reasonMessage;
-  final bool isSending;
-  final VoidCallback? onSearchCatalog;
-
-  @override
-  Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    final colors = theme.colorScheme;
-    final textTheme = theme.textTheme;
-    final isExhausted = quota?.isExhausted == true;
-
-    final message = isExhausted
-        ? 'Kuota AI harian habis (reset ${quota!.resetSchedule}). Pencarian Catalog Fallback tetap aktif tanpa mengurangi kuota.'
-        : (reasonMessage != null && reasonMessage!.trim().isNotEmpty)
-        ? reasonMessage!.trim()
-        : 'Mode Catalog Fallback aktif: rekomendasi diambil langsung dari katalog nyata tanpa mengurangi kuota AI.';
-
-    return Container(
-      width: double.infinity,
-      padding: const EdgeInsets.symmetric(
-        horizontal: KcSpacing.pageHorizontal,
-        vertical: KcSpacing.xs,
-      ),
-      decoration: BoxDecoration(
-        color: colors.surfaceContainer,
-        border: Border(bottom: BorderSide(color: colors.outlineVariant)),
-      ),
-      child: Row(
-        children: [
-          Expanded(
-            child: Text(
-              message,
-              style: textTheme.bodySmall?.copyWith(
-                color: colors.onSurfaceVariant,
-              ),
-            ),
-          ),
-          if (onSearchCatalog != null) ...[
-            const SizedBox(width: KcSpacing.xs),
-            TextButton(
-              onPressed: isSending ? null : onSearchCatalog,
-              child: const Text('Cari Katalog'),
-            ),
-          ],
-        ],
-      ),
-    );
-  }
-}
-
-class _ChatBubble extends StatefulWidget {
-  const _ChatBubble({
-    super.key,
-    required this.message,
-    required this.onOpenMenuDetail,
-    this.onCardsDisclosed,
-  });
-
-  final AiChatMessage message;
-  final ValueChanged<AiMenuRecommendationDto> onOpenMenuDetail;
-  final void Function(String, int)? onCardsDisclosed;
-
-  @override
-  State<_ChatBubble> createState() => _ChatBubbleState();
-}
-
-class _ChatBubbleState extends State<_ChatBubble> {
-  static const _pageSize = 5;
-  int _visible = _pageSize;
-
-  @override
-  Widget build(BuildContext context) {
-    final message = widget.message;
-    final total = message.recommendations.length;
-    final visible = _visible > total ? total : _visible;
-    // Old persisted messages may still contain the known v2.0.1 template.
-    // Do not expose internal diagnostic codes in user-facing prose.
-    var body = message.text;
-    if (message.fallbackUsed) {
-      final reason = message.fallbackReason;
-      if (reason != null && RegExp(r'^[A-Za-z_]+$').hasMatch(reason)) {
-        body = body.replaceAll(' ($reason)', '');
-      }
-      if (reason == 'deterministic_catalog') {
-        body = body.replaceFirst('Katalog nyata · Tanpa kuota AI. ', '');
-      } else if (reason == 'catalog_large_result') {
-        body = body.replaceFirst(' tanpa menggunakan kuota AI.', '.');
-      }
-    }
-    final theme = Theme.of(context);
-    final colors = theme.colorScheme;
-    final textTheme = theme.textTheme;
-    final isUser = message.sender == AiMessageSender.user;
-
-    return Column(
-      crossAxisAlignment: isUser
-          ? CrossAxisAlignment.end
-          : CrossAxisAlignment.start,
-      children: [
-        ConstrainedBox(
-          constraints: const BoxConstraints(maxWidth: 320),
-          child: Container(
-            padding: const EdgeInsets.all(KcSpacing.sm),
-            decoration: BoxDecoration(
-              color: isUser
-                  ? colors.primaryContainer
-                  : colors.surfaceContainerLow,
-              borderRadius: BorderRadius.circular(KcRadius.card),
-              border: isUser ? null : Border.all(color: colors.outlineVariant),
-            ),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                if (!isUser && message.isGeneralCulinary) ...[
-                  const KcStatusText(
-                    label:
-                        'Percakapan Kuliner Umum · Bukan item katalog yang dapat dibeli',
-                    tone: KcStatusTone.info,
-                  ),
-                  const SizedBox(height: KcSpacing.xs),
-                ] else if (!isUser &&
-                    (message.recommendations.isNotEmpty ||
-                        message.fallbackReason == 'deterministic_catalog')) ...[
-                  KcStatusText(
-                    label: !message.fallbackUsed
-                        ? 'Rekomendasi AI'
-                        : message.fallbackReason == 'deterministic_catalog' ||
-                              message.fallbackReason ==
-                                  'catalog_large_result' ||
-                              message.fallbackReason == 'catalog_fallback'
-                        ? 'Katalog nyata · Tanpa kuota AI'
-                        : 'Pilihan katalog',
-                    tone: message.fallbackUsed
-                        ? KcStatusTone.neutral
-                        : KcStatusTone.info,
-                  ),
-                  const SizedBox(height: KcSpacing.xs),
-                ],
-                Text(
-                  body,
-                  style: textTheme.bodyMedium?.copyWith(
-                    color: isUser
-                        ? colors.onPrimaryContainer
-                        : colors.onSurface,
-                  ),
-                ),
-              ],
-            ),
-          ),
-        ),
-        if (!isUser && message.recommendations.isNotEmpty) ...[
-          const SizedBox(height: KcSpacing.xs),
-          for (final item in message.recommendations.take(visible)) ...[
-            _RecommendationCard(
-              item: item,
-              onOpenMenuDetail: () => widget.onOpenMenuDetail(item),
-            ),
-            const SizedBox(height: KcSpacing.xs),
-          ],
-          if (total > _pageSize)
-            Row(
-              children: [
-                Expanded(
-                  child: Text(
-                    '$visible dari $total kartu',
-                    style: textTheme.bodySmall,
-                  ),
-                ),
-                TextButton(
-                  onPressed: () {
-                    setState(() {
-                      _visible = visible < total
-                          ? visible + _pageSize
-                          : _pageSize;
-                    });
-                    if (visible < total) {
-                      widget.onCardsDisclosed?.call(
-                        message.id,
-                        _visible > total ? total : _visible,
-                      );
-                    }
-                  },
-                  child: Text(visible < total ? 'Lihat lainnya' : 'Ringkas'),
-                ),
-              ],
-            ),
-        ],
-      ],
-    );
-  }
-}
-
-class _RecommendationCard extends StatelessWidget {
-  const _RecommendationCard({
-    required this.item,
-    required this.onOpenMenuDetail,
-  });
-
-  final AiMenuRecommendationDto item;
-  final VoidCallback onOpenMenuDetail;
-
-  @override
-  Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    final colors = theme.colorScheme;
-    final textTheme = theme.textTheme;
-
-    return Card(
-      margin: EdgeInsets.zero,
-      child: Padding(
-        padding: const EdgeInsets.symmetric(
-          horizontal: KcSpacing.sm,
-          vertical: KcSpacing.xs,
-        ),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            Text(item.name, style: textTheme.titleSmall),
-            const SizedBox(height: 2),
-            Text(
-              item.stall.name,
-              style: textTheme.bodySmall?.copyWith(
-                color: colors.onSurfaceVariant,
-              ),
-            ),
-            const SizedBox(height: 2),
-            Text(
-              KcFormatters.idr(item.price),
-              style: textTheme.titleSmall?.copyWith(color: colors.primary),
-            ),
-            // Wrap keeps the status and single action on one line when they
-            // fit, and gives each a full usable row at large font scales.
-            Wrap(
-              alignment: WrapAlignment.spaceBetween,
-              crossAxisAlignment: WrapCrossAlignment.center,
-              spacing: KcSpacing.xs,
-              runSpacing: 0,
-              children: [
-                KcStatusText(
-                  label: item.availabilityLabel,
-                  tone: item.isOrderable
-                      ? KcStatusTone.success
-                      : KcStatusTone.neutral,
-                ),
-                ConstrainedBox(
-                  constraints: const BoxConstraints(
-                    minHeight: KcSizes.minimumTouchTarget,
-                  ),
-                  child: TextButton(
-                    onPressed: onOpenMenuDetail,
-                    child: const Text('Lihat Detail'),
-                  ),
-                ),
-              ],
-            ),
-          ],
-        ),
-      ),
-    );
-  }
-}
-
-class _ComposerBar extends StatelessWidget {
-  const _ComposerBar({
-    required this.controller,
-    required this.isSending,
-    required this.onSend,
-  });
-
-  final TextEditingController controller;
-  final bool isSending;
-  final VoidCallback onSend;
-
-  @override
-  Widget build(BuildContext context) {
-    final colors = Theme.of(context).colorScheme;
-
-    return Container(
-      decoration: BoxDecoration(
-        color: colors.surface,
-        border: Border(top: BorderSide(color: colors.outlineVariant)),
-      ),
-      padding: const EdgeInsets.fromLTRB(
-        KcSpacing.pageHorizontal,
-        KcSpacing.xs,
-        KcSpacing.xs,
-        KcSpacing.xs,
-      ),
-      child: Row(
-        children: [
-          Expanded(
-            child: TextField(
-              controller: controller,
-              enabled: true,
-              minLines: 1,
-              maxLines: 3,
-              textInputAction: TextInputAction.send,
-              onSubmitted: (_) => onSend(),
-              decoration: const InputDecoration(
-                hintText: 'Tanya rekomendasi menu atau budget...',
-              ),
-            ),
-          ),
-          const SizedBox(width: KcSpacing.xs),
-          IconButton.filled(
-            onPressed: isSending ? null : onSend,
-            tooltip: 'Kirim pertanyaan',
+      actions: [
+        if (showMobileHistoryButton)
+          IconButton(
+            onPressed: () {
+              widget.onRefreshConversations?.call();
+              _scaffoldKey.currentState?.openDrawer();
+            },
+            tooltip: 'Riwayat percakapan',
             constraints: const BoxConstraints(
               minWidth: KcSizes.minimumTouchTarget,
               minHeight: KcSizes.minimumTouchTarget,
             ),
             icon: const Icon(
-              Icons.send_rounded,
-              semanticLabel: 'Kirim pertanyaan',
+              Icons.history_rounded,
+              semanticLabel: 'Riwayat percakapan',
             ),
           ),
-        ],
+        if (widget.onNewChat != null)
+          IconButton(
+            onPressed: () => _handleNewChat(closeDrawer: false),
+            tooltip: 'Percakapan baru',
+            constraints: const BoxConstraints(
+              minWidth: KcSizes.minimumTouchTarget,
+              minHeight: KcSizes.minimumTouchTarget,
+            ),
+            icon: const Icon(
+              Icons.add_comment_outlined,
+              semanticLabel: 'Percakapan baru',
+            ),
+          ),
+        if (!widget.hasMultiConversationHistory &&
+            widget.onClearHistory != null &&
+            state.messages.isNotEmpty)
+          IconButton(
+            onPressed: state.isSending || _isActiveSlotSubmitting
+                ? null
+                : _confirmLegacyClearHistory,
+            tooltip: 'Hapus riwayat chat',
+            constraints: const BoxConstraints(
+              minWidth: KcSizes.minimumTouchTarget,
+              minHeight: KcSizes.minimumTouchTarget,
+            ),
+            icon: const Icon(
+              Icons.delete_outline_rounded,
+              semanticLabel: 'Hapus riwayat chat',
+            ),
+          ),
+      ],
+    );
+  }
+
+  Widget _buildChatBody(BuildContext context) {
+    final theme = Theme.of(context);
+    final colors = theme.colorScheme;
+    final textTheme = theme.textTheme;
+    final state = widget.aiState;
+    final quota = state.verifiedQuota;
+    final isSendingHere = state.isSending || _isActiveSlotSubmitting;
+    final canSend = state.canSendMessage && !_isActiveSlotSubmitting;
+
+    final nowUtc = (widget.clock ?? DateTime.now)().toUtc();
+
+    return SafeArea(
+      top: false,
+      child: LayoutBuilder(
+        builder: (context, constraints) {
+          // On tight viewports (e.g. narrow screen + visible keyboard or landscape),
+          // keep banners inside the scrollable viewport so zero vertical overflow can occur (CHAT-034).
+          final pinTopBanners = constraints.maxHeight >= 360;
+          final extraHorizontal = constraints.maxWidth > kcBowWowMaxContentWidth
+              ? (constraints.maxWidth - kcBowWowMaxContentWidth) / 2
+              : 0.0;
+          final horizontalPadding = KcSpacing.pageHorizontal + extraHorizontal;
+          return Column(
+            children: [
+              if (pinTopBanners && quota != null)
+                BowWowQuotaStrip(quota: quota),
+              if (pinTopBanners && state.showUnavailableBanner)
+                BowWowUnavailableBanner(
+                  state: state,
+                  onOpenCatalogSearch: widget.onOpenCatalogSearch,
+                ),
+              if (pinTopBanners &&
+                  state.isShowingOfflineCache &&
+                  state.messages.isNotEmpty)
+                BowWowOfflineCacheBanner(
+                  onRefresh: widget.onRetryOpenConversation,
+                ),
+              Expanded(
+                child: state.isLoadingMessages && state.messages.isEmpty
+                    ? const KcLoadingState(message: 'Memuat percakapan...')
+                    : ListView(
+                        controller: _scrollController,
+                        padding: EdgeInsets.fromLTRB(
+                          horizontalPadding,
+                          KcSpacing.pageHorizontal,
+                          horizontalPadding,
+                          KcSpacing.pageHorizontal,
+                        ),
+                        children: [
+                          if (!pinTopBanners && quota != null) ...[
+                            BowWowQuotaStrip(quota: quota),
+                            const SizedBox(height: KcSpacing.xs),
+                          ],
+                          if (!pinTopBanners && state.showUnavailableBanner) ...[
+                            BowWowUnavailableBanner(
+                              state: state,
+                              onOpenCatalogSearch: widget.onOpenCatalogSearch,
+                            ),
+                            const SizedBox(height: KcSpacing.xs),
+                          ],
+                          if (!pinTopBanners &&
+                              state.isShowingOfflineCache &&
+                              state.messages.isNotEmpty) ...[
+                            BowWowOfflineCacheBanner(
+                              onRefresh: widget.onRetryOpenConversation,
+                            ),
+                            const SizedBox(height: KcSpacing.xs),
+                          ],
+                          if (state.hasMoreOlderMessages &&
+                              widget.onLoadOlderMessages != null)
+                            Center(
+                              child: Padding(
+                                padding: const EdgeInsets.only(
+                                  bottom: KcSpacing.sm,
+                                ),
+                                child:
+                                    state.isLoadingOlderMessages ||
+                                        _loadingOlderLocal
+                                    ? const Row(
+                                        mainAxisSize: MainAxisSize.min,
+                                        children: [
+                                          SizedBox(
+                                            width: 16,
+                                            height: 16,
+                                            child: CircularProgressIndicator(
+                                              strokeWidth: 2,
+                                            ),
+                                          ),
+                                          SizedBox(width: KcSpacing.xs),
+                                          Text('Memuat pesan sebelumnya...'),
+                                        ],
+                                      )
+                                    : TextButton.icon(
+                                        onPressed: _triggerLoadOlderMessages,
+                                        icon: const Icon(
+                                          Icons.expand_less_rounded,
+                                          size: 18,
+                                        ),
+                                        label: const Text(
+                                          'Muat pesan sebelumnya',
+                                        ),
+                                      ),
+                              ),
+                            ),
+                          if (state.messagesErrorMessage != null &&
+                              state.messages.isEmpty) ...[
+                            Container(
+                              padding: const EdgeInsets.all(KcSpacing.sm),
+                              decoration: BoxDecoration(
+                                color: colors.errorContainer,
+                                borderRadius: BorderRadius.circular(
+                                  KcRadius.control,
+                                ),
+                              ),
+                              child: Column(
+                                crossAxisAlignment: CrossAxisAlignment.start,
+                                children: [
+                                  Text(
+                                    state.messagesErrorMessage!,
+                                    style: textTheme.bodyMedium?.copyWith(
+                                      color: colors.onErrorContainer,
+                                    ),
+                                  ),
+                                  if (widget.onRetryOpenConversation !=
+                                      null) ...[
+                                    const SizedBox(height: KcSpacing.xs),
+                                    TextButton(
+                                      onPressed: widget.onRetryOpenConversation,
+                                      child: const Text('Coba lagi'),
+                                    ),
+                                  ],
+                                ],
+                              ),
+                            ),
+                          ] else if (state.messages.isEmpty)
+                            BowWowEmptyChatState(
+                              suggestions: FoodAssistantPage.quickSuggestions,
+                              canSend: canSend,
+                              onSelectSuggestion: _submit,
+                            )
+                          else
+                            for (final message in state.messages) ...[
+                              BowWowChatBubble(
+                                key: ValueKey(message.id),
+                                message: message,
+                                isHistoricalSnapshot:
+                                    message.isHistoricalSnapshot ||
+                                    nowUtc
+                                            .difference(
+                                              message.createdAt.toUtc(),
+                                            )
+                                            .abs() >=
+                                        const Duration(minutes: 5),
+                                onOpenMenuDetail: widget.onOpenMenuDetail,
+                              ),
+                              const SizedBox(height: KcSpacing.sm),
+                            ],
+                          if (isSendingHere)
+                            const Align(
+                              alignment: Alignment.centerLeft,
+                              child: Padding(
+                                padding: EdgeInsets.symmetric(
+                                  vertical: KcSpacing.xs,
+                                ),
+                                child: Row(
+                                  mainAxisSize: MainAxisSize.min,
+                                  children: [
+                                    SizedBox(
+                                      width: 16,
+                                      height: 16,
+                                      child: CircularProgressIndicator(
+                                        strokeWidth: 2,
+                                      ),
+                                    ),
+                                    SizedBox(width: 8),
+                                    Text(
+                                      'Bow Wow sedang menyiapkan jawaban...',
+                                    ),
+                                  ],
+                                ),
+                              ),
+                            ),
+                          if (_activeFailedDraft != null &&
+                              state.lastErrorRetryable &&
+                              canSend)
+                            Align(
+                              alignment: Alignment.centerLeft,
+                              child: TextButton(
+                                onPressed: _retryFailed,
+                                child: const Text('Coba lagi'),
+                              ),
+                            ),
+                          if (state.errorMessage != null &&
+                              state.errorMessage!.trim().isNotEmpty) ...[
+                            const SizedBox(height: KcSpacing.xs),
+                            Container(
+                              padding: const EdgeInsets.all(KcSpacing.sm),
+                              decoration: BoxDecoration(
+                                color: colors.errorContainer,
+                                borderRadius: BorderRadius.circular(
+                                  KcRadius.control,
+                                ),
+                              ),
+                              child: Column(
+                                crossAxisAlignment: CrossAxisAlignment.start,
+                                children: [
+                                  Text(
+                                    state.errorMessage!.trim(),
+                                    style: textTheme.bodyMedium?.copyWith(
+                                      color: colors.onErrorContainer,
+                                    ),
+                                  ),
+                                  if (widget.onOpenCatalogSearch != null &&
+                                      !state.showUnavailableBanner) ...[
+                                    const SizedBox(height: KcSpacing.xs),
+                                    TextButton(
+                                      onPressed: widget.onOpenCatalogSearch,
+                                      child: const Text(
+                                        'Buka Pencarian Kantin',
+                                      ),
+                                    ),
+                                  ],
+                                ],
+                              ),
+                            ),
+                          ],
+                        ],
+                      ),
+              ),
+              BowWowComposerBar(
+                controller: _inputController,
+                canSend: canSend,
+                isSending: isSendingHere,
+                hintText: state.isQuotaExhausted
+                    ? 'Kuota harian habis'
+                    : state.isUpgradeRequired
+                    ? 'Perbarui aplikasi'
+                    : state.isProviderUnavailable
+                    ? 'Bow Wow tidak tersedia'
+                    : 'Tanya Bow Wow...',
+                onSend: _submit,
+              ),
+            ],
+          );
+        },
       ),
     );
   }

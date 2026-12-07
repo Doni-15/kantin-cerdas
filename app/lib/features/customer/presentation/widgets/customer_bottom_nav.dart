@@ -48,15 +48,12 @@ class CustomerRootScaffold extends StatelessWidget {
       floatingActionButtonLocation: FloatingActionButtonLocation.centerDocked,
       floatingActionButton: Semantics(
         button: true,
-        label: 'Food Assistant',
+        label: 'Bow Wow',
         child: FloatingActionButton(
           onPressed: onOpenAssistant,
-          tooltip: 'Food Assistant',
+          tooltip: 'Bow Wow',
           shape: const CircleBorder(),
-          child: const Icon(
-            Icons.smart_toy_rounded,
-            semanticLabel: 'Food Assistant',
-          ),
+          child: const Icon(Icons.smart_toy_rounded, semanticLabel: 'Bow Wow'),
         ),
       ),
       bottomNavigationBar: BottomAppBar(

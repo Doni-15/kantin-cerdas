@@ -42,6 +42,7 @@ class ApiResponse {
     required String code,
     required String message,
     String? reason,
+    Map<String, Object?>? details,
     Map<String, String> headers = const {},
   }) {
     if (statusCode < 400 || statusCode > 599) {
@@ -58,6 +59,7 @@ class ApiResponse {
       'message': message,
       if (trimmedReason != null && trimmedReason.isNotEmpty)
         'reason': trimmedReason,
+      if (details != null && details.isNotEmpty) 'details': details,
     };
 
     return Response(

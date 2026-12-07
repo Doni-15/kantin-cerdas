@@ -1,19 +1,24 @@
+/// In-memory project RPM limiter (both `generateContent` and `countTokens`) and
+/// consecutive-failure circuit breaker independent of user token quota (FINAL-001).
 class AiCircuitBreaker {
   AiCircuitBreaker({
     required this.failureThreshold,
     required this.cooldown,
     required this.rpmLimit,
+    this.countTokensRpmLimit = 120,
     DateTime Function()? clock,
   }) : _clock = clock ?? DateTime.now;
 
   final int failureThreshold;
   final Duration cooldown;
   final int rpmLimit;
+  final int countTokensRpmLimit;
   final DateTime Function() _clock;
 
   int _consecutiveFailures = 0;
   DateTime? _openUntil;
-  final List<DateTime> _recentRequests = [];
+  final List<DateTime> _recentGenerateRequests = [];
+  final List<DateTime> _recentCountTokensRequests = [];
 
   bool get isCircuitOpen {
     final openUntil = _openUntil;
@@ -24,17 +29,33 @@ class AiCircuitBreaker {
     return false;
   }
 
-  /// Checks both circuit state and per-minute project rate cap without mutating
-  /// unless allowed (`true`).
+  int get retryAfterSeconds {
+    final openUntil = _openUntil;
+    if (openUntil == null) return 10;
+    final diff = openUntil.difference(_clock()).inSeconds;
+    return diff > 0 ? diff : 1;
+  }
+
+  /// Acquires a per-minute inference slot (`generateContent`).
   bool tryAcquireSlot() {
     if (isCircuitOpen) return false;
+    return _tryAcquireWindow(_recentGenerateRequests, rpmLimit);
+  }
+
+  /// Acquires a per-minute token-counting slot (`countTokens`, FINAL-001).
+  bool tryAcquireCountTokensSlot() {
+    if (isCircuitOpen) return false;
+    return _tryAcquireWindow(_recentCountTokensRequests, countTokensRpmLimit);
+  }
+
+  bool _tryAcquireWindow(List<DateTime> bucket, int limit) {
     final now = _clock();
     final cutoff = now.subtract(const Duration(minutes: 1));
-    _recentRequests.removeWhere((ts) => ts.isBefore(cutoff));
-    if (_recentRequests.length >= rpmLimit) {
+    bucket.removeWhere((ts) => ts.isBefore(cutoff));
+    if (bucket.length >= limit) {
       return false;
     }
-    _recentRequests.add(now);
+    bucket.add(now);
     return true;
   }
 

@@ -1,21 +1,18 @@
 // =============================================================
-// TODO(AI-FUTURE-ACTIVATION): GEMINI API BELUM DIAKTIFKAN
+// Bow Wow AI Provider Configuration (Gemini Backend-Only)
 //
-// STATUS: DISABLED / CATALOG FALLBACK ONLY
+// DEFAULT STATUS: DISABLED / FAIL-CLOSED (`AI_PROVIDER_ENABLED=false`)
 //
-// 1. Verifikasi persyaratan usia, privasi, dan Free Tier Google.
-// 2. Siapkan API key melalui environment SECRET pada BACKEND.
-// 3. Verifikasi model ID dan endpoint dari dokumentasi resmi.
-// 4. Ganti konfigurasi GEMINI_API_BASE_URL di environment server.
-// 5. Tetapkan project quota cap yang aman.
-// 6. Jalankan pengujian integrasi Gemini nyata.
-// 7. Baru aktifkan AI_PROVIDER_ENABLED=true.
+// Activation requires ALL 6 security & compliance gates:
+//   1. AI_PROVIDER_ENABLED=true
+//   2. AI_FREE_TIER_VERIFIED=true
+//   3. AI_PRIVACY_AUDIENCE_VERIFIED=true (PRIV-DEC-03 production gate)
+//   4. GEMINI_MODEL in explicit verified allowlist (`approvedModels`)
+//   5. GEMINI_API_KEY configured via backend secret environment
+//   6. AI_PROJECT_DAILY_TOKEN_CAP > 0 + strict official HTTPS
+//      `https://generativelanguage.googleapis.com/v1beta` endpoint.
 //
-// URL CONTOH RANDOM - TIDAK VALID - JANGAN DIPANGGIL:
-// https://kantin-ai-future-7x9q.invalid/v1beta/models/gemini-3.5-flash-lite:generateContent
-//
-// API key TIDAK BOLEH ditulis di file ini atau di aplikasi Flutter.
-// Domain .invalid sengaja dipakai supaya tidak menjadi endpoint nyata.
+// Never embed API keys in source code, Flutter app, Git, or database.
 // =============================================================
 
 import 'package:kantin_cerdas_backend/src/core/config/env_config.dart';
@@ -38,37 +35,96 @@ class AiProviderConfig {
     this.enabled = false,
     this.apiKey = '',
     this.baseUrl = '',
-    this.model = approvedFreeTierModel,
+    this.model = defaultModel,
     this.requestTimeout = const Duration(seconds: 12),
-    this.dailyUserLimit = maxCustomerDailyLimit,
-    this.projectDailyCap = 0,
+    this.dailyUserTokenLimitOverride,
+    this.projectDailyTokenCap = 0,
+    this.legacyMessageCapPresent = false,
+    this.maxOutputTokensPerTurn = defaultMaxOutputTokens,
+    this.maxThinkingReserveTokens = defaultMaxThinkingReserveTokens,
+    this.maxInputContextTokens = defaultMaxInputContextTokens,
+    this.maxHistoryContextTokens = defaultMaxHistoryContextTokens,
+    this.maxProviderTokensPerTurn = defaultMaxProviderTokensPerTurn,
+    this.maxOrchestrationIterations = defaultMaxIterations,
+    this.maxToolCallsPerTurn = defaultMaxToolCalls,
+    this.maxHistoryMessages = defaultMaxHistoryMessages,
+    this.maxTurnDuration = const Duration(seconds: defaultMaxTurnDurationSec),
+    this.reservationTtl = const Duration(seconds: defaultReservationTtlSec),
     this.projectRpmLimit = 15,
+    this.countTokensRpmLimit = 120,
     this.freeTierVerified = false,
     this.audiencePrivacyVerified = false,
     this.circuitBreakerThreshold = 3,
     this.circuitBreakerCooldown = const Duration(seconds: 60),
+    this.approvedModels = defaultApprovedModels,
   });
 
   const AiProviderConfig.disabled() : this();
 
-  static const String approvedFreeTierModel = 'gemini-3.5-flash-lite';
+  static const String defaultModel = 'gemini-3.5-flash-lite';
+
+  /// Explicit verified model allowlist (A2 #3, REV-009 #3-#4).
+  /// Never use wildcard matching (`gemini-*`); additional models may be added
+  /// only after official documentation and live compatibility evidence exist.
+  static const Set<String> defaultApprovedModels = <String>{
+    defaultModel,
+  };
+
   static const String officialGeminiHost = 'generativelanguage.googleapis.com';
   static const String officialGeminiBaseUrl =
       'https://generativelanguage.googleapis.com/v1beta';
-  static const int maxCustomerDailyLimit = 10;
+
+  static const int defaultDailyUserTokenLimit = 4000;
+  static const int defaultMaxOutputTokens = 1024;
+  static const int defaultMaxThinkingReserveTokens = 1024;
+  static const int defaultMaxInputContextTokens = 12000;
+  static const int defaultMaxHistoryContextTokens = 6000;
+  static const int defaultMaxProviderTokensPerTurn = 32000;
+  static const int defaultMaxIterations = 6;
+  static const int defaultMaxToolCalls = 12;
+  static const int defaultMaxHistoryMessages = 20;
+  static const int defaultMaxTurnDurationSec = 25;
+  static const int defaultReservationTtlSec = 90;
 
   final bool enabled;
   final String apiKey;
   final String baseUrl;
   final String model;
   final Duration requestTimeout;
-  final int dailyUserLimit;
-  final int projectDailyCap;
+
+  /// Explicit env override when `AI_DAILY_USER_TOKEN_LIMIT` is provided;
+  /// when `null`, PostgreSQL `public.ai_quota_policies('default')` (seeded 4000)
+  /// acts as the single authoritative policy source (A1 #5).
+  final int? dailyUserTokenLimitOverride;
+
+  /// Independent daily provider token safety cap (`AI_PROJECT_DAILY_TOKEN_CAP`).
+  /// Defaults to `0` (fail-closed) until configured from actual Google AI Studio quota.
+  final int projectDailyTokenCap;
+
+  /// True when legacy `AI_PROJECT_DAILY_CAP` was set without `AI_PROJECT_DAILY_TOKEN_CAP`
+  /// so startup/activation fails closed without silently converting messages to tokens.
+  final bool legacyMessageCapPresent;
+
+  final int maxOutputTokensPerTurn;
+  final int maxThinkingReserveTokens;
+  final int maxInputContextTokens;
+  final int maxHistoryContextTokens;
+  final int maxProviderTokensPerTurn;
+  final int maxOrchestrationIterations;
+  final int maxToolCallsPerTurn;
+  final int maxHistoryMessages;
+  final Duration maxTurnDuration;
+  final Duration reservationTtl;
   final int projectRpmLimit;
+  final int countTokensRpmLimit;
   final bool freeTierVerified;
   final bool audiencePrivacyVerified;
   final int circuitBreakerThreshold;
   final Duration circuitBreakerCooldown;
+  final Set<String> approvedModels;
+
+  int get effectiveDailyUserTokenLimit =>
+      dailyUserTokenLimitOverride ?? defaultDailyUserTokenLimit;
 
   factory AiProviderConfig.fromEnv(EnvConfig env) {
     final enabled = readEnvBool(
@@ -91,8 +147,36 @@ class AiProviderConfig {
     final model = readEnvString(
       env,
       'GEMINI_MODEL',
-      defaultValue: approvedFreeTierModel,
+      defaultValue: defaultModel,
     );
+
+    final rawUserLimit = env['AI_DAILY_USER_TOKEN_LIMIT']?.trim();
+    final int? dailyUserTokenLimitOverride =
+        (rawUserLimit == null || rawUserLimit.isEmpty)
+        ? null
+        : _readInt(
+            env,
+            'AI_DAILY_USER_TOKEN_LIMIT',
+            defaultValue: defaultDailyUserTokenLimit,
+            min: 1,
+            max: 1000000,
+          );
+
+    final rawProjectTokenCap = env['AI_PROJECT_DAILY_TOKEN_CAP']?.trim();
+    final projectDailyTokenCap = _readInt(
+      env,
+      'AI_PROJECT_DAILY_TOKEN_CAP',
+      defaultValue: 0,
+      min: 0,
+      max: 1000000000,
+    );
+    final rawLegacyCap = env['AI_PROJECT_DAILY_CAP']?.trim();
+    final legacyMessageCapPresent =
+        (rawProjectTokenCap == null || rawProjectTokenCap.isEmpty) &&
+        rawLegacyCap != null &&
+        rawLegacyCap.isNotEmpty &&
+        rawLegacyCap != '0';
+
     final timeoutSeconds = _readInt(
       env,
       'AI_REQUEST_TIMEOUT_SECONDS',
@@ -100,19 +184,75 @@ class AiProviderConfig {
       min: 3,
       max: 30,
     );
-    final dailyUserLimit = _readInt(
+    final maxOutputTokens = _readInt(
       env,
-      'AI_DAILY_USER_LIMIT',
-      defaultValue: maxCustomerDailyLimit,
-      min: 1,
-      max: maxCustomerDailyLimit,
+      'AI_MAX_OUTPUT_TOKENS',
+      defaultValue: defaultMaxOutputTokens,
+      min: 64,
+      max: 8192,
     );
-    final projectDailyCap = _readInt(
+    final maxThinkingReserve = _readInt(
       env,
-      'AI_PROJECT_DAILY_CAP',
-      defaultValue: 0,
+      'AI_MAX_THINKING_RESERVE_TOKENS',
+      defaultValue: defaultMaxThinkingReserveTokens,
       min: 0,
-      max: 100000,
+      max: 8192,
+    );
+    final maxInputContextTokens = _readInt(
+      env,
+      'AI_MAX_INPUT_CONTEXT_TOKENS',
+      defaultValue: defaultMaxInputContextTokens,
+      min: 1024,
+      max: 65536,
+    );
+    final maxHistoryContextTokens = _readInt(
+      env,
+      'AI_MAX_HISTORY_CONTEXT_TOKENS',
+      defaultValue: defaultMaxHistoryContextTokens,
+      min: 512,
+      max: 32768,
+    );
+    final maxProviderTokensPerTurn = _readInt(
+      env,
+      'AI_MAX_PROVIDER_TOKENS_PER_TURN',
+      defaultValue: defaultMaxProviderTokensPerTurn,
+      min: 2048,
+      max: 200000,
+    );
+    final maxIterations = _readInt(
+      env,
+      'AI_MAX_ITERATIONS',
+      defaultValue: defaultMaxIterations,
+      min: 1,
+      max: 12,
+    );
+    final maxToolCalls = _readInt(
+      env,
+      'AI_MAX_TOOL_CALLS',
+      defaultValue: defaultMaxToolCalls,
+      min: 1,
+      max: 24,
+    );
+    final maxHistoryMessages = _readInt(
+      env,
+      'AI_MAX_HISTORY_MESSAGES',
+      defaultValue: defaultMaxHistoryMessages,
+      min: 0,
+      max: 50,
+    );
+    final maxTurnDurationSec = _readInt(
+      env,
+      'AI_MAX_TURN_DURATION_SECONDS',
+      defaultValue: defaultMaxTurnDurationSec,
+      min: 5,
+      max: 55,
+    );
+    final reservationTtlSec = _readInt(
+      env,
+      'AI_RESERVATION_TTL_SECONDS',
+      defaultValue: defaultReservationTtlSec,
+      min: 30,
+      max: 600,
     );
     final projectRpmLimit = _readInt(
       env,
@@ -120,6 +260,13 @@ class AiProviderConfig {
       defaultValue: 15,
       min: 1,
       max: 600,
+    );
+    final countTokensRpmLimit = _readInt(
+      env,
+      'AI_COUNT_TOKENS_RPM_LIMIT',
+      defaultValue: 120,
+      min: 1,
+      max: 3000,
     );
     final breakerThreshold = _readInt(
       env,
@@ -142,9 +289,21 @@ class AiProviderConfig {
       baseUrl: baseUrl,
       model: model,
       requestTimeout: Duration(seconds: timeoutSeconds),
-      dailyUserLimit: dailyUserLimit,
-      projectDailyCap: projectDailyCap,
+      dailyUserTokenLimitOverride: dailyUserTokenLimitOverride,
+      projectDailyTokenCap: projectDailyTokenCap,
+      legacyMessageCapPresent: legacyMessageCapPresent,
+      maxOutputTokensPerTurn: maxOutputTokens,
+      maxThinkingReserveTokens: maxThinkingReserve,
+      maxInputContextTokens: maxInputContextTokens,
+      maxHistoryContextTokens: maxHistoryContextTokens,
+      maxProviderTokensPerTurn: maxProviderTokensPerTurn,
+      maxOrchestrationIterations: maxIterations,
+      maxToolCallsPerTurn: maxToolCalls,
+      maxHistoryMessages: maxHistoryMessages,
+      maxTurnDuration: Duration(seconds: maxTurnDurationSec),
+      reservationTtl: Duration(seconds: reservationTtlSec),
       projectRpmLimit: projectRpmLimit,
+      countTokensRpmLimit: countTokensRpmLimit,
       freeTierVerified: freeTierVerified,
       audiencePrivacyVerified: audiencePrivacyVerified,
       circuitBreakerThreshold: breakerThreshold,
@@ -157,7 +316,7 @@ class AiProviderConfig {
       return const AiActivationCheck(
         isValid: false,
         reasonCode: 'provider_disabled',
-        message: 'Layanan AI eksternal dinonaktifkan oleh konfigurasi server.',
+        message: 'Bow Wow sedang dinonaktifkan oleh konfigurasi server.',
       );
     }
     if (!freeTierVerified) {
@@ -165,7 +324,7 @@ class AiProviderConfig {
         isValid: false,
         reasonCode: 'free_tier_unverified',
         message:
-            'Kepatuhan Gemini Free Tier (Rp0 tanpa billing aktif) belum terverifikasi.',
+            'Kepatuhan tier layanan provider AI (tanpa billing tak terotorisasi) belum terverifikasi.',
       );
     }
     if (!audiencePrivacyVerified) {
@@ -173,53 +332,69 @@ class AiProviderConfig {
         isValid: false,
         reasonCode: 'privacy_audience_unverified',
         message:
-            'Verifikasi kelayakan usia audiens dan privasi belum diselesaikan.',
+            'Verifikasi kelayakan audiens dan privasi Bow Wow belum diselesaikan.',
       );
     }
-    if (model.trim() != approvedFreeTierModel) {
+    final normalizedModel = model.trim();
+    if (!approvedModels.contains(normalizedModel)) {
       return const AiActivationCheck(
         isValid: false,
         reasonCode: 'model_not_approved',
-        message: 'Hanya model Gemini 3.5 Flash-Lite Free Tier yang diizinkan.',
+        message:
+            'Model AI yang dikonfigurasi tidak termasuk daftar model terverifikasi.',
       );
     }
     if (apiKey.trim().isEmpty) {
       return const AiActivationCheck(
         isValid: false,
         reasonCode: 'missing_api_key',
-        message: 'Kredensial GEMINI_API_KEY belum tersedia di environment.',
+        message: 'Kredensial layanan AI belum tersedia di environment server.',
       );
     }
-    if (projectDailyCap <= 0) {
-      return const AiActivationCheck(
+    if (projectDailyTokenCap <= 0) {
+      return AiActivationCheck(
         isValid: false,
         reasonCode: 'project_cap_unverified',
-        message: 'Batas kuota harian proyek Free Tier belum ditetapkan.',
+        message: legacyMessageCapPresent
+            ? 'Konfigurasi AI_PROJECT_DAILY_CAP lama harus dimigrasikan ke AI_PROJECT_DAILY_TOKEN_CAP.'
+            : 'Batas kuota token harian proyek belum ditetapkan.',
       );
     }
-    final parsedUri = resolveEndpointUri();
-    if (parsedUri == null) {
+    if (dailyUserTokenLimitOverride != null &&
+        dailyUserTokenLimitOverride! <= 0) {
+      return const AiActivationCheck(
+        isValid: false,
+        reasonCode: 'quota_policy_unconfigured',
+        message: 'Batas kuota token harian pengguna tidak valid.',
+      );
+    }
+    if (resolveGenerateContentUri() == null || resolveCountTokensUri() == null) {
       return const AiActivationCheck(
         isValid: false,
         reasonCode: 'invalid_base_url',
         message:
-            'GEMINI_API_BASE_URL tidak valid atau masih memakai domain placeholder.',
+            'Endpoint provider AI tidak valid atau tidak menggunakan host resmi HTTPS.',
       );
     }
     return const AiActivationCheck(
       isValid: true,
       reasonCode: 'ready',
-      message: 'Provider AI siap digunakan.',
+      message: 'Bow Wow siap digunakan.',
     );
   }
 
-  /// Resolves the exact HTTPS endpoint URL only when safe and targeting the
-  /// official Gemini API host with the approved Free Tier model.
-  /// Never supplies a default URL or accepts arbitrary/non-HTTPS hosts.
-  Uri? resolveEndpointUri() {
+  /// Resolves the exact HTTPS `:generateContent` endpoint URI only for official
+  /// `generativelanguage.googleapis.com` and an explicitly allowlisted model.
+  Uri? resolveGenerateContentUri() => _resolveActionUri('generateContent');
+
+  /// Resolves the exact HTTPS `:countTokens` endpoint URI for the allowlisted model.
+  Uri? resolveCountTokensUri() => _resolveActionUri('countTokens');
+
+  Uri? _resolveActionUri(String action) {
     final trimmed = baseUrl.trim();
     if (trimmed.isEmpty) return null;
-    if (model.trim() != approvedFreeTierModel) return null;
+    final normalizedModel = model.trim();
+    if (!approvedModels.contains(normalizedModel)) return null;
 
     final parsed = Uri.tryParse(trimmed);
     if (parsed == null ||
@@ -232,23 +407,19 @@ class AiProviderConfig {
       return null;
     }
 
-    const expectedEndpointPath =
-        '/v1beta/models/$approvedFreeTierModel:generateContent';
+    final expectedGeneratePath =
+        '/v1beta/models/$normalizedModel:generateContent';
+    final expectedActionPath = '/v1beta/models/$normalizedModel:$action';
     final normalizedPath = parsed.path.replaceFirst(RegExp(r'/+$'), '');
 
-    if (normalizedPath.isEmpty || normalizedPath == '/v1beta') {
+    if (normalizedPath.isEmpty ||
+        normalizedPath == '/v1beta' ||
+        normalizedPath == expectedGeneratePath ||
+        normalizedPath == expectedActionPath) {
       return Uri(
         scheme: 'https',
         host: officialGeminiHost,
-        path: expectedEndpointPath,
-      );
-    }
-
-    if (normalizedPath == expectedEndpointPath) {
-      return Uri(
-        scheme: 'https',
-        host: officialGeminiHost,
-        path: expectedEndpointPath,
+        path: expectedActionPath,
       );
     }
 

@@ -360,11 +360,16 @@ class KcHttpClient {
       final reason = rawReason is String && rawReason.trim().isNotEmpty
           ? rawReason.trim()
           : null;
+      final rawDetails = errorObj['details'];
+      final details = rawDetails is Map
+          ? Map<String, Object?>.from(rawDetails)
+          : null;
       return KcApiException(
         statusCode: response.statusCode,
         code: code,
         message: message,
         reason: reason,
+        details: details,
       );
     }
     return KcApiException.invalidResponse(statusCode: response.statusCode);

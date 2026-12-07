@@ -11,6 +11,7 @@ import 'package:kantin_cerdas_backend/src/modules/admin/domain/admin_store.dart'
 import 'package:kantin_cerdas_backend/src/modules/ai/domain/ai_provider.dart';
 import 'package:kantin_cerdas_backend/src/modules/ai/domain/ai_provider_config.dart';
 import 'package:kantin_cerdas_backend/src/modules/ai/domain/ai_store.dart';
+import 'package:kantin_cerdas_backend/src/modules/ai/domain/ai_tool_contracts.dart';
 import 'package:kantin_cerdas_backend/src/modules/auth/domain/auth_gateway.dart';
 import 'package:kantin_cerdas_backend/src/modules/auth/domain/avatar_store.dart';
 import 'package:kantin_cerdas_backend/src/modules/catalog/domain/catalog_store.dart';
@@ -266,7 +267,15 @@ class _DummyAiProvider implements AiProvider {
   );
 
   @override
-  Future<AiProviderReply> generateReply(AiProviderRequest request) =>
+  Future<int> countTokens({
+    required List<AiLlmContent> contents,
+    String? systemInstruction,
+    List<AiToolDeclaration>? tools,
+    Duration? timeoutOverride,
+  }) => throw UnimplementedError();
+
+  @override
+  Future<AiLlmTurnResponse> generateTurn(AiLlmTurnRequest request) =>
       throw UnimplementedError();
 }
 

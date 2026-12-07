@@ -80,7 +80,7 @@ void main() {
         find.descendant(of: fabFinder, matching: find.byType(Text)),
         findsNothing,
       );
-      expect(find.bySemanticsLabel('Food Assistant'), findsWidgets);
+      expect(find.bySemanticsLabel('Bow Wow'), findsWidgets);
 
       for (final label in ['Beranda', 'Cari', 'Pesanan', 'Profil']) {
         expect(find.text(label), findsOneWidget);

@@ -423,34 +423,47 @@ void main() {
           if (uri.path == '/v1/ai/status') {
             statusCalls++;
             return _okJson({
-              'provider_enabled': false,
-              'provider_ready': false,
-              'model': 'gemini',
-              'fallback_active': true,
-              'reason_code': 'AI_PROVIDER_DISABLED',
-              'reason_message': 'Mode Catalog Fallback aktif.',
+              'api_contract_version': 2,
+              'assistant_name': 'Bow Wow',
+              'provider_enabled': true,
+              'provider_ready': true,
+              'reason_code': 'ready',
+              'reason_message': 'Bow Wow siap digunakan.',
               'quota': {
                 'jakarta_date': '2026-11-28',
-                'daily_limit': 10,
-                'used_today': 2,
-                'remaining_today': 8,
+                'unit': 'tokens',
+                'daily_token_limit': 4000,
+                'used_tokens': 200,
+                'reserved_tokens': 0,
+                'remaining_tokens': 3800,
                 'reset_schedule': '00:00 WIB (Asia/Jakarta)',
-                'project_cap_configured': false,
-                'project_quota_known': false,
+                'project_cap_configured': true,
+                'project_quota_known': true,
               },
             });
           }
           if (uri.path == '/v1/ai/chat') {
             chatCalls++;
+            expect(headers['idempotency-key'], isNotEmpty);
             return _okJson({
-              'status': 'catalog_fallback',
+              'status': 'ai_response',
+              'assistant_name': 'Bow Wow',
+              'conversation_id': '88888888-8888-4888-8888-000000000001',
+              'turn_index': 1,
               'reply': 'Rekomendasi khusus Akun A',
               'recommendations': <Object?>[],
-              'is_general_culinary': false,
-              'is_verified_catalog_data': true,
-              'has_uncertainty_notice': false,
-              'fallback_used': true,
-              'provider_enabled': false,
+              'idempotent_replay': false,
+              'quota': {
+                'jakarta_date': '2026-11-28',
+                'unit': 'tokens',
+                'daily_token_limit': 4000,
+                'used_tokens': 260,
+                'reserved_tokens': 0,
+                'remaining_tokens': 3740,
+                'reset_schedule': '00:00 WIB (Asia/Jakarta)',
+                'project_cap_configured': true,
+                'project_quota_known': true,
+              },
             });
           }
           return _okJson(<String, Object?>{});
@@ -499,7 +512,13 @@ void main() {
         await tester.tap(find.byTooltip('Kirim pertanyaan'));
         await tester.pumpAndSettle();
         expect(chatCalls, 1);
-        expect(find.text('Cari makanan murah Akun A'), findsOneWidget);
+        expect(
+          find.descendant(
+            of: find.byType(ListView),
+            matching: find.text('Cari makanan murah Akun A'),
+          ),
+          findsOneWidget,
+        );
         expect(find.text('Rekomendasi khusus Akun A'), findsOneWidget);
 
         // Keluar dari FoodAssistantPage lalu masuk kembali.
@@ -511,7 +530,13 @@ void main() {
         await tester.pumpAndSettle();
         expect(find.byType(FoodAssistantPage), findsOneWidget);
         // Percakapan tetap utuh, 0 resend chat, 0 reload /ai/status karena masih segar!
-        expect(find.text('Cari makanan murah Akun A'), findsOneWidget);
+        expect(
+          find.descendant(
+            of: find.byType(ListView),
+            matching: find.text('Cari makanan murah Akun A'),
+          ),
+          findsOneWidget,
+        );
         expect(find.text('Rekomendasi khusus Akun A'), findsOneWidget);
         expect(chatCalls, 1);
         expect(statusCalls, 1);

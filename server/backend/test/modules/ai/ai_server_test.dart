@@ -75,6 +75,14 @@ void main() {
       final aiStatus = await get(srv.origin.resolve('/v1/ai/status'));
       expect(aiStatus.statusCode, 401);
 
+      final aiConvs = await get(srv.origin.resolve('/v1/ai/conversations'));
+      expect(aiConvs.statusCode, 401);
+
+      final aiRemovedRecs = await get(
+        srv.origin.resolve('/v1/ai/recommendations'),
+      );
+      expect(aiRemovedRecs.statusCode, 401);
+
       final notifStatus = await get(
         srv.origin.resolve('/v1/notifications/status'),
       );

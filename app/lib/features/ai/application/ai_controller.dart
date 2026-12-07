@@ -1,12 +1,15 @@
 import 'dart:async';
+import 'dart:math';
 
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import 'package:kantin_cerdas/core/config/app_config.dart';
 import 'package:kantin_cerdas/core/network/kc_api_exception.dart';
-import 'package:kantin_cerdas/core/session/kc_session_epoch.dart';
 import 'package:kantin_cerdas/core/router/kc_role_router.dart';
-import 'package:kantin_cerdas/features/ai/application/ai_conversation_session.dart';
+import 'package:kantin_cerdas/core/session/kc_session_epoch.dart';
+import 'package:kantin_cerdas/features/ai/application/ai_conversation_grouping.dart';
+import 'package:kantin_cerdas/features/ai/application/ai_conversation_slot_tracker.dart';
+import 'package:kantin_cerdas/features/ai/application/ai_quota_reconciler.dart';
 import 'package:kantin_cerdas/features/ai/application/ai_state.dart';
 import 'package:kantin_cerdas/features/ai/data/repositories/ai_repository.dart';
 import 'package:kantin_cerdas/features/ai/data/storage/kc_ai_chat_storage.dart';
@@ -17,77 +20,193 @@ String? _readBearer(Ref ref) =>
 
 String? _readAccountId(Ref ref) => ref.read(authControllerProvider).account?.id;
 
-/// Controller AI Food Assistant (`UI-AI-001`, `AI-001`..`AI-006B`).
-/// Sepenuhnya read-only terhadap katalog: tidak memiliki aksi tambah keranjang
-/// atau checkout otomatis (`AI-005`).
+typedef _BowWowScope = ({
+  String? account,
+  String environment,
+  String? role,
+  bool ownerViewingCustomer,
+  int epoch,
+});
+
+/// Controller Bow Wow AI Assistant (`UI-AI-001`, v2 Multi-Conversation).
+///
+/// Tanggung jawab terpisah (MC-005):
+/// - Identitas slot draft/percakapan & paginasi pesan -> [AiConversationSlotTracker]
+/// - Rekonsiliasi kuota global antar-percakapan -> [reconcileGlobalQuota]
+/// - Validasi judul Unicode & grup tanggal WIB -> `ai_conversation_grouping.dart`
+/// - Controller ini mengoordinasikan siklus hidup sesi, API, dan sinkronisasi state.
 class AiAssistantController extends Notifier<AiAssistantState> {
-  final _conversation = AiConversationSession();
+  static final Random _random = Random.secure();
+  static const int _conversationPageSize = 20;
+  static const int _messagePageSize = 40;
+  static const Duration _serverMessageRetention = Duration(days: 30);
+
+  final AiConversationSlotTracker _tracker = AiConversationSlotTracker();
+
   int _seq = 0;
   int _statusReqSeq = 0;
   int _quotaSeq = 0;
   int _historyGen = 0;
-  bool _isClearing = false;
+  int _listReqSeq = 0;
   DateTime? _statusLoadedAt;
   Future<void>? _statusFlight;
   int? _statusFlightEpoch;
   int? _statusLoadedEpoch;
+  DateTime? _conversationsLoadedAt;
+  int? _conversationsLoadedEpoch;
+  AiConversationCursorDto? _nextConversationsCursor;
+  String? _hydratedAccountId;
+  String? _hydratingAccountId;
+
   DateTime _now() => ref.read(aiStatusClockProvider)();
+
   String _jakartaDay(DateTime now) => now
       .toUtc()
       .add(const Duration(hours: 7))
       .toIso8601String()
       .substring(0, 10);
-  String? _hydratedAccountId;
-  String? _hydratingAccountId;
 
   @override
   AiAssistantState build() {
-    _conversation.resetCapabilityAndClear();
     ref.listen(
       authControllerProvider.select((s) => (s.account?.id, s.verifiedRole)),
-      (_, _) => _conversation.resetCapabilityAndClear(),
+      (prev, next) {
+        if (prev != next) _resetForAccountOrEnvChange();
+      },
     );
-    ref.listen(
-      kcAppConfigProvider.select((s) => s.apiBaseUrl),
-      (_, _) => _conversation.resetCapabilityAndClear(),
-    );
-    ref.listen(
-      kcOwnerInCustomerModeProvider,
-      (_, _) => _conversation.resetCapabilityAndClear(),
-    );
+    ref.listen(kcAppConfigProvider.select((s) => s.apiBaseUrl), (prev, next) {
+      if (prev != next) _resetForAccountOrEnvChange();
+    });
+    ref.listen(kcOwnerInCustomerModeProvider, (prev, next) {
+      if (prev != next) {
+        _tracker.clearAllPendingRetries();
+        if (!next && ref.mounted) {
+          _tracker.activeSlot.errorMessage = null;
+          _tracker.activeSlot.lastErrorRetryable = false;
+          _syncActiveSlotState();
+        }
+      }
+    });
+    _resetInternalCounters();
+    return const AiAssistantState();
+  }
+
+  void _resetInternalCounters() {
     _statusReqSeq = 0;
     _quotaSeq = 0;
     _historyGen = 0;
-    _isClearing = false;
+    _listReqSeq = 0;
     _statusLoadedAt = null;
     _statusLoadedEpoch = null;
     _statusFlight = null;
     _statusFlightEpoch = null;
+    _conversationsLoadedAt = null;
+    _conversationsLoadedEpoch = null;
+    _nextConversationsCursor = null;
     _hydratedAccountId = null;
     _hydratingAccountId = null;
-    return const AiAssistantState();
+    _tracker.reset();
   }
+
+  void _resetForAccountOrEnvChange() {
+    _resetInternalCounters();
+    if (ref.mounted) {
+      state = const AiAssistantState();
+    }
+  }
+
+  /// Exposed for deterministic verification of idempotency key retention on retries.
+  String? get pendingIdempotencyKey =>
+      _tracker.activeSlot.pendingRetry?.idempotencyKey;
+
+  /// Exposed for deterministic verification of stable draft/conversation slot identity (MC-002).
+  String get activeSlotKey => _tracker.activeSlotKey;
 
   AiRepository get _repo => ref.read(aiRepositoryProvider);
   KcSessionEpoch get _epoch => ref.read(kcSessionEpochProvider);
   KcAiChatStorage get _storage => ref.read(kcAiChatStorageProvider);
   String get _envOrigin => ref.read(kcAppConfigProvider).apiBaseUrl;
 
-  AiConversationScope get _conversationScope => (
+  _BowWowScope get _scope => (
     account: _readAccountId(ref),
     environment: _envOrigin,
     role: ref.read(authControllerProvider).verifiedRole?.name,
     ownerViewingCustomer: ref.read(kcOwnerInCustomerModeProvider),
     epoch: _epoch.current,
   );
-  void discloseCards(String messageId, int count) =>
-      _conversation.disclose(_conversationScope, messageId, count);
 
   bool _isEpochActive(int capturedEpoch, {String? expectedAccountId}) =>
       ref.mounted &&
       _epoch.isValid(capturedEpoch, expectedAccountId: expectedAccountId);
 
   String _nextId(String prefix) => '$prefix-${++_seq}';
+
+  String _generateIdempotencyKey() {
+    final tsHex = _now().toUtc().microsecondsSinceEpoch.toRadixString(16);
+    final r1 = _random.nextInt(0x100000000).toRadixString(16).padLeft(8, '0');
+    final r2 = _random.nextInt(0x100000000).toRadixString(16).padLeft(8, '0');
+    return 'bw-$tsHex-$r1$r2';
+  }
+
+  void _syncActiveSlotState({
+    AiQuotaSnapshotDto? verifiedQuota,
+    bool updateQuota = false,
+    AiStatusSnapshotDto? statusSnapshot,
+    bool updateStatusSnapshot = false,
+    bool? isUpgradeRequired,
+    List<AiConversationSummaryDto>? conversations,
+    bool? isLoadingConversations,
+    bool? isLoadingMoreConversations,
+    bool? hasMoreConversations,
+    int? totalConversationsCount,
+    String? searchQuery,
+    Object? conversationsErrorMessage = _keepValue,
+    Set<String>? mutatingConversationIds,
+  }) {
+    if (!ref.mounted) return;
+    final active = _tracker.activeSlot;
+    state = state.copyWith(
+      activeSlotKey: active.slotKey,
+      conversationId: active.conversationId,
+      activeConversationTitle: active.title,
+      messages: List<AiChatMessage>.unmodifiable(active.messages),
+      isSending: active.isSending,
+      isLoadingMessages: active.isLoadingMessages,
+      isLoadingOlderMessages: active.isLoadingOlderMessages,
+      hasMoreOlderMessages: active.hasMoreOlderMessages,
+      isShowingOfflineCache: active.isShowingOfflineCache,
+      errorMessage: active.errorMessage,
+      lastErrorRetryable: active.lastErrorRetryable,
+      messagesErrorMessage: active.messagesErrorMessage,
+      verifiedQuota: updateQuota ? verifiedQuota : state.verifiedQuota,
+      statusSnapshot: updateStatusSnapshot
+          ? statusSnapshot
+          : state.statusSnapshot,
+      isUpgradeRequired: isUpgradeRequired ?? state.isUpgradeRequired,
+      conversations: conversations ?? state.conversations,
+      isLoadingConversations:
+          isLoadingConversations ?? state.isLoadingConversations,
+      isLoadingMoreConversations:
+          isLoadingMoreConversations ?? state.isLoadingMoreConversations,
+      hasMoreConversations: hasMoreConversations ?? state.hasMoreConversations,
+      totalConversationsCount:
+          totalConversationsCount ?? state.totalConversationsCount,
+      searchQuery: searchQuery ?? state.searchQuery,
+      conversationsErrorMessage: identical(
+        conversationsErrorMessage,
+        _keepValue,
+      )
+          ? state.conversationsErrorMessage
+          : conversationsErrorMessage as String?,
+      inFlightConversationIds: _tracker.inFlightConversationIds,
+      mutatingConversationIds:
+          mutatingConversationIds ?? state.mutatingConversationIds,
+    );
+  }
+
+  // ===========================================================================
+  // Local Cache Hydration & Server Reconciliation (MC-004, CHAT-017, CHAT-030)
+  // ===========================================================================
 
   /// Memulihkan riwayat percakapan lokal untuk [accountId] tanpa mengirim ulang
   /// pesan ke backend dan tanpa memalsukan `verifiedQuota`.
@@ -103,7 +222,7 @@ class AiAssistantController extends Notifier<AiAssistantState> {
     final capturedGen = _historyGen;
     _hydratingAccountId = cleanId;
     try {
-      final stored = await _storage.readMessages(
+      final stored = await _storage.readHistory(
         envOrigin: _envOrigin,
         accountId: cleanId,
       );
@@ -111,9 +230,37 @@ class AiAssistantController extends Notifier<AiAssistantState> {
       final currentAccountId = _readAccountId(ref);
       if (currentAccountId != null && currentAccountId != cleanId) return;
       _hydratedAccountId = cleanId;
-      if (state.messages.isEmpty && stored.isNotEmpty) {
-        if (stored.length > _seq) _seq = stored.length;
-        state = state.copyWith(messages: stored);
+      final active = _tracker.activeSlot;
+      if (active.messages.isEmpty &&
+          !active.isSending &&
+          stored.messages.isNotEmpty) {
+        final nowUtc = _now().toUtc();
+        final valid = stored.messages
+            .where((m) => !m.isExpiredAt(nowUtc))
+            .toList();
+        if (valid.isEmpty) {
+          await _storage.clearAccount(envOrigin: _envOrigin, accountId: cleanId);
+          return;
+        }
+        if (valid.length > _seq) _seq = valid.length;
+        final storedConvId = stored.conversationId?.trim();
+        if (storedConvId != null &&
+            storedConvId.isNotEmpty &&
+            !_tracker.isDeleted(storedConvId)) {
+          final slot = _tracker.ensureConversationSlot(
+            storedConvId,
+            title: stored.conversationTitle,
+          );
+          slot.messages = valid;
+          slot.isHydratedFromServer = false;
+          slot.isShowingOfflineCache = true;
+          _tracker.selectSlot(storedConvId);
+        } else {
+          active.messages = valid;
+          active.isHydratedFromServer = false;
+          active.isShowingOfflineCache = true;
+        }
+        _syncActiveSlotState();
       }
     } finally {
       if (_hydratingAccountId == cleanId) {
@@ -122,7 +269,34 @@ class AiAssistantController extends Notifier<AiAssistantState> {
     }
   }
 
-  /// Memuat status AI hanya jika belum ada atau melewati [staleAfter].
+  Future<void> _persistActiveSlot(
+    int capturedEpoch,
+    String? accountId,
+    AiConversationSlot slot,
+  ) async {
+    final cleanId = (accountId ?? _readAccountId(ref) ?? _hydratedAccountId)
+        ?.trim();
+    if (cleanId == null || cleanId.isEmpty) return;
+    if (!_isEpochActive(capturedEpoch)) return;
+    final currentAccountId = _readAccountId(ref);
+    if (currentAccountId != null && currentAccountId != cleanId) return;
+    if (slot.conversationId != null && _tracker.isDeleted(slot.conversationId)) {
+      return;
+    }
+    final snapshot = List<AiChatMessage>.of(slot.messages);
+    await _storage.writeHistory(
+      envOrigin: _envOrigin,
+      accountId: cleanId,
+      conversationId: slot.conversationId,
+      conversationTitle: slot.title,
+      messages: snapshot,
+    );
+  }
+
+  // ===========================================================================
+  // Authoritative Status & Global Quota Reconciliation (MC-003)
+  // ===========================================================================
+
   Future<void> ensureStatusLoaded({
     Duration staleAfter = const Duration(seconds: 60),
     String? bearerToken,
@@ -145,7 +319,6 @@ class AiAssistantController extends Notifier<AiAssistantState> {
     await loadStatus(bearerToken: bearerToken);
   }
 
-  /// Memuat status & kuota AI terverifikasi dari `GET /v1/ai/status`.
   Future<void> loadStatus({String? bearerToken, bool preserveError = false}) {
     if (_statusFlight != null && _statusFlightEpoch == _epoch.current) {
       return _statusFlight!;
@@ -175,9 +348,11 @@ class AiAssistantController extends Notifier<AiAssistantState> {
     final token = bearerToken ?? _readBearer(ref);
     if (token == null || token.isEmpty) return;
     final capturedEpoch = _epoch.current;
-    final capturedScope = _conversationScope;
     final reqId = ++_statusReqSeq;
     final capturedQuotaSeq = _quotaSeq;
+    if (!preserveError) {
+      _tracker.activeSlot.errorMessage = null;
+    }
     state = state.copyWith(
       isLoadingStatus: true,
       errorMessage: preserveError ? state.errorMessage : null,
@@ -185,27 +360,25 @@ class AiAssistantController extends Notifier<AiAssistantState> {
     try {
       final status = await _repo.getStatus(bearerToken: token);
       if (!_isEpochActive(capturedEpoch) || reqId != _statusReqSeq) return;
-      if (capturedScope == _conversationScope) {
-        _conversation.updateCapability(
-          capturedScope,
-          preferredVersion: status.supportsContextV2 ? 2 : 1,
-        );
-      }
       _statusLoadedAt = _now();
       _statusLoadedEpoch = capturedEpoch;
+      final nextQuota = _quotaSeq == capturedQuotaSeq
+          ? reconcileGlobalQuota(
+              current: state.verifiedQuota,
+              incoming: status.quota,
+              fromAuthoritativeStatus: true,
+            ).quota
+          : state.verifiedQuota;
       state = state.copyWith(
         statusSnapshot: status,
-        verifiedQuota: _quotaSeq == capturedQuotaSeq
-            ? _newerQuota(status.quota)
-            : state.verifiedQuota,
+        verifiedQuota: nextQuota,
         isLoadingStatus: false,
       );
     } on KcApiException catch (error) {
       if (!_isEpochActive(capturedEpoch) || reqId != _statusReqSeq) return;
-      if (error.statusCode == 401 && capturedScope == _conversationScope) {
-        _conversation.resetCapabilityAndClear();
+      if (!preserveError) {
+        _tracker.activeSlot.errorMessage = error.safeUserMessage;
       }
-      // Jangan pernah mengarang kuota ketika fetch gagal.
       state = state.copyWith(
         isLoadingStatus: false,
         errorMessage: preserveError
@@ -214,23 +387,16 @@ class AiAssistantController extends Notifier<AiAssistantState> {
       );
     } catch (_) {
       if (!_isEpochActive(capturedEpoch) || reqId != _statusReqSeq) return;
+      if (!preserveError) {
+        _tracker.activeSlot.errorMessage = 'Gagal memuat status Bow Wow.';
+      }
       state = state.copyWith(
         isLoadingStatus: false,
         errorMessage: preserveError
             ? state.errorMessage
-            : 'Gagal memuat status Food Assistant.',
+            : 'Gagal memuat status Bow Wow.',
       );
     }
-  }
-
-  AiQuotaSnapshotDto? _newerQuota(AiQuotaSnapshotDto? incoming) {
-    final current = state.verifiedQuota;
-    if (incoming == null) return current;
-    if (current != null &&
-        incoming.jakartaDate.compareTo(current.jakartaDate) < 0) {
-      return current;
-    }
-    return incoming;
   }
 
   Future<void> _refreshAfterUncertain(
@@ -246,286 +412,1016 @@ class AiAssistantController extends Notifier<AiAssistantState> {
     await loadStatus(bearerToken: token, preserveError: true);
   }
 
-  /// Menghapus seluruh riwayat percakapan lokal untuk akun aktif.
-  Future<void> clearHistory({String? accountId}) async {
-    if (_isClearing || state.isSending || _epoch.isTerminating) return;
-    _isClearing = true;
-    _historyGen++;
-    _conversation.clear();
-    final targetId = (accountId ?? _readAccountId(ref) ?? _hydratedAccountId)
-        ?.trim();
-    state = state.copyWith(messages: const [], errorMessage: null);
-    try {
-      if (targetId != null && targetId.isNotEmpty) {
-        await _storage.clearAccount(envOrigin: _envOrigin, accountId: targetId);
-      }
-    } finally {
-      _isClearing = false;
-    }
-  }
+  // ===========================================================================
+  // Conversation History List, Search & Pagination (CHAT-014, 015, 032, MC-004)
+  // ===========================================================================
 
-  Future<void> _persistHistory(int capturedEpoch, String? accountId) async {
-    final cleanId = accountId?.trim();
-    if (cleanId == null || cleanId.isEmpty) return;
-    if (!_isEpochActive(capturedEpoch)) return;
-    final currentAccountId = _readAccountId(ref);
-    if (currentAccountId != null && currentAccountId != cleanId) return;
-    final snapshot = List<AiChatMessage>.of(state.messages);
-    await _storage.writeMessages(
-      envOrigin: _envOrigin,
-      accountId: cleanId,
-      messages: snapshot,
+  Future<void> ensureConversationsLoaded({
+    Duration staleAfter = const Duration(seconds: 30),
+    String? bearerToken,
+  }) async {
+    final loadedAt = _conversationsLoadedAt;
+    final now = _now();
+    if (loadedAt != null &&
+        _conversationsLoadedEpoch == _epoch.current &&
+        !now.isBefore(loadedAt) &&
+        state.conversationsErrorMessage == null &&
+        state.searchQuery.isEmpty &&
+        now.difference(loadedAt) < staleAfter) {
+      return;
+    }
+    await loadConversations(
+      query: state.searchQuery,
+      reset: true,
+      bearerToken: bearerToken,
     );
   }
 
-  /// Mengirim pertanyaan ke `POST /v1/ai/chat`.
-  /// Mengembalikan `true` jika berhasil dikirim agar UI dapat mengosongkan input;
-  /// mengembalikan `false` jika gagal/offline agar teks ketikan user tidak hilang.
+  Future<void> searchConversations(String query, {String? bearerToken}) =>
+      loadConversations(query: query, reset: true, bearerToken: bearerToken);
+
+  Future<void> loadConversations({
+    String? query,
+    bool reset = true,
+    String? bearerToken,
+  }) async {
+    if (_epoch.isTerminating) return;
+    final token = bearerToken ?? _readBearer(ref);
+    if (token == null || token.isEmpty) return;
+
+    final effectiveQuery = (query ?? state.searchQuery).trim();
+    if (!reset &&
+        (state.isLoadingMoreConversations ||
+            !state.hasMoreConversations ||
+            _nextConversationsCursor == null)) {
+      return;
+    }
+
+    final capturedEpoch = _epoch.current;
+    final accountId = _readAccountId(ref);
+    final reqSeq = ++_listReqSeq;
+
+    if (reset) {
+      _nextConversationsCursor = null;
+      state = state.copyWith(
+        searchQuery: effectiveQuery,
+        isLoadingConversations: true,
+        isLoadingMoreConversations: false,
+        conversationsErrorMessage: null,
+      );
+    } else {
+      state = state.copyWith(
+        isLoadingMoreConversations: true,
+        conversationsErrorMessage: null,
+      );
+    }
+
+    try {
+      final cursor = reset ? null : _nextConversationsCursor;
+      final page = await _repo.listConversations(
+        bearerToken: token,
+        query: effectiveQuery.isEmpty ? null : effectiveQuery,
+        limit: _conversationPageSize,
+        beforeUpdatedAt: cursor?.updatedAt,
+        beforeId: cursor?.id,
+      );
+      if (!_isEpochActive(capturedEpoch) || reqSeq != _listReqSeq) return;
+
+      // Filter out any conversations deleted locally while request was in flight (MC-004).
+      final freshItems = page.conversations
+          .where((c) => !_tracker.isDeleted(c.id))
+          .toList();
+
+      if (!page.isAuthoritative) {
+        // Non-authoritative stub response (no `conversations` key): finish quietly without wiping active state.
+        state = state.copyWith(
+          isLoadingConversations: false,
+          isLoadingMoreConversations: false,
+        );
+        return;
+      }
+
+      final List<AiConversationSummaryDto> merged;
+      if (reset) {
+        merged = freshItems;
+      } else {
+        final seenIds = <String>{for (final c in state.conversations) c.id};
+        merged = [
+          ...state.conversations,
+          for (final c in freshItems)
+            if (seenIds.add(c.id)) c,
+        ];
+      }
+
+      _nextConversationsCursor = page.hasMore ? page.nextCursor : null;
+      if (reset && effectiveQuery.isEmpty) {
+        _conversationsLoadedAt = _now();
+        _conversationsLoadedEpoch = capturedEpoch;
+      }
+
+      // Sync active title if active conversation appears in the server list.
+      final active = _tracker.activeSlot;
+      if (active.conversationId != null) {
+        for (final item in merged) {
+          if (item.id == active.conversationId &&
+              item.title != null &&
+              item.title!.trim().isNotEmpty) {
+            active.title = item.title!.trim();
+            break;
+          }
+        }
+      }
+
+      _syncActiveSlotState(
+        conversations: List<AiConversationSummaryDto>.unmodifiable(merged),
+        isLoadingConversations: false,
+        isLoadingMoreConversations: false,
+        hasMoreConversations: page.hasMore && _nextConversationsCursor != null,
+        totalConversationsCount: page.totalCount,
+        searchQuery: effectiveQuery,
+        conversationsErrorMessage: null,
+      );
+
+      // Server-authoritative reconciliation for offline-cached active conversation (CHAT-030, MC-004).
+      if (reset &&
+          effectiveQuery.isEmpty &&
+          active.conversationId != null &&
+          active.isShowingOfflineCache &&
+          !active.isHydratedFromServer &&
+          !active.isSending) {
+        final cachedId = active.conversationId!;
+        final foundInFirstPage = merged.any((c) => c.id == cachedId);
+        if (!foundInFirstPage && !page.hasMore) {
+          await _evictUnavailableConversation(
+            cachedId,
+            capturedEpoch: capturedEpoch,
+            accountId: accountId,
+          );
+        } else {
+          unawaited(
+            _reconcileCachedActiveConversation(
+              cachedId,
+              capturedEpoch: capturedEpoch,
+              accountId: accountId,
+              bearerToken: token,
+            ),
+          );
+        }
+      }
+    } on KcApiException catch (error) {
+      if (!_isEpochActive(capturedEpoch) || reqSeq != _listReqSeq) return;
+      state = state.copyWith(
+        isLoadingConversations: false,
+        isLoadingMoreConversations: false,
+        conversationsErrorMessage: error.safeUserMessage,
+      );
+    } catch (_) {
+      if (!_isEpochActive(capturedEpoch) || reqSeq != _listReqSeq) return;
+      state = state.copyWith(
+        isLoadingConversations: false,
+        isLoadingMoreConversations: false,
+        conversationsErrorMessage: 'Gagal memuat riwayat percakapan.',
+      );
+    }
+  }
+
+  Future<void> loadMoreConversations({String? bearerToken}) =>
+      loadConversations(reset: false, bearerToken: bearerToken);
+
+  Future<void> _reconcileCachedActiveConversation(
+    String conversationId, {
+    required int capturedEpoch,
+    required String? accountId,
+    required String bearerToken,
+  }) async {
+    try {
+      final page = await _repo.getConversationMessagesPage(
+        bearerToken: bearerToken,
+        conversationId: conversationId,
+        limit: _messagePageSize,
+      );
+      if (!_isEpochActive(capturedEpoch) ||
+          _tracker.isDeleted(conversationId)) {
+        return;
+      }
+      final nowUtc = _now().toUtc();
+      final retained = page.messages
+          .where((m) => !m.isExpiredAt(nowUtc))
+          .toList();
+      if (retained.isEmpty) {
+        await _evictUnavailableConversation(
+          conversationId,
+          capturedEpoch: capturedEpoch,
+          accountId: accountId,
+        );
+        return;
+      }
+      _tracker.replaceWithServerLatestPage(
+        conversationId,
+        conversation: page.conversation,
+        serverMessages: retained,
+        hasMore: page.hasMore,
+        nextCursor: page.nextCursor,
+        nowUtc: nowUtc,
+      );
+      _syncActiveSlotState();
+      final slot = _tracker.maybeSlot(conversationId);
+      if (slot != null && _tracker.activeSlotKey == conversationId) {
+        unawaited(_persistActiveSlot(capturedEpoch, accountId, slot));
+      }
+    } on KcApiException catch (error) {
+      if (!_isEpochActive(capturedEpoch)) return;
+      if (_isGoneConversationError(error)) {
+        await _evictUnavailableConversation(
+          conversationId,
+          capturedEpoch: capturedEpoch,
+          accountId: accountId,
+        );
+      }
+      // Network/5xx errors keep offline cache intact without claiming server verification.
+    } catch (_) {
+      // Keep offline cache marked as offline when server cannot be reached.
+    }
+  }
+
+  Future<void> _evictUnavailableConversation(
+    String conversationId, {
+    required int capturedEpoch,
+    required String? accountId,
+  }) async {
+    if (!_isEpochActive(capturedEpoch)) return;
+    _tracker.evictUnavailable(conversationId);
+    final filtered = state.conversations
+        .where((c) => c.id != conversationId)
+        .toList();
+    _syncActiveSlotState(
+      conversations: List<AiConversationSummaryDto>.unmodifiable(filtered),
+      totalConversationsCount: filtered.length < state.totalConversationsCount
+          ? filtered.length
+          : state.totalConversationsCount,
+    );
+    final cleanAccount = (accountId ?? _readAccountId(ref) ?? _hydratedAccountId)
+        ?.trim();
+    if (cleanAccount != null && cleanAccount.isNotEmpty) {
+      await _storage.clearConversationIfMatches(
+        envOrigin: _envOrigin,
+        accountId: cleanAccount,
+        conversationId: conversationId,
+      );
+    }
+  }
+
+  // ===========================================================================
+  // New Chat, Open Conversation & Complete Message Pagination (MC-001, MC-002)
+  // ===========================================================================
+
+  /// Memulai percakapan kosong baru tanpa menghapus riwayat lama dan tanpa
+  /// membuat record database kosong (CHAT-003, CHAT-031, MC-002).
+  void startNewChat() {
+    if (_epoch.isTerminating) return;
+    _tracker.startNewDraft();
+    _syncActiveSlotState();
+  }
+
+  /// Membuka percakapan tersimpan dari server tanpa memanggil Gemini dan tanpa
+  /// mengurangi kuota token (CHAT-005, MC-001).
+  Future<bool> openConversation(
+    String conversationId, {
+    String? bearerToken,
+  }) async {
+    final cleanId = conversationId.trim();
+    if (cleanId.isEmpty || _epoch.isTerminating || _tracker.isDeleted(cleanId)) {
+      return false;
+    }
+
+    String? knownTitle;
+    for (final c in state.conversations) {
+      if (c.id == cleanId) {
+        knownTitle = c.title;
+        break;
+      }
+    }
+
+    final slot = _tracker.ensureConversationSlot(cleanId, title: knownTitle);
+    _tracker.selectSlot(cleanId);
+    final capturedEpoch = _epoch.current;
+    final accountId = _readAccountId(ref);
+    final capturedOpenSeq = ++slot.openSeq;
+
+    final token = bearerToken ?? _readBearer(ref);
+    if (token == null || token.isEmpty) {
+      slot.isLoadingMessages = false;
+      _syncActiveSlotState();
+      return false;
+    }
+
+    slot.isLoadingMessages = true;
+    slot.messagesErrorMessage = null;
+    slot.errorMessage = null;
+    _syncActiveSlotState();
+
+    try {
+      final page = await _repo.getConversationMessagesPage(
+        bearerToken: token,
+        conversationId: cleanId,
+        limit: _messagePageSize,
+      );
+      if (!_isEpochActive(capturedEpoch) ||
+          _tracker.isDeleted(cleanId) ||
+          slot.openSeq != capturedOpenSeq) {
+        return false;
+      }
+
+      final nowUtc = _now().toUtc();
+      final retained = page.messages
+          .where((m) => !m.isExpiredAt(nowUtc))
+          .toList();
+      if (retained.isEmpty) {
+        await _evictUnavailableConversation(
+          cleanId,
+          capturedEpoch: capturedEpoch,
+          accountId: accountId,
+        );
+        return false;
+      }
+
+      slot.isLoadingMessages = false;
+      _tracker.replaceWithServerLatestPage(
+        cleanId,
+        conversation: page.conversation,
+        serverMessages: retained,
+        hasMore: page.hasMore,
+        nextCursor: page.nextCursor,
+        nowUtc: nowUtc,
+      );
+
+      final updatedList = _replaceConversationMetadataInPlace(
+        state.conversations,
+        page.conversation,
+      );
+      _syncActiveSlotState(conversations: updatedList);
+      if (_tracker.activeSlotKey == cleanId) {
+        unawaited(_persistActiveSlot(capturedEpoch, accountId, slot));
+      }
+      return true;
+    } on KcApiException catch (error) {
+      if (!_isEpochActive(capturedEpoch) || slot.openSeq != capturedOpenSeq) {
+        return false;
+      }
+      slot.isLoadingMessages = false;
+      if (_isGoneConversationError(error)) {
+        await _evictUnavailableConversation(
+          cleanId,
+          capturedEpoch: capturedEpoch,
+          accountId: accountId,
+        );
+        _tracker.activeSlot.errorMessage =
+            'Percakapan ini sudah tidak tersedia atau telah kedaluwarsa.';
+        _syncActiveSlotState();
+        return false;
+      }
+      if (slot.messages.isNotEmpty) {
+        slot.isShowingOfflineCache = true;
+      }
+      slot.messagesErrorMessage = error.safeUserMessage;
+      _syncActiveSlotState();
+      return false;
+    } catch (_) {
+      if (!_isEpochActive(capturedEpoch) || slot.openSeq != capturedOpenSeq) {
+        return false;
+      }
+      slot.isLoadingMessages = false;
+      if (slot.messages.isNotEmpty) {
+        slot.isShowingOfflineCache = true;
+      }
+      slot.messagesErrorMessage = 'Gagal memuat pesan percakapan.';
+      _syncActiveSlotState();
+      return false;
+    }
+  }
+
+  /// Memuat halaman pesan lebih lama untuk percakapan aktif (MC-001).
+  /// Tidak memanggil Gemini dan tidak mengurangi kuota token.
+  Future<bool> loadOlderMessages({String? bearerToken}) async {
+    if (_epoch.isTerminating) return false;
+    final slot = _tracker.activeSlot;
+    final convId = slot.conversationId;
+    final cursor = slot.olderMessagesCursor;
+    if (convId == null ||
+        convId.isEmpty ||
+        !slot.hasMoreOlderMessages ||
+        slot.isLoadingOlderMessages ||
+        slot.isLoadingMessages ||
+        cursor == null) {
+      return false;
+    }
+
+    final token = bearerToken ?? _readBearer(ref);
+    if (token == null || token.isEmpty) return false;
+
+    final capturedEpoch = _epoch.current;
+    final capturedOlderSeq = ++slot.olderSeq;
+    slot.isLoadingOlderMessages = true;
+    _syncActiveSlotState();
+
+    try {
+      final page = await _repo.getConversationMessagesPage(
+        bearerToken: token,
+        conversationId: convId,
+        limit: _messagePageSize,
+        beforeTurnIndex: cursor.beforeTurnIndex,
+        beforeRole: cursor.beforeRole,
+        beforeId: cursor.beforeId,
+      );
+      if (!_isEpochActive(capturedEpoch) ||
+          _tracker.isDeleted(convId) ||
+          slot.olderSeq != capturedOlderSeq) {
+        return false;
+      }
+
+      slot.isLoadingOlderMessages = false;
+      _tracker.prependOlderMessages(
+        convId,
+        page.messages,
+        hasMore: page.hasMore,
+        nextCursor: page.nextCursor,
+        nowUtc: _now().toUtc(),
+      );
+      _syncActiveSlotState();
+      return page.messages.isNotEmpty;
+    } on KcApiException catch (error) {
+      if (!_isEpochActive(capturedEpoch) || slot.olderSeq != capturedOlderSeq) {
+        return false;
+      }
+      slot.isLoadingOlderMessages = false;
+      if (_isGoneConversationError(error)) {
+        await _evictUnavailableConversation(
+          convId,
+          capturedEpoch: capturedEpoch,
+          accountId: _readAccountId(ref),
+        );
+        return false;
+      }
+      slot.errorMessage = error.safeUserMessage;
+      _syncActiveSlotState();
+      return false;
+    } catch (_) {
+      if (!_isEpochActive(capturedEpoch) || slot.olderSeq != capturedOlderSeq) {
+        return false;
+      }
+      slot.isLoadingOlderMessages = false;
+      slot.errorMessage = 'Gagal memuat pesan sebelumnya.';
+      _syncActiveSlotState();
+      return false;
+    }
+  }
+
+  // ===========================================================================
+  // Rename & Delete Conversations (CHAT-009..013, CHAT-024, Decision 1 & 3)
+  // ===========================================================================
+
+  /// Mengganti judul percakapan di server (tanpa mengubah `updated_at` dan tanpa kuota).
+  /// Mengembalikan `null` jika berhasil, atau pesan error aman untuk ditampilkan di dialog.
+  Future<String?> renameConversation(
+    String conversationId,
+    String rawTitle, {
+    String? bearerToken,
+  }) async {
+    if (_epoch.isTerminating) return 'Sesi sedang berakhir.';
+    final cleanId = conversationId.trim();
+    if (cleanId.isEmpty || _tracker.isDeleted(cleanId)) {
+      return 'Percakapan tidak ditemukan.';
+    }
+    final validationError = validateConversationTitle(rawTitle);
+    if (validationError != null) return validationError;
+
+    final token = bearerToken ?? _readBearer(ref);
+    if (token == null || token.isEmpty) {
+      return 'Silakan masuk terlebih dahulu.';
+    }
+    if (state.mutatingConversationIds.contains(cleanId)) {
+      return 'Sedang memproses perubahan percakapan ini.';
+    }
+
+    final capturedEpoch = _epoch.current;
+    final accountId = _readAccountId(ref);
+    final normalizedTitle = normalizeConversationTitle(rawTitle);
+    _setMutating(cleanId, true);
+    try {
+      final updated = await _repo.renameConversation(
+        bearerToken: token,
+        conversationId: cleanId,
+        title: normalizedTitle,
+      );
+      if (!_isEpochActive(capturedEpoch) || _tracker.isDeleted(cleanId)) {
+        return null;
+      }
+
+      // Decision 1: Update title in place without reordering updated_at.
+      final updatedList = _replaceConversationMetadataInPlace(
+        state.conversations,
+        updated,
+      );
+      final slot = _tracker.maybeSlot(cleanId);
+      if (slot != null) {
+        slot.title = updated.title ?? normalizedTitle;
+      }
+      _syncActiveSlotState(conversations: updatedList);
+      if (slot != null && _tracker.activeSlotKey == cleanId) {
+        unawaited(_persistActiveSlot(capturedEpoch, accountId, slot));
+      }
+      return null;
+    } on KcApiException catch (error) {
+      if (!_isEpochActive(capturedEpoch)) return error.safeUserMessage;
+      if (_isGoneConversationError(error)) {
+        await _evictUnavailableConversation(
+          cleanId,
+          capturedEpoch: capturedEpoch,
+          accountId: accountId,
+        );
+      }
+      return error.safeUserMessage;
+    } catch (_) {
+      return 'Gagal mengganti judul percakapan. Silakan coba lagi.';
+    } finally {
+      if (ref.mounted) _setMutating(cleanId, false);
+    }
+  }
+
+  /// Menghapus satu percakapan di server (hard delete) & cache lokal (`FINAL-004`, `CHAT-011`, `CHAT-013`, `CHAT-024`).
+  /// Diizinkan meskipun percakapan tersebut sedang memiliki request in-flight: server memagari settlement
+  /// dan klien mencegah late response menghidupkannya kembali.
+  Future<bool> deleteConversation(
+    String conversationId, {
+    String? accountId,
+    String? bearerToken,
+  }) async {
+    final cleanId = conversationId.trim();
+    if (cleanId.isEmpty || _epoch.isTerminating) return false;
+    if (state.mutatingConversationIds.contains(cleanId)) return false;
+
+    final capturedEpoch = _epoch.current;
+    final targetAccount =
+        (accountId ?? _readAccountId(ref) ?? _hydratedAccountId)?.trim();
+    final token = bearerToken ?? _readBearer(ref);
+
+    _setMutating(cleanId, true);
+    try {
+      if (token != null && token.isNotEmpty) {
+        try {
+          await _repo.deleteConversationHistory(
+            bearerToken: token,
+            conversationId: cleanId,
+          );
+        } on KcApiException catch (error) {
+          if (!_isGoneConversationError(error)) {
+            if (_isEpochActive(capturedEpoch)) {
+              _tracker.activeSlot.errorMessage =
+                  'Gagal menghapus riwayat percakapan di server. Periksa koneksi dan coba lagi.';
+              _tracker.activeSlot.lastErrorRetryable = false;
+              _syncActiveSlotState();
+            }
+            return false;
+          }
+        } catch (_) {
+          if (_isEpochActive(capturedEpoch)) {
+            _tracker.activeSlot.errorMessage =
+                'Gagal menghapus riwayat percakapan di server. Periksa koneksi dan coba lagi.';
+            _tracker.activeSlot.lastErrorRetryable = false;
+            _syncActiveSlotState();
+          }
+          return false;
+        }
+      }
+
+      if (!_isEpochActive(capturedEpoch)) return false;
+      _historyGen++;
+      _tracker.markDeleted(cleanId);
+      final remaining = state.conversations
+          .where((c) => c.id != cleanId)
+          .toList();
+      final nextTotal = state.totalConversationsCount > 0
+          ? state.totalConversationsCount - 1
+          : 0;
+      _syncActiveSlotState(
+        conversations: List<AiConversationSummaryDto>.unmodifiable(remaining),
+        totalConversationsCount: nextTotal,
+      );
+      if (targetAccount != null && targetAccount.isNotEmpty) {
+        await _storage.clearConversationIfMatches(
+          envOrigin: _envOrigin,
+          accountId: targetAccount,
+          conversationId: cleanId,
+        );
+      }
+      return true;
+    } finally {
+      if (ref.mounted) _setMutating(cleanId, false);
+    }
+  }
+
+  /// Wrapper kompatibel untuk menghapus percakapan yang sedang aktif (`FINAL-004`).
+  Future<bool> clearHistory({String? accountId, String? bearerToken}) async {
+    if (_epoch.isTerminating) return false;
+    final activeConvId = _tracker.activeSlot.conversationId?.trim();
+    if (activeConvId != null && activeConvId.isNotEmpty) {
+      return deleteConversation(
+        activeConvId,
+        accountId: accountId,
+        bearerToken: bearerToken,
+      );
+    }
+    if (_tracker.activeSlot.isSending) return false;
+    _historyGen++;
+    _tracker.startNewDraft();
+    _syncActiveSlotState();
+    final targetAccount =
+        (accountId ?? _readAccountId(ref) ?? _hydratedAccountId)?.trim();
+    if (targetAccount != null && targetAccount.isNotEmpty) {
+      await _storage.clearAccount(
+        envOrigin: _envOrigin,
+        accountId: targetAccount,
+      );
+    }
+    return true;
+  }
+
+  void _setMutating(String conversationId, bool mutating) {
+    final next = Set<String>.of(state.mutatingConversationIds);
+    if (mutating) {
+      next.add(conversationId);
+    } else {
+      next.remove(conversationId);
+    }
+    state = state.copyWith(
+      mutatingConversationIds: Set<String>.unmodifiable(next),
+    );
+  }
+
+  // ===========================================================================
+  // Send Chat Turn (Per-Slot Isolated + Concurrent Draft Safe: MC-002, MC-003)
+  // ===========================================================================
+
+  /// Mengirim pertanyaan ke `POST /v1/ai/chat` (Bow Wow v2) terikat pada slot
+  /// percakapan/draft asal sehingga berpindah percakapan saat respons diproses
+  /// tidak pernah membocorkan balasan ke percakapan lain (`CHAT-022..024`, `MC-002`).
   Future<bool> sendMessage(
     String rawText, {
-    int? maxBudget,
     String? bearerToken,
     void Function()? onAccepted,
   }) async {
     if (_epoch.isTerminating) return false;
     final text = rawText.trim();
-    if (text.isEmpty || state.isSending) return false;
+    final activeSlot = _tracker.activeSlot;
+    if (text.isEmpty || activeSlot.isSending || activeSlot.isLoadingMessages) {
+      return false;
+    }
+    if (!state.canSendMessage) return false;
+
     final token = bearerToken ?? _readBearer(ref);
     if (token == null || token.isEmpty) {
-      state = state.copyWith(
-        errorMessage:
-            'Silakan masuk terlebih dahulu untuk memakai Food Assistant.',
-      );
+      activeSlot.errorMessage =
+          'Silakan masuk terlebih dahulu untuk memakai Bow Wow.';
+      activeSlot.lastErrorRetryable = false;
+      _syncActiveSlotState();
       return false;
     }
 
     final capturedEpoch = _epoch.current;
     final accountId = _readAccountId(ref);
-    final scope = _conversationScope;
-    final context = _conversation.capture(scope);
-    final generation = _conversation.generation;
+    final scope = _scope;
+    final originatingSlotKey = activeSlot.slotKey;
+    final originatingConvId = activeSlot.conversationId;
+
+    // Reuse exact Idempotency-Key when retrying the same failed draft in the same
+    // slot, scope, and conversation (REV-001, MC-002).
+    final prevRetry = activeSlot.pendingRetry;
+    final reuseKey =
+        prevRetry != null &&
+        prevRetry.draftText == text &&
+        prevRetry.scope == scope &&
+        prevRetry.conversationId == originatingConvId;
+    final idempotencyKey = reuseKey
+        ? prevRetry.idempotencyKey
+        : _generateIdempotencyKey();
+    activeSlot.pendingRetry = AiSlotPendingRetry(
+      draftText: text,
+      idempotencyKey: idempotencyKey,
+      conversationId: originatingConvId,
+      scope: scope,
+    );
+
+    final localNow = DateTime.now().toUtc();
+    final sentAt = _now().toUtc();
     final userMessage = AiChatMessage(
       id: _nextId('user'),
       sender: AiMessageSender.user,
       text: text,
-      createdAt: DateTime.now().toUtc(),
+      createdAt: localNow,
+      expiresAt: localNow.add(_serverMessageRetention),
     );
 
-    state = state.copyWith(
-      isSending: true,
-      errorMessage: null,
-      messages: [...state.messages, userMessage],
-    );
+    activeSlot.isSending = true;
+    activeSlot.errorMessage = null;
+    activeSlot.lastErrorRetryable = false;
+    activeSlot.messagesErrorMessage = null;
+    activeSlot.messages = [...activeSlot.messages, userMessage];
+    _syncActiveSlotState();
     onAccepted?.call();
 
     try {
-      final repo = _repo;
-      final result = repo is AiConversationalRepository
-          ? await (repo as AiConversationalRepository).chatWithContext(
-              bearerToken: token,
-              message: text,
-              maxBudget: maxBudget,
-              context: context,
-            )
-          : await repo.chat(
-              bearerToken: token,
-              message: text,
-              maxBudget: maxBudget,
-            );
+      final result = await _repo.chat(
+        bearerToken: token,
+        message: text,
+        idempotencyKey: idempotencyKey,
+        conversationId: originatingConvId,
+      );
       if (!_isEpochActive(capturedEpoch)) return false;
-      if (scope != _conversationScope ||
-          !_conversation.accepts(scope, generation)) {
-        state = state.copyWith(
-          isSending: false,
-          messages: state.messages
+
+      if (scope != _scope) {
+        final maybe = _tracker.maybeSlot(originatingSlotKey);
+        if (maybe != null) {
+          maybe.isSending = false;
+          maybe.messages = maybe.messages
               .where((m) => m.id != userMessage.id)
-              .toList(),
+              .toList();
+          _syncActiveSlotState();
+        }
+        return false;
+      }
+
+      // Global quota reconciliation runs FIRST (MC-003), even if conversation was deleted mid-flight!
+      final quotaReconciled = reconcileGlobalQuota(
+        current: state.verifiedQuota,
+        incoming: result.quota,
+      );
+      if (result.quota != null) _quotaSeq++;
+      if (quotaReconciled.needsStatusReconciliation) {
+        unawaited(_refreshAfterUncertain(capturedEpoch, accountId, token));
+      }
+
+      final authoritativeConvId = result.conversationId.trim().isNotEmpty
+          ? result.conversationId.trim()
+          : (originatingConvId ?? '');
+
+      // Deleted mid-flight guard (CHAT-024): NEVER resurrect deleted conversation!
+      if (_tracker.isDeleted(originatingConvId) ||
+          _tracker.isDeleted(authoritativeConvId)) {
+        _syncActiveSlotState(
+          verifiedQuota: quotaReconciled.quota,
+          updateQuota: true,
         );
         return false;
       }
-      final assistantMessage = AiChatMessage(
-        id: _nextId('ai'),
-        sender: AiMessageSender.assistant,
-        text: result.reply,
-        createdAt: DateTime.now().toUtc(),
-        status: result.status,
-        recommendations: result.recommendations,
-        isGeneralCulinary: result.isGeneralCulinary,
-        fallbackUsed: result.fallbackUsed,
-        fallbackReason: result.fallbackReason,
-        hasUncertaintyNotice: result.hasUncertaintyNotice,
-      );
-      _conversation.commit(
-        scope: scope,
-        generation: generation,
-        captured: context,
-        next: result.conversationContext,
-        messageId: assistantMessage.id,
-        deliveredIds: result.recommendations.map((r) => r.id).toList(),
-      );
-      final nextMessages = [...state.messages, assistantMessage];
-      final boundedMessages =
-          nextMessages.length > SecureKcAiChatStorage.maxMessages
-          ? nextMessages.sublist(
-              nextMessages.length - SecureKcAiChatStorage.maxMessages,
+
+      final derivedTitle = _deriveDeterministicTitle(text);
+      final targetSlot = authoritativeConvId.isNotEmpty
+          ? _tracker.rebindDraftToConversation(
+              originatingSlotKey,
+              authoritativeConvId,
+              title: _tracker.maybeSlot(originatingSlotKey)?.title ?? derivedTitle,
             )
-          : nextMessages;
-      if (result.quota != null) _quotaSeq++;
-      state = state.copyWith(
-        isSending: false,
-        verifiedQuota: _newerQuota(result.quota),
-        messages: boundedMessages,
+          : (_tracker.maybeSlot(originatingSlotKey) ?? _tracker.activeSlot);
+
+      final replyAt = _now().toUtc();
+      final localReplyNow = DateTime.now().toUtc();
+      final replyExpiresAt = localReplyNow.add(_serverMessageRetention);
+      targetSlot.pendingRetry = null;
+      targetSlot.isSending = false;
+      targetSlot.isHydratedFromServer = true;
+      targetSlot.isShowingOfflineCache = false;
+      targetSlot.errorMessage = null;
+      targetSlot.lastErrorRetryable = false;
+
+      final turnIdx = result.turnIndex > 0 ? result.turnIndex : null;
+      final updatedMessages = <AiChatMessage>[
+        for (final m in targetSlot.messages)
+          if (m.id == userMessage.id)
+            AiChatMessage(
+              id: m.id,
+              sender: m.sender,
+              text: m.text,
+              createdAt: m.createdAt,
+              expiresAt: replyExpiresAt,
+              turnIndex: turnIdx,
+            )
+          else
+            m,
+        AiChatMessage(
+          id: _nextId('ai'),
+          sender: AiMessageSender.assistant,
+          text: result.reply,
+          createdAt: localReplyNow,
+          expiresAt: replyExpiresAt,
+          turnIndex: turnIdx,
+          status: result.status,
+          recommendations: result.recommendations,
+        ),
+      ];
+      targetSlot.messages = updatedMessages;
+
+      var nextConversations = state.conversations;
+      var nextTotalCount = state.totalConversationsCount;
+      if (authoritativeConvId.isNotEmpty) {
+        final alreadyInList = state.conversations.any(
+          (c) => c.id == authoritativeConvId,
+        );
+        final existing = alreadyInList
+            ? state.conversations.firstWhere((c) => c.id == authoritativeConvId)
+            : null;
+        final summary = AiConversationSummaryDto(
+          id: authoritativeConvId,
+          title: existing?.title ?? targetSlot.title ?? derivedTitle,
+          turnCount: result.turnIndex > 0
+              ? result.turnIndex
+              : (existing?.turnCount ?? 0) + 1,
+          createdAt: existing?.createdAt ?? sentAt.toIso8601String(),
+          updatedAt: replyAt.toIso8601String(),
+        );
+        targetSlot.title = summary.title;
+        final matchesActiveSearch =
+            state.searchQuery.isEmpty ||
+            summary.displayTitle.toLowerCase().contains(
+              state.searchQuery.toLowerCase(),
+            );
+        if (matchesActiveSearch) {
+          nextConversations = [
+            summary,
+            for (final c in state.conversations)
+              if (c.id != authoritativeConvId) c,
+          ];
+          if (!alreadyInList) nextTotalCount += 1;
+        }
+      }
+
+      _syncActiveSlotState(
+        verifiedQuota: quotaReconciled.quota,
+        updateQuota: true,
+        conversations: List<AiConversationSummaryDto>.unmodifiable(
+          nextConversations,
+        ),
+        totalConversationsCount: nextTotalCount,
       );
-      unawaited(_persistHistory(capturedEpoch, accountId));
+
+      // Persist active slot display cache only if user is still on this slot.
+      if (_tracker.activeSlotKey == targetSlot.slotKey) {
+        unawaited(_persistActiveSlot(capturedEpoch, accountId, targetSlot));
+      }
       return true;
     } on KcApiException catch (error) {
       if (!_isEpochActive(capturedEpoch)) return false;
-      // Allowlist eksplisit error transport transien yang mempertahankan
-      // state percakapan terkonfirmasi terakhir. Seluruh 4xx non-transien
-      // (400, 401, 403, 413, 422, dst.) gagal tertutup dengan menghapus konteks.
-      final isTransientError =
+
+      final errorQuota = AiQuotaSnapshotDto.tryFromJson(
+        error.details?['quota'],
+      );
+      AiQuotaSnapshotDto? nextQuota = state.verifiedQuota;
+      if (errorQuota != null) {
+        _quotaSeq++;
+        final rec = reconcileGlobalQuota(
+          current: state.verifiedQuota,
+          incoming: errorQuota,
+        );
+        nextQuota = rec.quota;
+      }
+
+      // If conversation was deleted mid-flight (CHAT-024), update quota only and exit silently!
+      if (_tracker.isDeleted(originatingConvId)) {
+        _syncActiveSlotState(
+          verifiedQuota: nextQuota,
+          updateQuota: errorQuota != null,
+        );
+        return false;
+      }
+
+      final retryableDetail = error.details?['retryable'];
+      final isRetryable =
           error.isNetworkError ||
           error.isTimeout ||
-          error.statusCode >= 500 ||
-          error.statusCode == 429 ||
-          error.statusCode == 408 ||
-          (error.statusCode == 409 && error.code == 'AUTH_RETRY_REQUIRED');
-      final isV2Rollback =
-          error.statusCode == 400 &&
-          error.code == 'INVALID_INPUT' &&
-          context.version == 2;
-      final sameScope = scope == _conversationScope;
-      if (isV2Rollback &&
-          sameScope &&
-          _conversation.accepts(scope, generation)) {
-        // Backend rollback to v1-only: immediately downgrade capability cache
-        // to v1, clear active context, and refresh capability via zero-quota
-        // GET /v1/ai/status. NEVER auto-retry POST /v1/ai/chat.
-        _conversation.downgradeOnRollback(scope);
-      } else if (error.statusCode == 401 && sameScope) {
-        _conversation.resetCapabilityAndClear();
-      } else if (!isTransientError &&
-          sameScope &&
-          _conversation.accepts(scope, generation)) {
-        _conversation.clear();
+          error.statusCode == 504 ||
+          error.code == 'AI_TIMEOUT' ||
+          error.code == 'AI_TEMPORARY_FAILURE' ||
+          error.code == 'AI_PROVIDER_RATE_LIMITED' ||
+          error.code == 'REQUEST_IN_PROGRESS' ||
+          error.code == 'CONVERSATION_BUSY' ||
+          (error.statusCode == 409 && error.code == 'AUTH_RETRY_REQUIRED') ||
+          retryableDetail == true;
+
+      final clearConversation = _isGoneConversationError(error);
+      final upgradeRequired =
+          error.statusCode == 426 || error.code == 'CLIENT_UPGRADE_REQUIRED';
+
+      AiStatusSnapshotDto? nextStatus = state.statusSnapshot;
+      if (error.code == 'AI_UNAVAILABLE' && !isRetryable) {
+        nextStatus = AiStatusSnapshotDto(
+          providerEnabled: false,
+          providerReady: false,
+          reasonCode: error.safeReason ?? 'ai_unavailable',
+          reasonMessage: error.safeUserMessage,
+          quota: nextQuota,
+        );
       }
-      // Hapus bubble user yang belum terkirim agar user bisa kirim ulang tanpa kehilangan teks.
-      state = state.copyWith(
-        isSending: false,
-        messages: state.messages.where((m) => m.id != userMessage.id).toList(),
-        errorMessage: error.safeUserMessage,
+
+      final slot = _tracker.maybeSlot(originatingSlotKey);
+      var nextConvs = state.conversations;
+      if (slot != null) {
+        slot.isSending = false;
+        if (!isRetryable) slot.pendingRetry = null;
+        slot.messages = slot.messages
+            .where((m) => m.id != userMessage.id)
+            .toList();
+        if (clearConversation) {
+          final goneId = slot.conversationId;
+          slot.conversationId = null;
+          slot.title = null;
+          slot.pendingRetry = null;
+          if (goneId != null && goneId.isNotEmpty) {
+            nextConvs = state.conversations
+                .where((c) => c.id != goneId)
+                .toList();
+          }
+        }
+        slot.errorMessage = error.safeUserMessage;
+        slot.lastErrorRetryable = isRetryable;
+      }
+
+      _syncActiveSlotState(
+        verifiedQuota: nextQuota,
+        updateQuota: errorQuota != null,
+        statusSnapshot: nextStatus,
+        updateStatusSnapshot: nextStatus != state.statusSnapshot,
+        isUpgradeRequired: upgradeRequired ? true : state.isUpgradeRequired,
+        conversations: List<AiConversationSummaryDto>.unmodifiable(nextConvs),
       );
-      if (error.isNetworkError || error.isTimeout || isV2Rollback) {
+
+      final isUncertainOutcome =
+          error.isNetworkError ||
+          error.isTimeout ||
+          error.statusCode == 504 ||
+          error.code == 'AI_TIMEOUT' ||
+          error.code == 'AI_QUOTA_EXHAUSTED' ||
+          error.code == 'AI_UNAVAILABLE';
+      if (isUncertainOutcome) {
         unawaited(_refreshAfterUncertain(capturedEpoch, accountId, token));
       }
       return false;
     } catch (_) {
       if (!_isEpochActive(capturedEpoch)) return false;
-      // Seluruh error jaringan/timeout/HTTP sudah melempar KcApiException.
-      // Exception klien tak terduga (mis. FormatException/TypeError) gagal
-      // tertutup dengan membersihkan konteks agar state tidak desync.
-      if (_conversation.accepts(scope, generation)) _conversation.clear();
-      state = state.copyWith(
-        isSending: false,
-        messages: state.messages.where((m) => m.id != userMessage.id).toList(),
-        errorMessage: 'Gagal memproses pesan Food Assistant. Coba lagi.',
-      );
+      if (_tracker.isDeleted(originatingConvId)) return false;
+      final slot = _tracker.maybeSlot(originatingSlotKey);
+      if (slot != null) {
+        slot.isSending = false;
+        slot.lastErrorRetryable = true;
+        slot.messages = slot.messages
+            .where((m) => m.id != userMessage.id)
+            .toList();
+        slot.errorMessage = 'Gagal memproses pesan Bow Wow. Silakan coba lagi.';
+      }
+      _syncActiveSlotState();
       unawaited(_refreshAfterUncertain(capturedEpoch, accountId, token));
       return false;
     }
   }
 
-  /// Mode **Catalog Fallback** langsung melalui `GET /v1/ai/recommendations`
-  /// (tidak mengonsumsi kuota AI harian).
-  Future<bool> searchCatalogFallback(
-    String rawQuery, {
-    int? maxBudget,
-    String? bearerToken,
-    void Function()? onAccepted,
-  }) async {
-    if (_epoch.isTerminating) return false;
-    final query = rawQuery.trim();
-    if (state.isSending) return false;
-    final token = bearerToken ?? _readBearer(ref);
-    if (token == null || token.isEmpty) return false;
+  static bool _isGoneConversationError(KcApiException error) =>
+      error.statusCode == 404 ||
+      error.code == 'CONVERSATION_NOT_FOUND' ||
+      error.code == 'CONVERSATION_DELETED';
 
-    _conversation.clear();
-    final capturedEpoch = _epoch.current;
-    final capturedScope = _conversationScope;
-    final accountId = _readAccountId(ref);
-    final userMessage = AiChatMessage(
-      id: _nextId('user'),
-      sender: AiMessageSender.user,
-      text: query.isEmpty ? 'Cari rekomendasi katalog' : query,
-      createdAt: DateTime.now().toUtc(),
+  static String? _deriveDeterministicTitle(String rawMessage) {
+    final normalized = normalizeConversationTitle(
+      rawMessage.replaceAll(RegExp(r'[\x00-\x1F\x7F]+'), ' '),
     );
+    if (normalized.isEmpty) return null;
+    final runes = normalized.runes.toList();
+    if (runes.length <= kcAiMaxConversationTitleLength) return normalized;
+    return String.fromCharCodes(runes.take(kcAiMaxConversationTitleLength));
+  }
 
-    state = state.copyWith(
-      isSending: true,
-      errorMessage: null,
-      messages: [...state.messages, userMessage],
-    );
-    onAccepted?.call();
-
-    try {
-      final rec = await _repo.recommendCatalog(
-        bearerToken: token,
-        query: query,
-        maxBudget: maxBudget,
-      );
-      if (!_isEpochActive(capturedEpoch)) return false;
-      final reply = rec.items.isEmpty
-          ? 'Belum ada pilihan katalog yang dapat ditampilkan. Coba nama menu atau filter yang lebih jelas.'
-          : 'Ada ${rec.items.length} pilihan yang dapat ditampilkan.';
-      final assistantMessage = AiChatMessage(
-        id: _nextId('fallback'),
-        sender: AiMessageSender.assistant,
-        text: reply,
-        createdAt: DateTime.now().toUtc(),
-        status: AiResponseStatus.catalogFallback,
-        recommendations: rec.items,
-        fallbackUsed: true,
-        fallbackReason: 'catalog_fallback',
-      );
-      final nextMessages = [...state.messages, assistantMessage];
-      final boundedMessages =
-          nextMessages.length > SecureKcAiChatStorage.maxMessages
-          ? nextMessages.sublist(
-              nextMessages.length - SecureKcAiChatStorage.maxMessages,
-            )
-          : nextMessages;
-      if (rec.quota != null) _quotaSeq++;
-      state = state.copyWith(
-        isSending: false,
-        verifiedQuota: _newerQuota(rec.quota),
-        messages: boundedMessages,
-      );
-      unawaited(_persistHistory(capturedEpoch, accountId));
-      return true;
-    } on KcApiException catch (error) {
-      if (!_isEpochActive(capturedEpoch)) return false;
-      if (error.statusCode == 401 && capturedScope == _conversationScope) {
-        _conversation.resetCapabilityAndClear();
-      }
-      state = state.copyWith(
-        isSending: false,
-        messages: state.messages.where((m) => m.id != userMessage.id).toList(),
-        errorMessage: error.safeUserMessage,
-      );
-      return false;
-    } catch (_) {
-      if (!_isEpochActive(capturedEpoch)) return false;
-      state = state.copyWith(
-        isSending: false,
-        messages: state.messages.where((m) => m.id != userMessage.id).toList(),
-        errorMessage: 'Gagal mencari rekomendasi katalog. Coba lagi.',
-      );
-      return false;
-    }
+  static List<AiConversationSummaryDto> _replaceConversationMetadataInPlace(
+    List<AiConversationSummaryDto> list,
+    AiConversationSummaryDto updated,
+  ) {
+    var changed = false;
+    final out = <AiConversationSummaryDto>[
+      for (final c in list)
+        if (c.id == updated.id)
+          () {
+            changed = true;
+            return c.copyWith(
+              title: updated.title ?? c.title,
+              turnCount: updated.turnCount > 0 ? updated.turnCount : c.turnCount,
+            );
+          }()
+        else
+          c,
+    ];
+    return changed ? List<AiConversationSummaryDto>.unmodifiable(out) : list;
   }
 }
 
-/// Injectable clock for AI status freshness and Jakarta day-boundary tests.
+const Object _keepValue = Object();
+
+/// Injectable clock for AI status freshness, retention pruning, and Jakarta date grouping.
 final aiStatusClockProvider = Provider<DateTime Function()>(
   (ref) => DateTime.now,
 );

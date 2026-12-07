@@ -16,9 +16,9 @@ abstract final class KcFormatters {
     'Des',
   ];
 
-  static String idr(int amount) {
-    final isNegative = amount < 0;
-    final digits = amount.abs().toString();
+  static String number(int value) {
+    final isNegative = value < 0;
+    final digits = value.abs().toString();
     final buffer = StringBuffer();
 
     for (var i = 0; i < digits.length; i++) {
@@ -29,7 +29,12 @@ abstract final class KcFormatters {
       buffer.write(digits[i]);
     }
 
-    return '${isNegative ? '-' : ''}Rp$buffer';
+    return '${isNegative ? '-' : ''}$buffer';
+  }
+
+  static String idr(int amount) {
+    final isNegative = amount < 0;
+    return '${isNegative ? '-' : ''}Rp${number(amount.abs())}';
   }
 
   static DateTime toWib(DateTime dateTime) {

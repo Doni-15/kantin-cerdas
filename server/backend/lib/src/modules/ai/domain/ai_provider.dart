@@ -1,6 +1,6 @@
-import 'package:kantin_cerdas_backend/src/modules/ai/domain/ai_grounded_explanation.dart';
-import 'package:kantin_cerdas_backend/src/modules/ai/domain/ai_provider_config.dart';
 import 'package:kantin_cerdas_backend/src/modules/ai/domain/ai_models.dart';
+import 'package:kantin_cerdas_backend/src/modules/ai/domain/ai_provider_config.dart';
+import 'package:kantin_cerdas_backend/src/modules/ai/domain/ai_tool_contracts.dart';
 
 enum AiProviderErrorKind {
   disabled,
@@ -10,6 +10,8 @@ enum AiProviderErrorKind {
   timeout,
   serverError,
   invalidOutput,
+  safetyBlocked,
+  missingTokenMetadata,
   networkError,
 }
 
@@ -19,85 +21,116 @@ class AiProviderException implements Exception {
     this.message, {
     this.uncertainOutcome = false,
     this.diagnosticCode,
+    this.usageMetadata,
   });
 
   final AiProviderErrorKind kind;
   final String message;
+
+  /// True if the external provider may have processed the request (e.g. timeout/network drop).
   final bool uncertainOutcome;
 
-  /// Internal, fixed diagnostic identifier; never raw model text.
+  /// Fixed sanitized internal diagnostic code; never raw model text or secrets.
   final String? diagnosticCode;
+
+  /// Optional provider usage metadata if parsed before throwing (e.g. safety block).
+  final AiProviderUsageMetadata? usageMetadata;
+
+  bool get isRetryable =>
+      kind == AiProviderErrorKind.timeout ||
+      kind == AiProviderErrorKind.networkError ||
+      kind == AiProviderErrorKind.serverError ||
+      kind == AiProviderErrorKind.rateLimited;
 
   @override
   String toString() => 'AiProviderException(${kind.name}: $message)';
 }
 
-class AiProviderRequest {
-  const AiProviderRequest({
-    required this.sanitizedPrompt,
-    required this.isGeneralCulinaryQuery,
-    required this.hasAllergenOrNutritionQuery,
-    required this.includeUnavailable,
-    required this.catalogCandidates,
-    this.minPrice,
-    this.maxBudget,
-    this.strictMaxBudget = false,
-    this.activeCategory,
-    this.activeStallName,
-    this.excludeTerms = const [],
-    this.safeDescriptions = const {},
-    this.safeBlocks = const {},
-    this.maxRecommendations = 5,
-    this.preferences = const [],
-    this.conversationEnabled = false,
-    this.culinaryTopicHint,
-  });
+/// Multi-turn conversation content item sent to / received from Gemini.
+/// Preserves raw `parts` verbatim so required protocol fields (including opaque
+/// `thoughtSignature` and `functionCall`) are echoed back intact (REV-009 #5-#6).
+class AiLlmContent {
+  const AiLlmContent({required this.role, required this.parts});
 
-  final String sanitizedPrompt;
-  final bool conversationEnabled;
-  final String? culinaryTopicHint;
-  final int? minPrice;
-  final int? maxBudget;
-  final bool strictMaxBudget;
-  final String? activeCategory;
-  final String? activeStallName;
-  final List<String> excludeTerms;
+  factory AiLlmContent.userText(String text) => AiLlmContent(
+    role: 'user',
+    parts: [
+      {'text': text},
+    ],
+  );
 
-  /// Pre-screened <=50-char untrusted Owner descriptions keyed by menu ID.
-  /// Entries that failed screening are omitted (never drop valid cards).
-  final Map<String, String> safeDescriptions;
+  factory AiLlmContent.modelText(String text) => AiLlmContent(
+    role: 'model',
+    parts: [
+      {'text': text},
+    ],
+  );
 
-  /// Pre-screened <=60-char untrusted Owner stall blocks keyed by menu ID.
-  /// Entries that failed screening are omitted (never drop valid cards).
-  final Map<String, String> safeBlocks;
-  final int maxRecommendations;
-  final List<String> preferences;
-  final bool isGeneralCulinaryQuery;
-  final bool hasAllergenOrNutritionQuery;
-  final bool includeUnavailable;
-  final List<AiMenuRecommendation> catalogCandidates;
+  factory AiLlmContent.functionResponses(
+    List<AiToolExecutionResult> results,
+  ) => AiLlmContent(
+    role: 'user',
+    parts: [
+      for (final r in results)
+        {
+          'functionResponse': {
+            'name': r.name,
+            'response': r.response,
+          },
+        },
+    ],
+  );
+
+  final String role; // 'user' | 'model'
+  final List<Map<String, Object?>> parts;
+
+  Map<String, Object?> toGeminiJson() => {'role': role, 'parts': parts};
 }
 
-class AiProviderReply {
-  const AiProviderReply({
-    required this.replyText,
-    required this.recommendedMenuIds,
-    required this.isGeneralCulinary,
-    required this.hasUncertaintyNotice,
-    this.recommendationReasons = const {},
-    this.explanation,
-    this.topicHint,
+class AiLlmTurnRequest {
+  const AiLlmTurnRequest({
+    required this.systemInstruction,
+    required this.contents,
+    required this.tools,
+    required this.maxOutputTokens,
+    this.temperature = 0.4,
+    this.timeoutOverride,
   });
 
-  final String replyText;
-  final AiGroundedExplanation? explanation;
-  final String? topicHint;
-  final List<String> recommendedMenuIds;
-  final bool isGeneralCulinary;
-  final bool hasUncertaintyNotice;
+  final String systemInstruction;
+  final List<AiLlmContent> contents;
+  final List<AiToolDeclaration> tools;
+  final int maxOutputTokens;
+  final double temperature;
+  final Duration? timeoutOverride;
+}
 
-  /// Model-selected reasons. The service independently verifies all predicates.
-  final Map<String, List<String>> recommendationReasons;
+class AiLlmTurnResponse {
+  const AiLlmTurnResponse({
+    required this.rawModelContent,
+    required this.visibleText,
+    required this.toolCalls,
+    required this.usageMetadata,
+    this.finishReason,
+    this.actualModelVersion,
+  });
+
+  /// Exact model turn preserving `functionCall`, `thoughtSignature`, etc.
+  final AiLlmContent rawModelContent;
+
+  /// Extracted non-thought text parts (`part['thought'] != true`).
+  final String visibleText;
+
+  /// Zero or more native function calls emitted by the model in this step.
+  final List<AiToolCall> toolCalls;
+
+  /// Actual provider usage metadata (or `missing: true` when omitted).
+  final AiProviderUsageMetadata usageMetadata;
+
+  final String? finishReason;
+  final String? actualModelVersion;
+
+  bool get hasToolCalls => toolCalls.isNotEmpty;
 }
 
 abstract class AiProvider {
@@ -105,5 +138,16 @@ abstract class AiProvider {
   String get modelName;
   AiActivationCheck checkActivation();
   bool get isReady;
-  Future<AiProviderReply> generateReply(AiProviderRequest request);
+
+  /// Counts tokens using Gemini's authoritative `:countTokens` endpoint for
+  /// standalone user/assistant text (user-visible quota) or full payload preflight.
+  Future<int> countTokens({
+    required List<AiLlmContent> contents,
+    String? systemInstruction,
+    List<AiToolDeclaration>? tools,
+    Duration? timeoutOverride,
+  });
+
+  /// Executes a single Gemini `:generateContent` turn with native tool calling.
+  Future<AiLlmTurnResponse> generateTurn(AiLlmTurnRequest request);
 }

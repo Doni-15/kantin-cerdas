@@ -6,7 +6,7 @@ import 'package:kantin_cerdas_backend/src/modules/ai/application/ai_service.dart
 import 'package:kantin_cerdas_backend/src/modules/ai/domain/ai_errors.dart';
 import 'package:kantin_cerdas_backend/src/modules/ai/presentation/ai_failure_mapper.dart';
 import 'package:kantin_cerdas_backend/src/modules/ai/presentation/routes/ai_chat_routes.dart';
-import 'package:kantin_cerdas_backend/src/modules/ai/presentation/routes/ai_recommendation_routes.dart';
+import 'package:kantin_cerdas_backend/src/modules/ai/presentation/routes/ai_conversation_routes.dart';
 import 'package:kantin_cerdas_backend/src/modules/ai/presentation/routes/ai_route_context.dart';
 import 'package:kantin_cerdas_backend/src/modules/ai/presentation/routes/ai_status_routes.dart';
 import 'package:kantin_cerdas_backend/src/modules/auth/domain/auth_gateway.dart';
@@ -28,7 +28,24 @@ Handler buildAiHandler(
 
   registerAiStatusRoutes(router, context: context);
   registerAiChatRoutes(router, context: context);
-  registerAiRecommendationRoutes(router, context: context);
+  registerAiConversationRoutes(router, context: context);
+
+  // Explicit 410 GONE tombstone for removed legacy AI recommendations endpoint (A3).
+  Future<Response> removedRecommendationsHandler(Request request) async {
+    await context.requireCustomerActor(request);
+    throw const AiFailure(
+      AiFailureCode.endpointRemoved,
+      'Endpoint rekomendasi AI lama telah dihapus. Gunakan fitur Pencarian Kantin (/v1/catalog/search) atau Bow Wow (/v1/ai/chat).',
+      'endpoint_removed',
+      {
+        'replacement_feature': 'catalog_search',
+        'replacement_route': '/customer/search',
+      },
+    );
+  }
+
+  router.get('/recommendations', removedRecommendationsHandler);
+  router.post('/recommendations', removedRecommendationsHandler);
 
   return (Request request) async {
     try {
@@ -39,14 +56,18 @@ Handler buildAiHandler(
         statusCode: error.statusCode,
         code: error.code,
         message: error.message,
-        headers: noStoreHeaders,
+        reason: error.reason,
+        details: error.details,
+        headers: {...noStoreHeaders, ...error.headers},
       );
     } on ApiException catch (error) {
       return ApiResponse.error(
         statusCode: error.statusCode,
         code: error.code,
         message: error.message,
-        headers: noStoreHeaders,
+        reason: error.reason,
+        details: error.details,
+        headers: {...noStoreHeaders, ...error.headers},
       );
     } on AuthFailure catch (failure) {
       final error = authFailureException(failure);
@@ -54,7 +75,9 @@ Handler buildAiHandler(
         statusCode: error.statusCode,
         code: error.code,
         message: error.message,
-        headers: noStoreHeaders,
+        reason: error.reason,
+        details: error.details,
+        headers: {...noStoreHeaders, ...error.headers},
       );
     }
   };
