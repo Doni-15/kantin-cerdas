@@ -1,9 +1,10 @@
+import 'dart:async';
 import 'package:flutter/material.dart';
-
 import 'package:kantin_cerdas/features/owner/application/owner_state.dart';
 import 'package:kantin_cerdas/shared/utils/kc_formatters.dart';
 import 'package:kantin_cerdas/shared/widgets/kc_empty_state.dart';
 import 'package:kantin_cerdas/shared/widgets/kc_loading_state.dart';
+import 'package:kantin_cerdas/shared/widgets/kc_refresh_indicator.dart';
 import 'package:kantin_cerdas/shared/widgets/kc_status_text.dart';
 import 'package:kantin_cerdas/theme/kc_theme_exports.dart';
 
@@ -26,7 +27,7 @@ class OwnerOrdersPage extends StatefulWidget {
   final ValueChanged<KcOrderStatus?> onSelectStatusFilter;
   final ValueChanged<OwnerOrderSummaryDto> onOpenOrderDetail;
   final VoidCallback onOpenScan;
-  final VoidCallback? onRefresh;
+  final Future<void> Function()? onRefresh;
 
   @override
   State<OwnerOrdersPage> createState() => _OwnerOrdersPageState();
@@ -82,7 +83,10 @@ class _OwnerOrdersPageState extends State<OwnerOrdersPage>
                   ),
                   child: OutlinedButton.icon(
                     onPressed: widget.onOpenScan,
-                    icon: const Icon(Icons.qr_code_scanner_rounded, size: 18),
+                    icon: const Icon(
+                      Icons.qr_code_scanner_rounded,
+                      size: 18,
+                    ),
                     label: const Text('Cari / Pindai'),
                   ),
                 ),
@@ -134,7 +138,7 @@ class _ActiveOrdersTab extends StatelessWidget {
   final OwnerOrdersState ordersState;
   final ValueChanged<KcOrderStatus?> onSelectFilter;
   final ValueChanged<OwnerOrderSummaryDto> onOpenOrderDetail;
-  final VoidCallback? onRefresh;
+  final Future<void> Function()? onRefresh;
 
   static const List<KcOrderStatus?> _filters = <KcOrderStatus?>[
     null,
@@ -175,7 +179,8 @@ class _ActiveOrdersTab extends StatelessWidget {
           child: _OrderListBody(
             items: items,
             isLoading:
-                ordersState.isLoadingActive && ordersState.activeOrders.isEmpty,
+            ordersState.isLoadingActive &&
+                ordersState.activeOrders.isEmpty,
             errorMessage: ordersState.activeOrders.isEmpty
                 ? ordersState.errorMessage
                 : null,
@@ -183,7 +188,7 @@ class _ActiveOrdersTab extends StatelessWidget {
                 ? 'Belum ada pesanan aktif'
                 : 'Tidak ada pesanan ${ordersState.statusFilter!.label}',
             emptyDescription:
-                'Pesanan masuk yang perlu ditangani akan tampil di sini.',
+            'Pesanan masuk yang perlu ditangani akan tampil di sini.',
             onOpenOrderDetail: onOpenOrderDetail,
             onRetry: onRefresh,
           ),
@@ -202,20 +207,21 @@ class _HistoryOrdersTab extends StatelessWidget {
 
   final OwnerOrdersState ordersState;
   final ValueChanged<OwnerOrderSummaryDto> onOpenOrderDetail;
-  final VoidCallback? onRefresh;
+  final Future<void> Function()? onRefresh;
 
   @override
   Widget build(BuildContext context) {
     return _OrderListBody(
       items: ordersState.historyOrders,
       isLoading:
-          ordersState.isLoadingHistory && ordersState.historyOrders.isEmpty,
+      ordersState.isLoadingHistory &&
+          ordersState.historyOrders.isEmpty,
       errorMessage: ordersState.historyOrders.isEmpty
           ? ordersState.errorMessage
           : null,
       emptyTitle: 'Belum ada riwayat pesanan',
       emptyDescription:
-          'Pesanan yang selesai atau berakhir akan tercatat di sini.',
+      'Pesanan yang selesai atau berakhir akan tercatat di sini.',
       onOpenOrderDetail: onOpenOrderDetail,
       onRetry: onRefresh,
     );
@@ -239,7 +245,7 @@ class _OrderListBody extends StatelessWidget {
   final String emptyTitle;
   final String emptyDescription;
   final ValueChanged<OwnerOrderSummaryDto> onOpenOrderDetail;
-  final VoidCallback? onRetry;
+  final Future<void> Function()? onRetry;
 
   @override
   Widget build(BuildContext context) {
@@ -248,26 +254,39 @@ class _OrderListBody extends StatelessWidget {
     final textTheme = theme.textTheme;
 
     if (isLoading) {
-      return const KcLoadingState(message: 'Memuat daftar pesanan...');
-    }
-    if (errorMessage != null && errorMessage!.trim().isNotEmpty) {
-      return KcEmptyState(
-        icon: Icons.cloud_off_outlined,
-        title: 'Gagal memuat pesanan',
-        description: errorMessage,
-        actionLabel: onRetry != null ? 'Coba Lagi' : null,
-        onAction: onRetry,
-      );
-    }
-    if (items.isEmpty) {
-      return KcEmptyState(
-        icon: Icons.receipt_long_outlined,
-        title: emptyTitle,
-        description: emptyDescription,
+      return _withRefreshContent(
+        const KcLoadingState(
+          message: 'Memuat daftar pesanan...',
+        ),
       );
     }
 
-    return ListView(
+    if (errorMessage != null && errorMessage!.trim().isNotEmpty) {
+      return _withRefreshContent(
+        KcEmptyState(
+          icon: Icons.cloud_off_outlined,
+          title: 'Gagal memuat pesanan',
+          description: errorMessage,
+          actionLabel: onRetry != null ? 'Coba Lagi' : null,
+          onAction: onRetry == null
+              ? null
+              : () => unawaited(onRetry!()),
+        ),
+      );
+    }
+
+    if (items.isEmpty) {
+      return _withRefreshContent(
+        KcEmptyState(
+          icon: Icons.receipt_long_outlined,
+          title: emptyTitle,
+          description: emptyDescription,
+        ),
+      );
+    }
+
+    final listView = ListView(
+      physics: const AlwaysScrollableScrollPhysics(),
       padding: const EdgeInsets.fromLTRB(
         KcSpacing.pageHorizontal,
         KcSpacing.sm,
@@ -318,7 +337,9 @@ class _OrderListBody extends StatelessWidget {
                               ),
                               const SizedBox(height: 2),
                               Text(
-                                KcFormatters.wibDateTime(items[i].createdAt),
+                                KcFormatters.wibDateTime(
+                                  items[i].createdAt,
+                                ),
                                 style: textTheme.bodySmall?.copyWith(
                                   color: colors.onSurfaceVariant,
                                 ),
@@ -336,7 +357,9 @@ class _OrderListBody extends StatelessWidget {
                               Row(
                                 children: [
                                   Text(
-                                    KcFormatters.idr(items[i].totalAmount),
+                                    KcFormatters.idr(
+                                      items[i].totalAmount,
+                                    ),
                                     style: textTheme.titleSmall?.copyWith(
                                       color: colors.onSurface,
                                     ),
@@ -367,6 +390,32 @@ class _OrderListBody extends StatelessWidget {
           ),
         ),
       ],
+    );
+
+    if (onRetry == null) return listView;
+
+    return KcRefreshIndicator(
+      onRefresh: onRetry!,
+      child: listView,
+    );
+  }
+
+  Widget _withRefreshContent(Widget child) {
+    final scrollView = CustomScrollView(
+      physics: const AlwaysScrollableScrollPhysics(),
+      slivers: [
+        SliverFillRemaining(
+          hasScrollBody: false,
+          child: child,
+        ),
+      ],
+    );
+
+    if (onRetry == null) return scrollView;
+
+    return KcRefreshIndicator(
+      onRefresh: onRetry!,
+      child: scrollView,
     );
   }
 }
