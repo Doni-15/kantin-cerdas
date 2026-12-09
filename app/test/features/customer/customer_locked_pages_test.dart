@@ -126,6 +126,7 @@ void main() {
                 onOpenStall: (s) => openedStall = s,
                 onOpenCart: () {},
                 onOpenSearch: (_) {},
+                onRefresh: () async {},
               ),
             ),
             theme: theme,
