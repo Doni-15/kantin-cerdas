@@ -1,11 +1,14 @@
+import 'dart:async';
 import 'package:flutter/material.dart';
-
 import 'package:kantin_cerdas/features/customer/application/customer_state.dart';
 import 'package:kantin_cerdas/shared/utils/kc_formatters.dart';
 import 'package:kantin_cerdas/shared/widgets/kc_empty_state.dart';
 import 'package:kantin_cerdas/shared/widgets/kc_loading_state.dart';
+import 'package:kantin_cerdas/shared/widgets/kc_refresh_indicator.dart';
 import 'package:kantin_cerdas/shared/widgets/kc_status_text.dart';
 import 'package:kantin_cerdas/theme/kc_theme_exports.dart';
+
+Future<void> _noOpRefresh() async {}
 
 /// UI-CUSTOMER-007 — Pesanan Aktif dan Riwayat.
 ///
@@ -28,7 +31,7 @@ class CustomerOrdersPage extends StatelessWidget {
   final List<CustomerOrderSummaryDto> historyOrders;
   final ValueChanged<CustomerOrderSummaryDto> onOpenOrder;
   final VoidCallback? onBrowseStalls;
-  final VoidCallback? onRefresh;
+  final Future<void> Function()? onRefresh;
   final bool isLoadingActive;
   final bool isLoadingHistory;
   final String? errorMessage;
@@ -38,6 +41,8 @@ class CustomerOrdersPage extends StatelessWidget {
     final theme = Theme.of(context);
     final colors = theme.colorScheme;
     final textTheme = theme.textTheme;
+
+    final refresh = onRefresh ?? _noOpRefresh;
 
     return DefaultTabController(
       length: 2,
@@ -71,6 +76,7 @@ class CustomerOrdersPage extends StatelessWidget {
                 ],
               ),
             ),
+
             TabBar(
               labelColor: colors.primary,
               unselectedLabelColor: colors.onSurfaceVariant,
@@ -80,6 +86,7 @@ class CustomerOrdersPage extends StatelessWidget {
                 Tab(text: 'Riwayat'),
               ],
             ),
+
             if (errorMessage != null &&
                 errorMessage!.trim().isNotEmpty &&
                 (activeOrders.isNotEmpty || historyOrders.isNotEmpty))
@@ -106,15 +113,15 @@ class CustomerOrdersPage extends StatelessWidget {
                           ),
                         ),
                       ),
-                      if (onRefresh != null)
-                        TextButton(
-                          onPressed: onRefresh,
-                          child: const Text('Muat Ulang'),
-                        ),
+                      TextButton(
+                        onPressed: () => unawaited(refresh()),
+                        child: const Text('Muat Ulang'),
+                      ),
                     ],
                   ),
                 ),
               ),
+
             Expanded(
               child: TabBarView(
                 children: [
@@ -122,24 +129,27 @@ class CustomerOrdersPage extends StatelessWidget {
                     orders: activeOrders,
                     isLoading: isLoadingActive,
                     errorMessage: errorMessage,
-                    onRetry: onRefresh,
+                    onRefresh: refresh,
+                    onRetry: () => unawaited(refresh()),
                     emptyTitle: 'Belum ada pesanan aktif',
                     emptyDescription:
-                        'Pesanan yang sedang diproses akan muncul di sini.',
+                    'Pesanan yang sedang diproses akan muncul di sini.',
                     emptyActionLabel: onBrowseStalls != null
                         ? 'Jelajahi Kantin'
                         : null,
                     onEmptyAction: onBrowseStalls,
                     onOpenOrder: onOpenOrder,
                   ),
+
                   _OrderListTab(
                     orders: historyOrders,
                     isLoading: isLoadingHistory,
                     errorMessage: errorMessage,
-                    onRetry: onRefresh,
+                    onRefresh: refresh,
+                    onRetry: () => unawaited(refresh()),
                     emptyTitle: 'Belum ada riwayat pesanan',
                     emptyDescription:
-                        'Pesanan selesai, dibatalkan, atau gagal akan tercatat di sini.',
+                    'Pesanan selesai, dibatalkan, atau gagal akan tercatat di sini.',
                     onOpenOrder: onOpenOrder,
                   ),
                 ],
@@ -159,6 +169,7 @@ class _OrderListTab extends StatelessWidget {
     required this.emptyTitle,
     required this.emptyDescription,
     required this.onOpenOrder,
+    required this.onRefresh,
     this.errorMessage,
     this.onRetry,
     this.emptyActionLabel,
@@ -174,6 +185,19 @@ class _OrderListTab extends StatelessWidget {
   final String? emptyActionLabel;
   final VoidCallback? onEmptyAction;
   final ValueChanged<CustomerOrderSummaryDto> onOpenOrder;
+  final Future<void> Function() onRefresh;
+
+  Widget _buildEmptyScrollView(Widget content) {
+    return CustomScrollView(
+      physics: const AlwaysScrollableScrollPhysics(),
+      slivers: [
+        SliverFillRemaining(
+          hasScrollBody: false,
+          child: content,
+        ),
+      ],
+    );
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -181,112 +205,128 @@ class _OrderListTab extends StatelessWidget {
     final colors = theme.colorScheme;
     final textTheme = theme.textTheme;
 
+    Widget content;
+
     if (isLoading && orders.isEmpty) {
-      return const KcLoadingState(message: 'Memuat pesanan...');
-    }
-    if (orders.isEmpty &&
+      content = _buildEmptyScrollView(
+        const KcLoadingState(
+          message: 'Memuat pesanan...',
+        ),
+      );
+    } else if (orders.isEmpty &&
         errorMessage != null &&
         errorMessage!.trim().isNotEmpty) {
-      return KcEmptyState(
-        icon: Icons.cloud_off_outlined,
-        title: 'Gagal memuat pesanan',
-        description: errorMessage!.trim(),
-        actionLabel: onRetry != null ? 'Coba Lagi' : null,
-        onAction: onRetry,
+      content = _buildEmptyScrollView(
+        KcEmptyState(
+          icon: Icons.cloud_off_outlined,
+          title: 'Gagal memuat pesanan',
+          description: errorMessage!.trim(),
+          actionLabel: onRetry != null ? 'Coba Lagi' : null,
+          onAction: onRetry,
+        ),
       );
-    }
-    if (orders.isEmpty) {
-      return KcEmptyState(
-        icon: Icons.receipt_long_outlined,
-        title: emptyTitle,
-        description: emptyDescription,
-        actionLabel: emptyActionLabel,
-        onAction: onEmptyAction,
+    } else if (orders.isEmpty) {
+      content = _buildEmptyScrollView(
+        KcEmptyState(
+          icon: Icons.receipt_long_outlined,
+          title: emptyTitle,
+          description: emptyDescription,
+          actionLabel: emptyActionLabel,
+          onAction: onEmptyAction,
+        ),
       );
-    }
+    } else {
+      content = ListView.separated(
+        physics: const AlwaysScrollableScrollPhysics(),
+        padding: const EdgeInsets.fromLTRB(
+          KcSpacing.pageHorizontal,
+          KcSpacing.md,
+          KcSpacing.pageHorizontal,
+          KcSpacing.lg * 2,
+        ),
+        itemCount: orders.length,
+        separatorBuilder: (_, _) =>
+        const SizedBox(height: KcSpacing.sm),
+        itemBuilder: (context, index) {
+          final order = orders[index];
 
-    return ListView.separated(
-      padding: const EdgeInsets.fromLTRB(
-        KcSpacing.pageHorizontal,
-        KcSpacing.md,
-        KcSpacing.pageHorizontal,
-        KcSpacing.lg * 2,
-      ),
-      itemCount: orders.length,
-      separatorBuilder: (_, _) => const SizedBox(height: KcSpacing.sm),
-      itemBuilder: (context, index) {
-        final order = orders[index];
-        return Card(
-          clipBehavior: Clip.antiAlias,
-          child: InkWell(
-            onTap: () => onOpenOrder(order),
-            child: Padding(
-              padding: const EdgeInsets.all(KcSpacing.md),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: [
-                  Row(
-                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                    children: [
-                      Expanded(
-                        child: Text(
-                          order.stallName,
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                          style: textTheme.titleMedium?.copyWith(
-                            color: colors.onSurface,
+          return Card(
+            clipBehavior: Clip.antiAlias,
+            child: InkWell(
+              onTap: () => onOpenOrder(order),
+              child: Padding(
+                padding: const EdgeInsets.all(KcSpacing.md),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    Row(
+                      mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                      children: [
+                        Expanded(
+                          child: Text(
+                            order.stallName,
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: textTheme.titleMedium?.copyWith(
+                              color: colors.onSurface,
+                            ),
                           ),
                         ),
-                      ),
-                      const SizedBox(width: KcSpacing.xs),
-                      KcStatusText(
-                        label: order.status.label,
-                        tone: order.status.statusTone,
-                      ),
-                    ],
-                  ),
-                  const SizedBox(height: 4),
-                  Text(
-                    '#${order.orderNumber} · ${KcFormatters.wibDateTime(order.createdAt)}',
-                    style: textTheme.bodySmall?.copyWith(
-                      color: colors.onSurfaceVariant,
+                        const SizedBox(width: KcSpacing.xs),
+                        KcStatusText(
+                          label: order.status.label,
+                          tone: order.status.statusTone,
+                        ),
+                      ],
                     ),
-                  ),
-                  if (order.itemSummary.isNotEmpty) ...[
-                    const SizedBox(height: KcSpacing.xs),
+                    const SizedBox(height: 4),
                     Text(
-                      order.itemSummary,
-                      maxLines: 2,
-                      overflow: TextOverflow.ellipsis,
-                      style: textTheme.bodyMedium?.copyWith(
+                      '#${order.orderNumber} · ${KcFormatters.wibDateTime(order.createdAt)}',
+                      style: textTheme.bodySmall?.copyWith(
                         color: colors.onSurfaceVariant,
                       ),
                     ),
-                  ],
-                  const SizedBox(height: KcSpacing.xs),
-                  Row(
-                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                    children: [
+                    if (order.itemSummary.isNotEmpty) ...[
+                      const SizedBox(height: KcSpacing.xs),
                       Text(
-                        KcFormatters.idr(order.totalAmount),
-                        style: textTheme.titleSmall?.copyWith(
-                          color: colors.onSurface,
-                        ),
-                      ),
-                      Text(
-                        order.effectivePaymentStatus.label,
-                        style: textTheme.bodySmall?.copyWith(
+                        order.itemSummary,
+                        maxLines: 2,
+                        overflow: TextOverflow.ellipsis,
+                        style: textTheme.bodyMedium?.copyWith(
                           color: colors.onSurfaceVariant,
                         ),
                       ),
                     ],
-                  ),
-                ],
+                    const SizedBox(height: KcSpacing.xs),
+                    Row(
+                      mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                      children: [
+                        Text(
+                          KcFormatters.idr(order.totalAmount),
+                          style: textTheme.titleSmall?.copyWith(
+                            color: colors.onSurface,
+                          ),
+                        ),
+                        Text(
+                          order.effectivePaymentStatus.label,
+                          style: textTheme.bodySmall?.copyWith(
+                            color: colors.onSurfaceVariant,
+                          ),
+                        ),
+                      ],
+                    ),
+                  ],
+                ),
               ),
             ),
-          ),
-        );
-      },
+          );
+        },
+      );
+    }
+
+    return KcRefreshIndicator(
+      onRefresh: onRefresh,
+      child: content,
     );
   }
 }

@@ -102,8 +102,15 @@ class _CustomerShellPageState extends ConsumerState<CustomerShellPage> {
         onOpenStall: widget.onOpenStall,
         onOpenCart: widget.onOpenCart,
         onOpenSearch: _openSearchWithQuery,
-        onRetry: () =>
-            ref.read(customerHomeControllerProvider.notifier).loadStalls(),
+
+        // Pull to Refresh
+        onRefresh: () => ref
+            .read(customerHomeControllerProvider.notifier)
+            .loadStalls(),
+
+        onRetry: () => ref
+            .read(customerHomeControllerProvider.notifier)
+            .loadStalls(),
       ),
       CustomerRootTab.search => GlobalSearchPage(
         searchState: searchState,
@@ -124,10 +131,15 @@ class _CustomerShellPageState extends ConsumerState<CustomerShellPage> {
         errorMessage: ordersState.errorMessage,
         onOpenOrder: widget.onOpenOrder,
         onBrowseStalls: () => _selectTab(CustomerRootTab.home),
-        onRefresh: () {
-          final ctrl = ref.read(customerOrdersControllerProvider.notifier);
-          ctrl.loadActive();
-          ctrl.loadHistory();
+        onRefresh: () async {
+          final ctrl = ref.read(
+            customerOrdersControllerProvider.notifier,
+          );
+
+          await Future.wait<void>([
+            ctrl.loadActive(),
+            ctrl.loadHistory(),
+          ]);
         },
       ),
       CustomerRootTab.profile => CustomerProfilePage(
