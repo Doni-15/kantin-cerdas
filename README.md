@@ -45,6 +45,18 @@ flowchart LR
 
 Satu pesanan ditujukan kepada satu stan. Alur di atas merupakan ringkasan skenario normal, bukan diagram seluruh transisi status pesanan.
 
+## Desain Antarmuka (UI/UX)
+
+Desain antarmuka Kantin Cerdas mencakup tata letak, komponen
+visual, navigasi, dan alur interaksi pengguna untuk Customer,
+Owner, dan Admin.
+
+Dokumentasi desain dapat diakses melalui tautan berikut:
+
+[Mockup Kantin Cerdas — Figma](https://www.figma.com/design/0b2Hc531lgqN36I5iDiQL9/Mockup-Kantin-Cerdas)
+
+---
+
 ## Arsitektur
 
 Kantin Cerdas menggunakan arsitektur tiga lapis (*three-tier architecture*): aplikasi Flutter, REST API berbasis Dart Shelf, dan layanan Supabase. Logika bisnis dan kontrol akses dijalankan melalui backend; konfigurasi berhak akses tinggi tidak disimpan pada klien.
