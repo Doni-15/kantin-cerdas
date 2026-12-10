@@ -20,8 +20,12 @@ class BowWowQuotaStrip extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final textTheme = Theme.of(context).textTheme;
-    return Center(
+    final theme = Theme.of(context);
+    final textTheme = theme.textTheme;
+    final colors = theme.colorScheme;
+    final statusColors = KcStatusColors.of(context);
+    return Align(
+      alignment: Alignment.centerLeft,
       child: ConstrainedBox(
         constraints: const BoxConstraints(maxWidth: kcBowWowMaxContentWidth),
         child: Padding(
@@ -32,18 +36,19 @@ class BowWowQuotaStrip extends StatelessWidget {
           child: Wrap(
             spacing: KcSpacing.xs,
             runSpacing: 4,
-            alignment: WrapAlignment.center,
+            alignment: WrapAlignment.start,
             crossAxisAlignment: WrapCrossAlignment.center,
             children: [
               Text('Sisa kuota:', style: textTheme.bodySmall),
               Tooltip(
                 message: 'Reset ${quota.resetSchedule}',
-                child: KcStatusText(
-                  label:
-                      '${KcFormatters.number(quota.remainingTokens)} / ${KcFormatters.number(quota.dailyTokenLimit)} token',
-                  tone: quota.isExhausted
-                      ? KcStatusTone.warning
-                      : KcStatusTone.info,
+                child: Text(
+                  '${KcFormatters.number(quota.remainingTokens)} / ${KcFormatters.number(quota.dailyTokenLimit)} token',
+                  style: textTheme.labelMedium?.copyWith(
+                    color: quota.isExhausted
+                        ? statusColors.warning
+                        : colors.onSurface,
+                  ),
                 ),
               ),
               Text('· Reset 00:00 WIB', style: textTheme.bodySmall),
@@ -75,18 +80,16 @@ class BowWowUnavailableBanner extends StatelessWidget {
 
     final String message;
     if (state.isUpgradeRequired) {
-      message =
-          'Versi aplikasi perlu diperbarui untuk memakai Bow Wow. Gunakan Pencarian Kantin untuk melihat menu.';
+      message = 'Perbarui aplikasi untuk memakai Bow Wow.';
     } else if (state.isQuotaExhausted) {
       message = quota != null
-          ? 'Kuota harian Bow Wow telah tercapai. Gunakan Pencarian Kantin untuk menjelajahi menu lainnya.'
+          ? 'Kuota harian Bow Wow telah tercapai.'
           : 'Kuota token harian Bow Wow telah habis. Reset pukul 00:00 WIB.';
     } else if (state.statusSnapshot != null &&
         state.statusSnapshot!.reasonMessage.trim().isNotEmpty) {
       message = state.statusSnapshot!.reasonMessage.trim();
     } else {
-      message =
-          'Bow Wow sedang tidak tersedia saat ini. Gunakan Pencarian Kantin untuk menjelajahi menu.';
+      message = 'Bow Wow sedang tidak tersedia.';
     }
 
     return Container(
@@ -212,29 +215,32 @@ class BowWowEmptyChatState extends StatelessWidget {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        Text(
-          'Halo! Aku Bow Wow, asisten Kantin Cerdas. Tanyakan rekomendasi menu, kantin yang sedang buka, perbandingan harga, atau rencana budget makanmu.',
-          style: textTheme.bodyMedium?.copyWith(color: colors.onSurface),
-        ),
+        Text('Mau cari menu apa?', style: textTheme.titleLarge),
         const SizedBox(height: KcSpacing.xs),
         Text(
           'Pesan percakapan diproses menggunakan layanan AI pihak ketiga. Hindari mengirim data pribadi sensitif.',
           style: textTheme.bodySmall?.copyWith(color: colors.onSurfaceVariant),
         ),
-        const SizedBox(height: KcSpacing.sm),
-        Wrap(
-          spacing: KcSpacing.xs,
-          runSpacing: KcSpacing.xs,
-          children: [
-            for (final suggestion in suggestions)
-              ActionChip(
-                label: Text(suggestion),
-                onPressed: canSend
-                    ? () => onSelectSuggestion(suggestion)
-                    : null,
+        if (canSend) ...[
+          const SizedBox(height: KcSpacing.md),
+          for (final suggestion in suggestions) ...[
+            const Divider(height: 1),
+            TextButton(
+              style: TextButton.styleFrom(
+                minimumSize: const Size(0, KcSizes.minimumTouchTarget),
+                padding: const EdgeInsets.symmetric(vertical: KcSpacing.xs),
               ),
+              onPressed: () => onSelectSuggestion(suggestion),
+              child: Row(
+                children: [
+                  Expanded(child: Text(suggestion)),
+                  const SizedBox(width: KcSpacing.xs),
+                  const Icon(Icons.arrow_forward_rounded, size: 18),
+                ],
+              ),
+            ),
           ],
-        ),
+        ],
       ],
     );
   }
@@ -275,7 +281,8 @@ class _BowWowChatBubbleState extends State<BowWowChatBubble> {
       builder: (context, constraints) {
         final available = constraints.maxWidth;
         final userMaxWidth = available >= 600 ? 480.0 : available * 0.84;
-        final assistantColumnWidth = available >= kcBowWowAssistantColumnMaxWidth
+        final assistantColumnWidth =
+            available >= kcBowWowAssistantColumnMaxWidth
             ? kcBowWowAssistantColumnMaxWidth
             : available;
 
@@ -310,20 +317,9 @@ class _BowWowChatBubbleState extends State<BowWowChatBubble> {
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
-                Align(
-                  alignment: Alignment.centerLeft,
-                  child: Container(
-                    padding: const EdgeInsets.all(KcSpacing.sm),
-                    decoration: BoxDecoration(
-                      color: colors.surfaceContainerLow,
-                      borderRadius: BorderRadius.circular(KcRadius.card),
-                      border: Border.all(color: colors.outlineVariant),
-                    ),
-                    child: _BowWowAssistantMarkdownBody(data: message.text),
-                  ),
-                ),
+                _BowWowAssistantMarkdownBody(data: message.text),
                 if (message.recommendations.isNotEmpty) ...[
-                  const SizedBox(height: KcSpacing.xs),
+                  const SizedBox(height: KcSpacing.sm),
                   for (final item in message.recommendations.take(visible)) ...[
                     BowWowRecommendationCard(
                       item: item,
@@ -503,10 +499,17 @@ class BowWowRecommendationCard extends StatelessWidget {
 
     return Card(
       margin: EdgeInsets.zero,
+      elevation: 0,
+      color: colors.surfaceContainerLow,
+      shape: RoundedRectangleBorder(
+        borderRadius: BorderRadius.circular(KcRadius.control),
+      ),
       child: Padding(
-        padding: const EdgeInsets.symmetric(
-          horizontal: KcSpacing.sm,
-          vertical: KcSpacing.xs,
+        padding: const EdgeInsets.fromLTRB(
+          KcSpacing.sm,
+          KcSpacing.sm,
+          KcSpacing.sm,
+          0,
         ),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -540,7 +543,7 @@ class BowWowRecommendationCard extends StatelessWidget {
                   const SizedBox(width: 4),
                   Expanded(
                     child: Text(
-                      'Snapshot saat percakapan · cek harga & status terbaru di Lihat Detail',
+                      'Snapshot saat percakapan. Cek harga dan status di Lihat Detail.',
                       style: textTheme.bodySmall?.copyWith(
                         color: colors.onSurfaceVariant,
                       ),
@@ -610,35 +613,38 @@ class BowWowComposerBar extends StatelessWidget {
         child: ConstrainedBox(
           constraints: const BoxConstraints(maxWidth: kcBowWowMaxContentWidth),
           child: Padding(
-            padding: const EdgeInsets.fromLTRB(
-              KcSpacing.pageHorizontal,
-              KcSpacing.xs,
-              KcSpacing.xs,
-              KcSpacing.xs,
+            padding: const EdgeInsets.symmetric(
+              horizontal: KcSpacing.pageHorizontal,
+              vertical: KcSpacing.xs,
             ),
             child: Row(
               crossAxisAlignment: CrossAxisAlignment.end,
               children: [
                 Expanded(
-                  child: TextField(
-                    controller: controller,
-                    enabled: canSend || isSending,
-                    readOnly: !(canSend || isSending),
-                    keyboardType: TextInputType.multiline,
-                    minLines: 1,
-                    maxLines: 4,
-                    textInputAction: TextInputAction.send,
-                    onSubmitted: canSend ? (_) => onSend() : null,
-                    decoration: InputDecoration(
-                      hintText: hintText,
-                      hintMaxLines: 1,
-                      isDense: true,
-                      contentPadding: const EdgeInsets.symmetric(
-                        horizontal: KcSpacing.md,
-                        vertical: 12,
-                      ),
-                      constraints: const BoxConstraints(
-                        minHeight: KcSizes.minimumTouchTarget,
+                  child: Semantics(
+                    label: 'Pesan untuk Bow Wow',
+                    child: TextField(
+                      controller: controller,
+                      enabled: canSend || isSending,
+                      readOnly: !(canSend || isSending),
+                      keyboardType: TextInputType.multiline,
+                      minLines: 1,
+                      maxLines: 4,
+                      textInputAction: TextInputAction.send,
+                      onSubmitted: canSend ? (_) => onSend() : null,
+                      decoration: InputDecoration(
+                        hintText: hintText,
+                        hintMaxLines: 1,
+                        isDense: true,
+                        filled: true,
+                        fillColor: colors.surfaceContainerLow,
+                        contentPadding: const EdgeInsets.symmetric(
+                          horizontal: KcSpacing.md,
+                          vertical: 12,
+                        ),
+                        constraints: const BoxConstraints(
+                          minHeight: KcSizes.minimumTouchTarget,
+                        ),
                       ),
                     ),
                   ),

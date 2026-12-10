@@ -2,8 +2,8 @@ import 'package:flutter/material.dart';
 
 import 'package:kantin_cerdas/features/customer/application/customer_state.dart';
 import 'package:kantin_cerdas/shared/utils/kc_formatters.dart';
-import 'package:kantin_cerdas/shared/widgets/kc_checkout_action_bar.dart';
-import 'package:kantin_cerdas/shared/widgets/kc_primary_button.dart';
+import 'package:kantin_cerdas/features/customer/presentation/widgets/customer_checkout_action_bar.dart';
+import 'package:kantin_cerdas/features/customer/presentation/widgets/customer_primary_button.dart';
 import 'package:kantin_cerdas/theme/kc_theme_exports.dart';
 
 /// UI-CUSTOMER-005 — Checkout dan Konfirmasi Pesanan.
@@ -48,7 +48,7 @@ class CheckoutPage extends StatelessWidget {
       appBar: AppBar(title: const Text('Checkout')),
       bottomNavigationBar: cart.isEmpty && checkoutState.isUncertain
           ? null
-          : KcCheckoutActionBar(
+          : CustomerCheckoutActionBar(
               totalLabel: 'Total Bayar Tunai',
               totalAmount: cart.subtotal,
               actionLabel: 'Kirim Pesanan',
@@ -73,13 +73,8 @@ class CheckoutPage extends StatelessWidget {
             children: [
               Text(
                 stall?.name ?? 'Kantin',
-                style: textTheme.titleLarge?.copyWith(color: colors.onSurface),
-              ),
-              const SizedBox(height: 2),
-              Text(
-                'Periksa ringkasan pesananmu sebelum mengirim ke kantin.',
-                style: textTheme.bodyMedium?.copyWith(
-                  color: colors.onSurfaceVariant,
+                style: textTheme.headlineLarge?.copyWith(
+                  color: colors.onSurface,
                 ),
               ),
               const SizedBox(height: KcSpacing.md),
@@ -110,7 +105,7 @@ class CheckoutPage extends StatelessWidget {
                         ),
                       ),
                       const SizedBox(height: KcSpacing.sm),
-                      KcPrimaryButton(
+                      CustomerPrimaryButton(
                         label: 'Periksa Hasil Pesanan',
                         loadingLabel: 'Memeriksa...',
                         isLoading: checkoutState.isRecovering,
@@ -161,120 +156,110 @@ class CheckoutPage extends StatelessWidget {
                 'Ringkasan Pesanan',
                 style: textTheme.titleMedium?.copyWith(color: colors.onSurface),
               ),
-              const SizedBox(height: KcSpacing.xs),
-              Card(
-                child: Padding(
-                  padding: const EdgeInsets.all(KcSpacing.md),
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.stretch,
-                    children: [
-                      for (var i = 0; i < cart.items.length; i++) ...[
-                        if (i > 0) const Divider(height: KcSpacing.md),
-                        Row(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            Expanded(
-                              child: Column(
-                                crossAxisAlignment: CrossAxisAlignment.start,
-                                children: [
-                                  Text(
-                                    '${cart.items[i].quantity}x ${cart.items[i].menuName}',
-                                    style: textTheme.bodyMedium?.copyWith(
-                                      color: colors.onSurface,
-                                    ),
+              const Divider(height: KcSpacing.lg),
+              Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  for (var i = 0; i < cart.items.length; i++) ...[
+                    if (i > 0) const Divider(height: KcSpacing.md),
+                    Row(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Expanded(
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Text(
+                                '${cart.items[i].quantity}x ${cart.items[i].menuName}',
+                                style: textTheme.bodyMedium?.copyWith(
+                                  color: colors.onSurface,
+                                ),
+                              ),
+                              if (cart.items[i].itemNote != null &&
+                                  cart.items[i].itemNote!.isNotEmpty)
+                                Text(
+                                  'Catatan: ${cart.items[i].itemNote}',
+                                  style: textTheme.bodySmall?.copyWith(
+                                    color: colors.onSurfaceVariant,
                                   ),
-                                  if (cart.items[i].itemNote != null &&
-                                      cart.items[i].itemNote!.isNotEmpty)
-                                    Text(
-                                      'Catatan: ${cart.items[i].itemNote}',
-                                      style: textTheme.bodySmall?.copyWith(
-                                        color: colors.onSurfaceVariant,
-                                      ),
-                                    ),
-                                ],
-                              ),
-                            ),
-                            const SizedBox(width: KcSpacing.sm),
-                            Text(
-                              KcFormatters.idr(cart.items[i].lineTotal),
-                              style: textTheme.bodyMedium?.copyWith(
-                                color: colors.onSurface,
-                              ),
-                            ),
-                          ],
+                                ),
+                            ],
+                          ),
                         ),
-                      ],
-                      if (cart.generalNote != null &&
-                          cart.generalNote!.trim().isNotEmpty) ...[
-                        const Divider(height: KcSpacing.lg),
+                        const SizedBox(width: KcSpacing.sm),
                         Text(
-                          'Catatan pesanan: ${cart.generalNote!.trim()}',
-                          style: textTheme.bodySmall?.copyWith(
-                            color: colors.onSurfaceVariant,
+                          KcFormatters.idr(cart.items[i].lineTotal),
+                          style: textTheme.bodyMedium?.copyWith(
+                            color: colors.onSurface,
                           ),
                         ),
                       ],
-                    ],
-                  ),
-                ),
+                    ),
+                  ],
+                  if (cart.generalNote != null &&
+                      cart.generalNote!.trim().isNotEmpty) ...[
+                    const Divider(height: KcSpacing.lg),
+                    Text(
+                      'Catatan pesanan: ${cart.generalNote!.trim()}',
+                      style: textTheme.bodySmall?.copyWith(
+                        color: colors.onSurfaceVariant,
+                      ),
+                    ),
+                  ],
+                ],
               ),
-              const SizedBox(height: KcSpacing.md),
+              const Divider(height: KcSpacing.lg),
 
               // Pengambilan & Pembayaran (Self-pickup + Tunai)
-              Card(
-                child: Padding(
-                  padding: const EdgeInsets.all(KcSpacing.md),
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.stretch,
+              Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  Row(
                     children: [
-                      Row(
-                        children: [
-                          Icon(
-                            Icons.store_mall_directory_outlined,
-                            color: colors.primary,
-                            semanticLabel: 'Pengambilan',
-                          ),
-                          const SizedBox(width: KcSpacing.sm),
-                          Expanded(
-                            child: Column(
-                              crossAxisAlignment: CrossAxisAlignment.start,
-                              children: [
-                                Text(
-                                  'Ambil langsung di kantin',
-                                  style: textTheme.titleSmall,
-                                ),
-                                if (stall != null && stall.block.isNotEmpty)
-                                  Text(
-                                    stall.block,
-                                    style: textTheme.bodySmall?.copyWith(
-                                      color: colors.onSurfaceVariant,
-                                    ),
-                                  ),
-                              ],
-                            ),
-                          ),
-                        ],
+                      Icon(
+                        Icons.store_mall_directory_outlined,
+                        color: colors.primary,
+                        semanticLabel: 'Pengambilan',
                       ),
-                      const Divider(height: KcSpacing.lg),
-                      Row(
-                        children: [
-                          Icon(
-                            Icons.payments_outlined,
-                            color: colors.primary,
-                            semanticLabel: 'Pembayaran tunai',
-                          ),
-                          const SizedBox(width: KcSpacing.sm),
-                          Expanded(
-                            child: Text(
-                              'Bayar tunai saat mengambil makanan',
+                      const SizedBox(width: KcSpacing.sm),
+                      Expanded(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Text(
+                              'Ambil langsung di kantin',
                               style: textTheme.titleSmall,
                             ),
-                          ),
-                        ],
+                            if (stall != null && stall.block.isNotEmpty)
+                              Text(
+                                stall.block,
+                                style: textTheme.bodySmall?.copyWith(
+                                  color: colors.onSurfaceVariant,
+                                ),
+                              ),
+                          ],
+                        ),
                       ),
                     ],
                   ),
-                ),
+                  const Divider(height: KcSpacing.lg),
+                  Row(
+                    children: [
+                      Icon(
+                        Icons.payments_outlined,
+                        color: colors.primary,
+                        semanticLabel: 'Pembayaran tunai',
+                      ),
+                      const SizedBox(width: KcSpacing.sm),
+                      Expanded(
+                        child: Text(
+                          'Bayar tunai saat mengambil makanan',
+                          style: textTheme.titleSmall,
+                        ),
+                      ),
+                    ],
+                  ),
+                ],
               ),
             ],
           ),

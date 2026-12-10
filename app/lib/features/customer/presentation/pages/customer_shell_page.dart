@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import 'package:go_router/go_router.dart';
+import 'package:kantin_cerdas/core/session/kc_session_epoch.dart';
 import 'package:kantin_cerdas/features/auth/application/auth_photo_providers.dart';
 import 'package:kantin_cerdas/features/auth/application/auth_state.dart';
 import 'package:kantin_cerdas/features/customer/application/customer_controllers.dart';
@@ -31,6 +32,7 @@ class CustomerShellPage extends ConsumerStatefulWidget {
     required this.onOpenSettings,
     required this.onOpenOwnerApplication,
     this.onEnterOwnerArea,
+    this.ordersTabContentKey,
   });
 
   final AuthAccountDto account;
@@ -46,6 +48,7 @@ class CustomerShellPage extends ConsumerStatefulWidget {
   final VoidCallback onOpenSettings;
   final VoidCallback onOpenOwnerApplication;
   final VoidCallback? onEnterOwnerArea;
+  final GlobalKey? ordersTabContentKey;
 
   @override
   ConsumerState<CustomerShellPage> createState() => _CustomerShellPageState();
@@ -59,7 +62,18 @@ class _CustomerShellPageState extends ConsumerState<CustomerShellPage> {
     super.initState();
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (!mounted) return;
-      if (_currentTab == CustomerRootTab.orders) {
+      if (_currentTab == CustomerRootTab.home) {
+        final epoch = ref.read(kcSessionEpochProvider);
+        if (!widget.isLoggingOut &&
+            epoch.isValid(
+              epoch.current,
+              expectedAccountId: widget.account.id,
+            )) {
+          ref
+              .read(customerOrdersControllerProvider.notifier)
+              .ensureActiveLoaded();
+        }
+      } else if (_currentTab == CustomerRootTab.orders) {
         final controller = ref.read(customerOrdersControllerProvider.notifier);
         controller.ensureActiveLoaded();
         controller.ensureHistoryLoaded();
@@ -73,6 +87,12 @@ class _CustomerShellPageState extends ConsumerState<CustomerShellPage> {
 
   void _selectTab(CustomerRootTab tab) =>
       StatefulNavigationShell.of(context).goBranch(tab.index);
+
+  void _showActiveOrders() {
+    final tabs = widget.ordersTabContentKey?.currentContext;
+    if (tabs != null) DefaultTabController.maybeOf(tabs)?.animateTo(0);
+    _selectTab(CustomerRootTab.orders);
+  }
 
   void _openSearchWithQuery(String query) {
     if (query.trim().isNotEmpty) {
@@ -89,9 +109,19 @@ class _CustomerShellPageState extends ConsumerState<CustomerShellPage> {
     final ordersState = ref.watch(customerOrdersControllerProvider);
     final appState = ref.watch(customerOwnerApplicationControllerProvider);
 
+    final epoch = ref.read(kcSessionEpochProvider);
+    final showActiveOrders =
+        !widget.isLoggingOut &&
+        epoch.isValid(epoch.current, expectedAccountId: widget.account.id) &&
+        ordersState.hasLoadedActive &&
+        ordersState.errorMessage == null;
+
     final Widget body = switch (_currentTab) {
       CustomerRootTab.home => CustomerHomePage(
         stalls: homeState.stalls,
+        activeOrders: showActiveOrders ? ordersState.activeOrders : const [],
+        onOpenOrder: widget.onOpenOrder,
+        onViewActiveOrders: _showActiveOrders,
         selectedFilter: homeState.filter,
         cartItemCount: cartState.cart.itemCount,
         isLoading: homeState.isLoading,
@@ -104,16 +134,18 @@ class _CustomerShellPageState extends ConsumerState<CustomerShellPage> {
         onOpenSearch: _openSearchWithQuery,
 
         // Pull to Refresh
-        onRefresh: () => ref
-            .read(customerHomeControllerProvider.notifier)
-            .loadStalls(),
+        onRefresh: () =>
+            ref.read(customerHomeControllerProvider.notifier).loadStalls(),
 
-        onRetry: () => ref
-            .read(customerHomeControllerProvider.notifier)
-            .loadStalls(),
+        onRetry: () =>
+            ref.read(customerHomeControllerProvider.notifier).loadStalls(),
       ),
       CustomerRootTab.search => GlobalSearchPage(
         searchState: searchState,
+        catalogState: homeState,
+        onRetryCatalog: ref
+            .read(customerHomeControllerProvider.notifier)
+            .loadStalls,
         onQueryChanged: (q) => ref
             .read(customerSearchControllerProvider.notifier)
             .searchDebounced(q),
@@ -124,6 +156,7 @@ class _CustomerShellPageState extends ConsumerState<CustomerShellPage> {
         onOpenMenu: widget.onOpenMenu,
       ),
       CustomerRootTab.orders => CustomerOrdersPage(
+        tabContentKey: widget.ordersTabContentKey,
         activeOrders: ordersState.activeOrders,
         historyOrders: ordersState.historyOrders,
         isLoadingActive: ordersState.isLoadingActive,
@@ -132,14 +165,9 @@ class _CustomerShellPageState extends ConsumerState<CustomerShellPage> {
         onOpenOrder: widget.onOpenOrder,
         onBrowseStalls: () => _selectTab(CustomerRootTab.home),
         onRefresh: () async {
-          final ctrl = ref.read(
-            customerOrdersControllerProvider.notifier,
-          );
+          final ctrl = ref.read(customerOrdersControllerProvider.notifier);
 
-          await Future.wait<void>([
-            ctrl.loadActive(),
-            ctrl.loadHistory(),
-          ]);
+          await Future.wait<void>([ctrl.loadActive(), ctrl.loadHistory()]);
         },
       ),
       CustomerRootTab.profile => CustomerProfilePage(

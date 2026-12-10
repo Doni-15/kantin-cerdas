@@ -5,7 +5,7 @@ import 'package:kantin_cerdas/features/customer/application/customer_state.dart'
 import 'package:kantin_cerdas/shared/widgets/kc_empty_state.dart';
 import 'package:kantin_cerdas/shared/widgets/kc_form_field.dart';
 import 'package:kantin_cerdas/shared/widgets/kc_loading_state.dart';
-import 'package:kantin_cerdas/shared/widgets/kc_primary_button.dart';
+import 'package:kantin_cerdas/features/customer/presentation/widgets/customer_primary_button.dart';
 import 'package:kantin_cerdas/shared/widgets/kc_status_text.dart';
 import 'package:kantin_cerdas/theme/kc_theme_exports.dart';
 
@@ -118,79 +118,70 @@ class _OwnerApplicationPageState extends State<OwnerApplicationPage> {
   }) {
     final isOwnerNow = widget.account.role == KcAccountRole.owner;
 
-    return Card(
-      child: Padding(
-        padding: const EdgeInsets.all(KcSpacing.md),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        Wrap(
+          spacing: KcSpacing.sm,
+          runSpacing: KcSpacing.xs,
+          crossAxisAlignment: WrapCrossAlignment.center,
           children: [
-            Row(
-              mainAxisAlignment: MainAxisAlignment.spaceBetween,
-              children: [
-                Text('Status Pengajuan', style: textTheme.titleMedium),
-                KcStatusText(
-                  label: latest.status.label,
-                  tone: latest.status.tone,
-                ),
-              ],
-            ),
-            const SizedBox(height: KcSpacing.md),
-            Text(
-              'Nama rencana kantin: ${latest.plannedStallName}',
-              style: textTheme.bodyMedium,
-            ),
-            const SizedBox(height: 4),
-            Text(
-              'Rencana lokasi usaha: ${latest.plannedLocation}',
-              style: textTheme.bodyMedium,
-            ),
-            const SizedBox(height: 4),
-            Text(
-              'Alasan pengajuan: ${latest.reason}',
-              style: textTheme.bodySmall?.copyWith(
-                color: colors.onSurfaceVariant,
-              ),
-            ),
-            if (latest.status == OwnerApplicationStatus.rejected &&
-                latest.rejectionReason != null &&
-                latest.rejectionReason!.isNotEmpty) ...[
-              const SizedBox(height: KcSpacing.md),
-              Container(
-                padding: const EdgeInsets.all(KcSpacing.sm),
-                decoration: BoxDecoration(
-                  color: colors.errorContainer,
-                  borderRadius: BorderRadius.circular(KcRadius.control),
-                ),
-                child: Text(
-                  'Alasan penolakan: ${latest.rejectionReason}',
-                  style: textTheme.bodyMedium?.copyWith(
-                    color: colors.onErrorContainer,
-                  ),
-                ),
-              ),
-            ],
-            const SizedBox(height: KcSpacing.lg),
-            if (latest.status == OwnerApplicationStatus.pending)
-              Text(
-                'Pengajuan kamu sedang menunggu pemeriksaan Admin. Kamu tetap dapat menggunakan area Customer.',
-                style: textTheme.bodySmall?.copyWith(
-                  color: colors.onSurfaceVariant,
-                ),
-              )
-            else if (latest.status == OwnerApplicationStatus.approved &&
-                isOwnerNow)
-              KcPrimaryButton(
-                label: 'Masuk Area Owner',
-                onPressed: widget.onEnterOwnerArea,
-              )
-            else if (latest.status == OwnerApplicationStatus.rejected)
-              KcPrimaryButton(
-                label: 'Ajukan Kembali',
-                onPressed: () => setState(() => _reapplyMode = true),
-              ),
+            Text('Status Pengajuan', style: textTheme.titleMedium),
+            KcStatusText(label: latest.status.label, tone: latest.status.tone),
           ],
         ),
-      ),
+        const SizedBox(height: KcSpacing.md),
+        Text(
+          'Nama rencana kantin: ${latest.plannedStallName}',
+          style: textTheme.bodyMedium,
+        ),
+        const SizedBox(height: 4),
+        Text(
+          'Rencana lokasi usaha: ${latest.plannedLocation}',
+          style: textTheme.bodyMedium,
+        ),
+        const SizedBox(height: 4),
+        Text(
+          'Alasan pengajuan: ${latest.reason}',
+          style: textTheme.bodySmall?.copyWith(color: colors.onSurfaceVariant),
+        ),
+        if (latest.status == OwnerApplicationStatus.rejected &&
+            latest.rejectionReason != null &&
+            latest.rejectionReason!.isNotEmpty) ...[
+          const SizedBox(height: KcSpacing.md),
+          Container(
+            padding: const EdgeInsets.all(KcSpacing.sm),
+            decoration: BoxDecoration(
+              color: colors.errorContainer,
+              borderRadius: BorderRadius.circular(KcRadius.control),
+            ),
+            child: Text(
+              'Alasan penolakan: ${latest.rejectionReason}',
+              style: textTheme.bodyMedium?.copyWith(
+                color: colors.onErrorContainer,
+              ),
+            ),
+          ),
+        ],
+        const SizedBox(height: KcSpacing.lg),
+        if (latest.status == OwnerApplicationStatus.pending)
+          Text(
+            'Pengajuan kamu sedang menunggu pemeriksaan Admin. Kamu tetap dapat menggunakan area Customer.',
+            style: textTheme.bodySmall?.copyWith(
+              color: colors.onSurfaceVariant,
+            ),
+          )
+        else if (latest.status == OwnerApplicationStatus.approved && isOwnerNow)
+          CustomerPrimaryButton(
+            label: 'Masuk Area Owner',
+            onPressed: widget.onEnterOwnerArea,
+          )
+        else if (latest.status == OwnerApplicationStatus.rejected)
+          CustomerPrimaryButton(
+            label: 'Ajukan Kembali',
+            onPressed: () => setState(() => _reapplyMode = true),
+          ),
+      ],
     );
   }
 
@@ -205,12 +196,7 @@ class _OwnerApplicationPageState extends State<OwnerApplicationPage> {
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
           Text(
-            'Ajukan Menjadi Pemilik Kantin',
-            style: textTheme.titleLarge?.copyWith(color: colors.onSurface),
-          ),
-          const SizedBox(height: KcSpacing.xs),
-          Text(
-            'Pengajuan akan diperiksa oleh Admin. Persetujuan tidak membuat kantin secara otomatis—kamu akan membuat profil kantin setelah disetujui.',
+            'Admin akan meninjau pengajuanmu. Setelah disetujui, kamu dapat membuat profil kantin.',
             style: textTheme.bodyMedium?.copyWith(
               color: colors.onSurfaceVariant,
             ),
@@ -218,36 +204,33 @@ class _OwnerApplicationPageState extends State<OwnerApplicationPage> {
           const SizedBox(height: KcSpacing.md),
 
           // Identitas pemohon read-only dari Auth
-          Card(
-            child: Padding(
-              padding: const EdgeInsets.all(KcSpacing.md),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text(
-                    'Identitas Pemohon',
-                    style: textTheme.labelLarge?.copyWith(
-                      color: colors.onSurfaceVariant,
-                    ),
-                  ),
-                  const SizedBox(height: KcSpacing.xs),
-                  Text(
-                    widget.account.displayName ??
-                        widget.account.suggestedName ??
-                        '-',
-                    style: textTheme.titleSmall,
-                  ),
-                  Text(
-                    widget.account.email,
-                    style: textTheme.bodySmall?.copyWith(
-                      color: colors.onSurfaceVariant,
-                    ),
-                  ),
-                ],
+          Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(
+                'Identitas Pemohon',
+                style: textTheme.labelLarge?.copyWith(
+                  color: colors.onSurfaceVariant,
+                ),
               ),
-            ),
+              const SizedBox(height: KcSpacing.xs),
+              Text(
+                widget.account.displayName ??
+                    widget.account.suggestedName ??
+                    '-',
+                style: textTheme.titleSmall,
+              ),
+              Text(
+                widget.account.email,
+                style: textTheme.bodySmall?.copyWith(
+                  color: colors.onSurfaceVariant,
+                ),
+              ),
+            ],
           ),
           const SizedBox(height: KcSpacing.md),
+
+          const Divider(height: KcSpacing.lg),
 
           // 3 field wajib
           KcFormField(
@@ -303,7 +286,7 @@ class _OwnerApplicationPageState extends State<OwnerApplicationPage> {
           ],
 
           const SizedBox(height: KcSpacing.lg),
-          KcPrimaryButton(
+          CustomerPrimaryButton(
             label: 'Kirim Pengajuan',
             loadingLabel: 'Mengirim...',
             isLoading: widget.applicationState.isSubmitting,

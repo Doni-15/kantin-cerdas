@@ -2,7 +2,7 @@ import 'package:flutter/material.dart';
 
 import 'package:kantin_cerdas/features/customer/application/customer_state.dart';
 import 'package:kantin_cerdas/shared/utils/kc_formatters.dart';
-import 'package:kantin_cerdas/shared/widgets/kc_checkout_action_bar.dart';
+import 'package:kantin_cerdas/features/customer/presentation/widgets/customer_checkout_action_bar.dart';
 import 'package:kantin_cerdas/shared/widgets/kc_confirm_sheet.dart';
 import 'package:kantin_cerdas/shared/widgets/kc_form_field.dart';
 import 'package:kantin_cerdas/shared/widgets/kc_status_text.dart';
@@ -137,7 +137,7 @@ class _MenuDetailPageState extends State<MenuDetailPage> {
             ),
         ],
       ),
-      bottomNavigationBar: KcCheckoutActionBar(
+      bottomNavigationBar: CustomerCheckoutActionBar(
         totalLabel: 'Subtotal ($_quantity item)',
         totalAmount: menu.price * _quantity,
         actionLabel: 'Tambah ke Keranjang',
@@ -155,7 +155,7 @@ class _MenuDetailPageState extends State<MenuDetailPage> {
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
               AspectRatio(
-                aspectRatio: 16 / 9,
+                aspectRatio: widget.photoProvider != null ? 16 / 9 : 4,
                 child: ClipRRect(
                   borderRadius: BorderRadius.circular(KcRadius.card),
                   child: Container(
@@ -167,28 +167,30 @@ class _MenuDetailPageState extends State<MenuDetailPage> {
                             semanticLabel: 'Foto ${menu.name}',
                             errorBuilder: (_, _, _) => Icon(
                               Icons.restaurant_menu_outlined,
-                              size: 48,
+                              size: 32,
                               color: colors.onSurfaceVariant,
                             ),
                           )
                         : Icon(
                             Icons.restaurant_menu_outlined,
-                            size: 48,
+                            size: 32,
                             color: colors.onSurfaceVariant,
-                            semanticLabel: 'Foto menu',
                           ),
                   ),
                 ),
               ),
               const SizedBox(height: KcSpacing.md),
               Wrap(
+                crossAxisAlignment: WrapCrossAlignment.center,
                 spacing: KcSpacing.xs,
                 runSpacing: KcSpacing.xs,
                 children: [
                   if (menu.categoryName.isNotEmpty)
-                    KcStatusText(
-                      label: menu.categoryName,
-                      tone: KcStatusTone.neutral,
+                    Text(
+                      menu.categoryName,
+                      style: textTheme.labelLarge?.copyWith(
+                        color: colors.onSurfaceVariant,
+                      ),
                     ),
                   KcStatusText(
                     label: menu.isAvailable ? 'Tersedia' : 'Habis',
@@ -226,22 +228,24 @@ class _MenuDetailPageState extends State<MenuDetailPage> {
                   ),
                 ),
               ],
-              const SizedBox(height: KcSpacing.lg),
+              const Divider(height: KcSpacing.lg),
 
               // Kontrol jumlah mulai 1 (minus berhenti di 1)
               Row(
                 mainAxisAlignment: MainAxisAlignment.spaceBetween,
                 children: [
-                  Text(
-                    'Jumlah',
-                    style: textTheme.titleMedium?.copyWith(
-                      color: colors.onSurface,
+                  Flexible(
+                    child: Text(
+                      'Jumlah',
+                      style: textTheme.titleMedium?.copyWith(
+                        color: colors.onSurface,
+                      ),
                     ),
                   ),
                   Row(
                     mainAxisSize: MainAxisSize.min,
                     children: [
-                      IconButton.outlined(
+                      IconButton.filledTonal(
                         onPressed: _quantity > 1 && !widget.isSubmitting
                             ? () => setState(() => _quantity--)
                             : null,
@@ -265,7 +269,7 @@ class _MenuDetailPageState extends State<MenuDetailPage> {
                           style: textTheme.titleMedium,
                         ),
                       ),
-                      IconButton.outlined(
+                      IconButton.filledTonal(
                         onPressed: !widget.isSubmitting
                             ? () => setState(() => _quantity++)
                             : null,

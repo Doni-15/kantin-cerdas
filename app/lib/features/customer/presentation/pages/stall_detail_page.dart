@@ -110,14 +110,11 @@ class _StallDetailPageState extends State<StallDetailPage> {
                       child: Row(
                         mainAxisAlignment: MainAxisAlignment.spaceBetween,
                         children: [
-                          Text(
-                            s.dayLabel,
-                            style: textTheme.bodyMedium,
-                          ),
+                          Text(s.dayLabel, style: textTheme.bodyMedium),
                           Text(
                             s.isOpenDay &&
-                                s.openTime != null &&
-                                s.closeTime != null
+                                    s.openTime != null &&
+                                    s.closeTime != null
                                 ? '${s.openTime} - ${s.closeTime}'
                                 : 'Tutup',
                             style: textTheme.bodyMedium?.copyWith(
@@ -139,22 +136,14 @@ class _StallDetailPageState extends State<StallDetailPage> {
   Widget _withRefresh(Widget child) {
     final scrollView = CustomScrollView(
       physics: const AlwaysScrollableScrollPhysics(),
-      slivers: [
-        SliverFillRemaining(
-          hasScrollBody: false,
-          child: child,
-        ),
-      ],
+      slivers: [SliverFillRemaining(hasScrollBody: false, child: child)],
     );
 
     if (widget.onRetry == null) {
       return scrollView;
     }
 
-    return KcRefreshIndicator(
-      onRefresh: widget.onRetry!,
-      child: scrollView,
-    );
+    return KcRefreshIndicator(onRefresh: widget.onRetry!, child: scrollView);
   }
 
   @override
@@ -163,13 +152,19 @@ class _StallDetailPageState extends State<StallDetailPage> {
     final colors = theme.colorScheme;
     final textTheme = theme.textTheme;
     final detail = widget.detail;
-    final effectiveCartCount =
-        widget.cart?.itemCount ?? widget.cartItemCount;
+    final effectiveCartCount = widget.cart?.itemCount ?? widget.cartItemCount;
 
     return Scaffold(
       backgroundColor: colors.surface,
       appBar: AppBar(
-        title: Text(detail?.stall.name ?? 'Detail Kantin'),
+        toolbarHeight: MediaQuery.textScalerOf(context).scale(18) > 24
+            ? 72
+            : null,
+        title: Text(
+          detail?.stall.name ?? 'Detail Kantin',
+          maxLines: 2,
+          overflow: TextOverflow.ellipsis,
+        ),
         actions: [
           IconButton(
             onPressed: widget.onOpenCart,
@@ -180,26 +175,22 @@ class _StallDetailPageState extends State<StallDetailPage> {
             ),
             icon: effectiveCartCount > 0
                 ? Badge.count(
-              count: effectiveCartCount,
-              child: const Icon(
-                Icons.shopping_cart_outlined,
-                semanticLabel: 'Keranjang',
-              ),
-            )
+                    count: effectiveCartCount,
+                    child: const Icon(
+                      Icons.shopping_cart_outlined,
+                      semanticLabel: 'Keranjang',
+                    ),
+                  )
                 : const Icon(
-              Icons.shopping_cart_outlined,
-              semanticLabel: 'Keranjang',
-            ),
+                    Icons.shopping_cart_outlined,
+                    semanticLabel: 'Keranjang',
+                  ),
           ),
         ],
       ),
       body: SafeArea(
         top: false,
-        child: _buildBody(
-          detail: detail,
-          colors: colors,
-          textTheme: textTheme,
-        ),
+        child: _buildBody(detail: detail, colors: colors, textTheme: textTheme),
       ),
     );
   }
@@ -211,9 +202,7 @@ class _StallDetailPageState extends State<StallDetailPage> {
   }) {
     if (widget.isLoading && detail == null) {
       return _withRefresh(
-        const KcLoadingState(
-          message: 'Memuat detail kantin...',
-        ),
+        const KcLoadingState(message: 'Memuat detail kantin...'),
       );
     }
 
@@ -248,15 +237,15 @@ class _StallDetailPageState extends State<StallDetailPage> {
     final filteredMenus = activeMenus.where((menu) {
       final matchesCategory =
           _selectedCategoryName == null ||
-              menu.categoryName.toLowerCase() ==
-                  _selectedCategoryName!.toLowerCase();
+          menu.categoryName.toLowerCase() ==
+              _selectedCategoryName!.toLowerCase();
 
       final q = _menuQuery.trim().toLowerCase();
 
       final matchesQuery =
           q.isEmpty ||
-              menu.name.toLowerCase().contains(q) ||
-              menu.description.toLowerCase().contains(q);
+          menu.name.toLowerCase().contains(q) ||
+          menu.description.toLowerCase().contains(q);
 
       return matchesCategory && matchesQuery;
     }).toList();
@@ -264,10 +253,46 @@ class _StallDetailPageState extends State<StallDetailPage> {
     final categoryNames = detail.categories.isNotEmpty
         ? detail.categories.map((c) => c.name).toList()
         : activeMenus
-        .map((m) => m.categoryName)
-        .where((name) => name.isNotEmpty)
-        .toSet()
-        .toList();
+              .map((m) => m.categoryName)
+              .where((name) => name.isNotEmpty)
+              .toSet()
+              .toList();
+
+    final categoryById = {
+      for (final category in detail.categories) category.id: category.name,
+    };
+    final categoriesByName = <String, List<String>>{};
+    for (final category in detail.categories) {
+      categoriesByName.putIfAbsent(category.name, () => []).add(category.id);
+    }
+    final groups = <({String? id, String? name}), List<CatalogMenuItemDto>>{
+      for (final id in categoryById.keys) (id: id, name: null): [],
+    };
+    for (final menu in filteredMenus) {
+      final ids = categoriesByName[menu.categoryName];
+      final id = menu.categoryId?.isNotEmpty == true
+          ? menu.categoryId
+          : ids?.length == 1
+          ? ids!.single
+          : null;
+      final key = (id: id, name: id == null ? menu.categoryName : null);
+      groups.putIfAbsent(key, () => []).add(menu);
+    }
+    final rows = [
+      for (final group in groups.entries)
+        for (var i = 0; i < group.value.length; i++)
+          (
+            menu: group.value[i],
+            heading: i == 0
+                ? categoryById[group.key.id] ??
+                      group.value
+                          .map((menu) => menu.categoryName)
+                          .where((name) => name.trim().isNotEmpty)
+                          .firstOrNull ??
+                      'Kategori tidak tercantum'
+                : null,
+          ),
+    ];
 
     final sameStallCart =
         widget.cart != null && widget.cart!.stall?.id == stall.id;
@@ -293,9 +318,7 @@ class _StallDetailPageState extends State<StallDetailPage> {
                     padding: const EdgeInsets.only(bottom: 8),
                     child: Text(
                       'Data terakhir · ${widget.errorMessage}',
-                      style: textTheme.bodySmall?.copyWith(
-                        color: colors.error,
-                      ),
+                      style: textTheme.bodySmall?.copyWith(color: colors.error),
                     ),
                   ),
 
@@ -311,21 +334,21 @@ class _StallDetailPageState extends State<StallDetailPage> {
                         color: colors.surfaceContainer,
                         child: widget.stallPhotoProvider != null
                             ? Image(
-                          image: widget.stallPhotoProvider!,
-                          fit: BoxFit.cover,
-                          semanticLabel: 'Foto ${stall.name}',
-                          errorBuilder: (_, _, _) => Icon(
-                            Icons.storefront_outlined,
-                            size: 26,
-                            color: colors.onSurfaceVariant,
-                          ),
-                        )
+                                image: widget.stallPhotoProvider!,
+                                fit: BoxFit.cover,
+                                semanticLabel: 'Foto ${stall.name}',
+                                errorBuilder: (_, _, _) => Icon(
+                                  Icons.storefront_outlined,
+                                  size: 26,
+                                  color: colors.onSurfaceVariant,
+                                ),
+                              )
                             : Icon(
-                          Icons.storefront_outlined,
-                          size: 26,
-                          color: colors.onSurfaceVariant,
-                          semanticLabel: 'Foto kantin',
-                        ),
+                                Icons.storefront_outlined,
+                                size: 26,
+                                color: colors.onSurfaceVariant,
+                                semanticLabel: 'Foto kantin',
+                              ),
                       ),
                     ),
                     const SizedBox(width: KcSpacing.sm),
@@ -337,8 +360,6 @@ class _StallDetailPageState extends State<StallDetailPage> {
                           if (stall.block.isNotEmpty) ...[
                             Text(
                               stall.block,
-                              maxLines: 1,
-                              overflow: TextOverflow.ellipsis,
                               style: textTheme.bodyMedium?.copyWith(
                                 color: colors.onSurfaceVariant,
                               ),
@@ -361,14 +382,15 @@ class _StallDetailPageState extends State<StallDetailPage> {
                                     _showScheduleSheet(detail.schedules),
                                 style: TextButton.styleFrom(
                                   alignment: Alignment.centerLeft,
-                                  minimumSize: const Size(0, 32),
+                                  minimumSize: const Size(
+                                    0,
+                                    KcSizes.minimumTouchTarget,
+                                  ),
                                   padding: const EdgeInsets.symmetric(
                                     horizontal: 2,
                                     vertical: 2,
                                   ),
-                                  visualDensity: VisualDensity.compact,
-                                  tapTargetSize:
-                                  MaterialTapTargetSize.padded,
+                                  tapTargetSize: MaterialTapTargetSize.padded,
                                 ),
                                 child: const Text('Lihat jadwal'),
                               ),
@@ -385,8 +407,6 @@ class _StallDetailPageState extends State<StallDetailPage> {
                   const SizedBox(height: KcSpacing.xs),
                   Text(
                     stall.description,
-                    maxLines: 3,
-                    overflow: TextOverflow.ellipsis,
                     style: textTheme.bodySmall?.copyWith(
                       color: colors.onSurfaceVariant,
                     ),
@@ -400,9 +420,7 @@ class _StallDetailPageState extends State<StallDetailPage> {
                     padding: const EdgeInsets.all(KcSpacing.sm),
                     decoration: BoxDecoration(
                       color: colors.errorContainer,
-                      borderRadius: BorderRadius.circular(
-                        KcRadius.control,
-                      ),
+                      borderRadius: BorderRadius.circular(KcRadius.control),
                     ),
                     child: Text(
                       'Kantin sementara tidak menerima pesanan',
@@ -417,9 +435,7 @@ class _StallDetailPageState extends State<StallDetailPage> {
                     padding: const EdgeInsets.all(KcSpacing.sm),
                     decoration: BoxDecoration(
                       color: colors.surfaceContainer,
-                      borderRadius: BorderRadius.circular(
-                        KcRadius.control,
-                      ),
+                      borderRadius: BorderRadius.circular(KcRadius.control),
                     ),
                     child: Text(
                       'Kantin sedang tutup. Kamu tetap dapat melihat daftar menu.',
@@ -435,7 +451,7 @@ class _StallDetailPageState extends State<StallDetailPage> {
                 // Heading Daftar Menu dan pencarian lokal.
                 Text(
                   'Daftar Menu',
-                  style: textTheme.titleMedium?.copyWith(
+                  style: textTheme.titleLarge?.copyWith(
                     color: colors.onSurface,
                   ),
                 ),
@@ -501,11 +517,10 @@ class _StallDetailPageState extends State<StallDetailPage> {
               KcSpacing.lg,
             ),
             sliver: SliverList.separated(
-              itemCount: filteredMenus.length,
-              separatorBuilder: (_, _) =>
-              const SizedBox(height: KcSpacing.sm),
+              itemCount: rows.length,
+              separatorBuilder: (_, _) => const SizedBox(height: KcSpacing.xs),
               itemBuilder: (context, index) {
-                final menu = filteredMenus[index];
+                final (:menu, :heading) = rows[index];
 
                 final cartQty = sameStallCart
                     ? widget.cart!.quantityForMenu(menu.id)
@@ -513,21 +528,36 @@ class _StallDetailPageState extends State<StallDetailPage> {
 
                 final itemMutating =
                     widget.mutatingMenuIds.contains(menu.id) ||
-                        (widget.isCartMutating &&
-                            widget.mutatingMenuIds.isEmpty);
+                    (widget.isCartMutating && widget.mutatingMenuIds.isEmpty);
 
-                return CompactMenuCard(
-                  menu: menu,
-                  canOrder: stall.canAcceptOrders,
-                  cartQuantity: cartQty,
-                  isMutating: itemMutating,
-                  onTap: () => widget.onOpenMenu(menu),
-                  onAddPressed: () => widget.onAddMenu(menu),
-                  onIncrementPressed: () =>
-                      (widget.onIncrementMenu ?? widget.onAddMenu)(menu),
-                  onDecrementPressed: widget.onDecrementMenu != null
-                      ? () => widget.onDecrementMenu!(menu)
-                      : null,
+                return Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    if (heading != null)
+                      Padding(
+                        padding: EdgeInsets.only(
+                          top: index == 0 ? KcSpacing.xs : KcSpacing.md,
+                          bottom: KcSpacing.xs,
+                        ),
+                        child: Semantics(
+                          header: true,
+                          child: Text(heading, style: textTheme.titleMedium),
+                        ),
+                      ),
+                    CompactMenuCard(
+                      menu: menu,
+                      canOrder: stall.canAcceptOrders,
+                      cartQuantity: cartQty,
+                      isMutating: itemMutating,
+                      onTap: () => widget.onOpenMenu(menu),
+                      onAddPressed: () => widget.onAddMenu(menu),
+                      onIncrementPressed: () =>
+                          (widget.onIncrementMenu ?? widget.onAddMenu)(menu),
+                      onDecrementPressed: widget.onDecrementMenu != null
+                          ? () => widget.onDecrementMenu!(menu)
+                          : null,
+                    ),
+                  ],
                 );
               },
             ),
@@ -539,9 +569,6 @@ class _StallDetailPageState extends State<StallDetailPage> {
       return scrollView;
     }
 
-    return KcRefreshIndicator(
-      onRefresh: widget.onRetry!,
-      child: scrollView,
-    );
+    return KcRefreshIndicator(onRefresh: widget.onRetry!, child: scrollView);
   }
 }

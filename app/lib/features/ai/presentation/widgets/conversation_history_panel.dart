@@ -141,32 +141,10 @@ class _ConversationHistoryPanelState extends State<ConversationHistoryPanel> {
               ),
               child: Row(
                 children: [
-                  Icon(
-                    Icons.smart_toy_rounded,
-                    color: colors.primary,
-                    size: 24,
-                  ),
-                  const SizedBox(width: KcSpacing.xs),
                   Expanded(
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      mainAxisSize: MainAxisSize.min,
-                      children: [
-                        Text(
-                          'Bow Wow',
-                          style: textTheme.titleMedium,
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                        ),
-                        Text(
-                          'Riwayat Percakapan',
-                          style: textTheme.bodySmall?.copyWith(
-                            color: colors.onSurfaceVariant,
-                          ),
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                        ),
-                      ],
+                    child: Text(
+                      'Riwayat Percakapan',
+                      style: textTheme.titleMedium,
                     ),
                   ),
                   if (widget.onClose != null)
@@ -425,7 +403,7 @@ class _ConversationItemTile extends StatelessWidget {
                   Expanded(
                     child: Text(
                       conversation.displayTitle,
-                      maxLines: 1,
+                      maxLines: 2,
                       overflow: TextOverflow.ellipsis,
                       style: textTheme.bodyMedium?.copyWith(
                         color: isActive
@@ -566,7 +544,9 @@ class _RenameConversationDialogState extends State<RenameConversationDialog> {
 
   @override
   Widget build(BuildContext context) {
-    final codePoints = normalizeConversationTitle(_controller.text).runes.length;
+    final codePoints = normalizeConversationTitle(
+      _controller.text,
+    ).runes.length;
     return AlertDialog(
       title: const Text('Ganti judul percakapan'),
       content: Column(
@@ -588,7 +568,8 @@ class _RenameConversationDialogState extends State<RenameConversationDialog> {
               labelText: 'Judul percakapan',
               hintText: 'Contoh: Rekomendasi makan siang',
               errorText: _errorText,
-              helperText: '$codePoints / $kcAiMaxConversationTitleLength karakter',
+              helperText:
+                  '$codePoints / $kcAiMaxConversationTitleLength karakter',
             ),
           ),
         ],

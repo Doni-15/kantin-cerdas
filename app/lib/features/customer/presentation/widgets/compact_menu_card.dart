@@ -47,6 +47,12 @@ class CompactMenuCard extends StatelessWidget {
     final canIncrement = menu.isAvailable && canOrder && !isMutating;
 
     return Card(
+      margin: EdgeInsets.zero,
+      elevation: 0,
+      color: colors.surfaceContainerLow,
+      shape: RoundedRectangleBorder(
+        borderRadius: BorderRadius.circular(KcRadius.control),
+      ),
       clipBehavior: Clip.antiAlias,
       child: InkWell(
         onTap: onTap,
@@ -69,13 +75,11 @@ class CompactMenuCard extends StatelessWidget {
                           errorBuilder: (_, _, _) => Icon(
                             Icons.restaurant_menu_outlined,
                             color: colors.onSurfaceVariant,
-                            semanticLabel: 'Foto menu',
                           ),
                         )
                       : Icon(
                           Icons.restaurant_menu_outlined,
                           color: colors.onSurfaceVariant,
-                          semanticLabel: 'Foto menu',
                         ),
                 ),
               ),
@@ -87,8 +91,6 @@ class CompactMenuCard extends StatelessWidget {
                   children: [
                     Text(
                       menu.name,
-                      maxLines: 2,
-                      overflow: TextOverflow.ellipsis,
                       style: textTheme.titleMedium?.copyWith(
                         color: menu.isAvailable
                             ? colors.onSurface
@@ -152,7 +154,7 @@ class CompactMenuCard extends StatelessWidget {
                             KcFormatters.idr(menu.price),
                             style: textTheme.titleSmall?.copyWith(
                               color: menu.isAvailable
-                                  ? colors.onSurface
+                                  ? colors.primary
                                   : colors.onSurfaceVariant,
                             ),
                           ),
@@ -211,7 +213,7 @@ class _InlineQuantityControl extends StatelessWidget {
       return OutlinedButton(
         onPressed: enabled ? onAddPressed : null,
         style: OutlinedButton.styleFrom(
-          minimumSize: const Size(0, 36),
+          minimumSize: const Size(0, KcSizes.minimumTouchTarget),
           padding: const EdgeInsets.symmetric(
             horizontal: KcSpacing.md,
             vertical: KcSpacing.xs / 2,
@@ -240,7 +242,6 @@ class _InlineQuantityControl extends StatelessWidget {
         decoration: BoxDecoration(
           color: colors.primaryContainer,
           borderRadius: BorderRadius.circular(KcRadius.control),
-          border: Border.all(color: colors.primary.withValues(alpha: 0.35)),
         ),
         child: Row(
           mainAxisSize: MainAxisSize.min,
@@ -255,7 +256,7 @@ class _InlineQuantityControl extends StatelessWidget {
                 disabledForegroundColor: colors.onSurface.withValues(
                   alpha: 0.38,
                 ),
-                minimumSize: const Size(36, 36),
+                minimumSize: const Size.square(KcSizes.minimumTouchTarget),
                 padding: EdgeInsets.zero,
                 tapTargetSize: MaterialTapTargetSize.padded,
               ),
@@ -291,7 +292,7 @@ class _InlineQuantityControl extends StatelessWidget {
                 disabledForegroundColor: colors.onSurface.withValues(
                   alpha: 0.38,
                 ),
-                minimumSize: const Size(36, 36),
+                minimumSize: const Size.square(KcSizes.minimumTouchTarget),
                 padding: EdgeInsets.zero,
                 tapTargetSize: MaterialTapTargetSize.padded,
               ),
