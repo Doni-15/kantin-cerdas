@@ -1,3 +1,5 @@
+import 'dart:math' as math;
+
 import 'package:flutter/material.dart';
 
 import 'package:kantin_cerdas/theme/kc_theme_exports.dart';
@@ -40,6 +42,11 @@ class CustomerRootScaffold extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final colors = Theme.of(context).colorScheme;
+    final labelHeight = MediaQuery.textScalerOf(context).scale(16);
+    final labelsBelowNotch =
+        labelHeight > 20 && MediaQuery.sizeOf(context).width <= 440;
+    // The center-docked button and its notch extend this far into the bar.
+    const dockDepth = 34.0;
 
     return Scaffold(
       backgroundColor: colors.surface,
@@ -53,49 +60,50 @@ class CustomerRootScaffold extends StatelessWidget {
           onPressed: onOpenAssistant,
           tooltip: 'Bow Wow',
           shape: const CircleBorder(),
+          elevation: 0,
+          focusElevation: 0,
+          hoverElevation: 0,
+          highlightElevation: 0,
+          backgroundColor: colors.primary,
+          foregroundColor: colors.onPrimary,
           child: const Icon(Icons.smart_toy_rounded, semanticLabel: 'Bow Wow'),
         ),
       ),
       bottomNavigationBar: BottomAppBar(
-        color: colors.surfaceContainerLow,
-        surfaceTintColor: colors.surfaceContainerLow,
+        color: colors.surfaceContainer,
+        surfaceTintColor: Colors.transparent,
+        elevation: 0,
         shape: const CircularNotchedRectangle(),
         notchMargin: 6,
-        padding: const EdgeInsets.symmetric(horizontal: KcSpacing.xs),
-        child: SizedBox(
-          height: 64,
+        padding: labelsBelowNotch
+            ? EdgeInsets.zero
+            : const EdgeInsets.symmetric(horizontal: KcSpacing.xs),
+        height: labelsBelowNotch
+            ? labelHeight + 24 + dockDepth
+            : math.max(64, labelHeight * 2 + 24),
+        child: Padding(
+          padding: EdgeInsets.only(top: labelsBelowNotch ? dockDepth : 0),
           child: Row(
             children: [
-              Expanded(
-                child: _NavTabButton(
-                  tab: CustomerRootTab.home,
-                  selected: currentTab == CustomerRootTab.home,
-                  onTap: () => onSelectTab(CustomerRootTab.home),
+              for (final tab in CustomerRootTab.values) ...[
+                if (!labelsBelowNotch && tab == CustomerRootTab.orders)
+                  const SizedBox(width: 64),
+                Expanded(
+                  flex: labelsBelowNotch
+                      ? switch (tab) {
+                          CustomerRootTab.home || CustomerRootTab.orders => 62,
+                          CustomerRootTab.search ||
+                          CustomerRootTab.profile => 38,
+                        }
+                      : 1,
+                  child: _NavTabButton(
+                    tab: tab,
+                    selected: currentTab == tab,
+                    maxLabelLines: labelsBelowNotch ? 1 : 2,
+                    onTap: () => onSelectTab(tab),
+                  ),
                 ),
-              ),
-              Expanded(
-                child: _NavTabButton(
-                  tab: CustomerRootTab.search,
-                  selected: currentTab == CustomerRootTab.search,
-                  onTap: () => onSelectTab(CustomerRootTab.search),
-                ),
-              ),
-              // Ruang simetris di tengah untuk notch FAB robot (~56dp).
-              const SizedBox(width: 64),
-              Expanded(
-                child: _NavTabButton(
-                  tab: CustomerRootTab.orders,
-                  selected: currentTab == CustomerRootTab.orders,
-                  onTap: () => onSelectTab(CustomerRootTab.orders),
-                ),
-              ),
-              Expanded(
-                child: _NavTabButton(
-                  tab: CustomerRootTab.profile,
-                  selected: currentTab == CustomerRootTab.profile,
-                  onTap: () => onSelectTab(CustomerRootTab.profile),
-                ),
-              ),
+              ],
             ],
           ),
         ),
@@ -108,11 +116,13 @@ class _NavTabButton extends StatelessWidget {
   const _NavTabButton({
     required this.tab,
     required this.selected,
+    required this.maxLabelLines,
     required this.onTap,
   });
 
   final CustomerRootTab tab;
   final bool selected;
+  final int maxLabelLines;
   final VoidCallback onTap;
 
   @override
@@ -121,6 +131,7 @@ class _NavTabButton extends StatelessWidget {
     final colors = theme.colorScheme;
     final textTheme = theme.textTheme;
     final fg = selected ? colors.primary : colors.onSurfaceVariant;
+    final lineHeight = MediaQuery.textScalerOf(context).scale(16);
 
     return Semantics(
       button: true,
@@ -134,21 +145,31 @@ class _NavTabButton extends StatelessWidget {
             minWidth: KcSizes.minimumTouchTarget,
             minHeight: KcSizes.minimumTouchTarget,
           ),
-          child: Column(
-            mainAxisAlignment: MainAxisAlignment.center,
-            children: [
-              Icon(selected ? tab.activeIcon : tab.icon, color: fg, size: 22),
-              const SizedBox(height: 2),
-              Text(
-                tab.label,
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
-                style: textTheme.labelMedium?.copyWith(
-                  color: fg,
-                  fontWeight: selected ? FontWeight.w600 : FontWeight.w500,
+          child: Tooltip(
+            message: tab.label,
+            excludeFromSemantics: true,
+            child: Column(
+              mainAxisAlignment: MainAxisAlignment.center,
+              children: [
+                Icon(selected ? tab.activeIcon : tab.icon, color: fg, size: 22),
+                const SizedBox(height: 2),
+                SizedBox(
+                  height: lineHeight > 16
+                      ? lineHeight * maxLabelLines
+                      : lineHeight,
+                  child: Text(
+                    tab.label,
+                    maxLines: maxLabelLines,
+                    textAlign: TextAlign.center,
+                    overflow: TextOverflow.ellipsis,
+                    style: textTheme.labelMedium?.copyWith(
+                      color: fg,
+                      fontWeight: selected ? FontWeight.w600 : FontWeight.w500,
+                    ),
+                  ),
                 ),
-              ),
-            ],
+              ],
+            ),
           ),
         ),
       ),

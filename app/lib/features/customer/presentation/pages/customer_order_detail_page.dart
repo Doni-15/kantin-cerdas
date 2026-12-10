@@ -59,21 +59,19 @@ class CustomerOrderDetailPage extends StatelessWidget {
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
               // Nomor pesanan + status utama
-              Row(
-                mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                crossAxisAlignment: CrossAxisAlignment.center,
-                children: [
-                  Expanded(
-                    child: Text(
-                      'Pesanan #${summary.orderNumber}',
-                      style: textTheme.titleLarge?.copyWith(
-                        color: colors.onSurface,
-                      ),
-                    ),
-                  ),
-                  const SizedBox(width: KcSpacing.xs),
-                  KcStatusText(label: status.label, tone: status.statusTone),
-                ],
+              Text(
+                'Pesanan #${summary.orderNumber}',
+                style: textTheme.headlineLarge?.copyWith(
+                  color: colors.onSurface,
+                ),
+              ),
+              const SizedBox(height: KcSpacing.xs),
+              Align(
+                alignment: Alignment.centerLeft,
+                child: KcStatusText(
+                  label: status.label,
+                  tone: status.statusTone,
+                ),
               ),
               const SizedBox(height: KcSpacing.xs),
               Text(
@@ -131,58 +129,53 @@ class CustomerOrderDetailPage extends StatelessWidget {
                   ),
                 ),
                 const SizedBox(height: KcSpacing.sm),
-                Card(
-                  child: Padding(
-                    padding: const EdgeInsets.all(KcSpacing.md),
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.stretch,
-                      children: [
-                        for (var i = 0; i < order.events.length; i++) ...[
-                          if (i > 0) const Divider(height: KcSpacing.md),
-                          Row(
-                            crossAxisAlignment: CrossAxisAlignment.start,
-                            children: [
-                              Icon(
-                                Icons.fiber_manual_record_rounded,
-                                size: 12,
-                                color: i == order.events.length - 1
-                                    ? colors.primary
-                                    : colors.onSurfaceVariant,
-                              ),
-                              const SizedBox(width: KcSpacing.sm),
-                              Expanded(
-                                child: Column(
-                                  crossAxisAlignment: CrossAxisAlignment.start,
-                                  children: [
-                                    Text(
-                                      order.events[i].toStatus.label,
-                                      style: textTheme.titleSmall,
-                                    ),
-                                    Text(
-                                      KcFormatters.wibDateTime(
-                                        order.events[i].createdAt,
-                                      ),
-                                      style: textTheme.bodySmall?.copyWith(
-                                        color: colors.onSurfaceVariant,
-                                      ),
-                                    ),
-                                    if (order.events[i].reason != null &&
-                                        order.events[i].reason!.isNotEmpty)
-                                      Text(
-                                        order.events[i].reason!,
-                                        style: textTheme.bodySmall?.copyWith(
-                                          color: colors.onSurfaceVariant,
-                                        ),
-                                      ),
-                                  ],
+                Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    for (var i = 0; i < order.events.length; i++) ...[
+                      if (i > 0) const SizedBox(height: KcSpacing.sm),
+                      Row(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Icon(
+                            Icons.fiber_manual_record_rounded,
+                            size: 12,
+                            color: i == order.events.length - 1
+                                ? colors.primary
+                                : colors.onSurfaceVariant,
+                          ),
+                          const SizedBox(width: KcSpacing.sm),
+                          Expanded(
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                Text(
+                                  order.events[i].toStatus.label,
+                                  style: textTheme.titleSmall,
                                 ),
-                              ),
-                            ],
+                                Text(
+                                  KcFormatters.wibDateTime(
+                                    order.events[i].createdAt,
+                                  ),
+                                  style: textTheme.bodySmall?.copyWith(
+                                    color: colors.onSurfaceVariant,
+                                  ),
+                                ),
+                                if (order.events[i].reason != null &&
+                                    order.events[i].reason!.isNotEmpty)
+                                  Text(
+                                    order.events[i].reason!,
+                                    style: textTheme.bodySmall?.copyWith(
+                                      color: colors.onSurfaceVariant,
+                                    ),
+                                  ),
+                              ],
+                            ),
                           ),
                         ],
-                      ],
-                    ),
-                  ),
+                      ),
+                    ],
+                  ],
                 ),
               ],
 
@@ -193,94 +186,95 @@ class CustomerOrderDetailPage extends StatelessWidget {
                 style: textTheme.titleMedium?.copyWith(color: colors.onSurface),
               ),
               const SizedBox(height: KcSpacing.sm),
-              Card(
-                child: Padding(
-                  padding: const EdgeInsets.all(KcSpacing.md),
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.stretch,
-                    children: [
-                      Text(summary.stallName, style: textTheme.titleSmall),
-                      if (summary.stallBlock.isNotEmpty)
-                        Text(
-                          summary.stallBlock,
-                          style: textTheme.bodySmall?.copyWith(
-                            color: colors.onSurfaceVariant,
-                          ),
-                        ),
-                      const Divider(height: KcSpacing.lg),
-                      for (var i = 0; i < order.items.length; i++) ...[
-                        if (i > 0) const SizedBox(height: KcSpacing.xs),
-                        Row(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            Expanded(
-                              child: Column(
-                                crossAxisAlignment: CrossAxisAlignment.start,
-                                children: [
-                                  Text(
-                                    '${order.items[i].quantity}x ${order.items[i].menuName}',
-                                    style: textTheme.bodyMedium,
-                                  ),
-                                  if (order.items[i].itemNote != null &&
-                                      order.items[i].itemNote!.isNotEmpty)
-                                    Text(
-                                      'Catatan: ${order.items[i].itemNote}',
-                                      style: textTheme.bodySmall?.copyWith(
-                                        color: colors.onSurfaceVariant,
-                                      ),
-                                    ),
-                                ],
-                              ),
-                            ),
-                            Text(
-                              KcFormatters.idr(order.items[i].lineTotal),
-                              style: textTheme.bodyMedium,
-                            ),
-                          ],
-                        ),
-                      ],
-                      if (summary.generalNote != null &&
-                          summary.generalNote!.trim().isNotEmpty) ...[
-                        const Divider(height: KcSpacing.lg),
-                        Text(
-                          'Catatan pesanan: ${summary.generalNote!.trim()}',
-                          style: textTheme.bodySmall?.copyWith(
-                            color: colors.onSurfaceVariant,
-                          ),
-                        ),
-                      ],
-                      const Divider(height: KcSpacing.lg),
-                      Row(
-                        mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                        children: [
-                          Text('Total', style: textTheme.titleMedium),
-                          Text(
-                            KcFormatters.idr(summary.totalAmount),
-                            style: textTheme.titleMedium,
-                          ),
-                        ],
+              Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  Text(summary.stallName, style: textTheme.titleSmall),
+                  if (summary.stallBlock.isNotEmpty)
+                    Text(
+                      summary.stallBlock,
+                      style: textTheme.bodySmall?.copyWith(
+                        color: colors.onSurfaceVariant,
                       ),
-                      const SizedBox(height: KcSpacing.xs),
-                      Row(
-                        mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                        children: [
-                          Text(
-                            'Pembayaran tunai',
-                            style: textTheme.bodySmall?.copyWith(
-                              color: colors.onSurfaceVariant,
-                            ),
+                    ),
+                  const Divider(height: KcSpacing.lg),
+                  for (var i = 0; i < order.items.length; i++) ...[
+                    if (i > 0) const SizedBox(height: KcSpacing.xs),
+                    Row(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Expanded(
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Text(
+                                '${order.items[i].quantity}x ${order.items[i].menuName}',
+                                style: textTheme.bodyMedium,
+                              ),
+                              if (order.items[i].itemNote != null &&
+                                  order.items[i].itemNote!.isNotEmpty)
+                                Text(
+                                  'Catatan: ${order.items[i].itemNote}',
+                                  style: textTheme.bodySmall?.copyWith(
+                                    color: colors.onSurfaceVariant,
+                                  ),
+                                ),
+                            ],
                           ),
-                          KcStatusText(
-                            label: payment.label,
-                            tone: payment == KcPaymentStatus.lunas
-                                ? KcStatusTone.success
-                                : KcStatusTone.neutral,
-                          ),
-                        ],
+                        ),
+                        const SizedBox(width: KcSpacing.sm),
+                        Text(
+                          KcFormatters.idr(order.items[i].lineTotal),
+                          style: textTheme.bodyMedium,
+                        ),
+                      ],
+                    ),
+                  ],
+                  if (summary.generalNote != null &&
+                      summary.generalNote!.trim().isNotEmpty) ...[
+                    const Divider(height: KcSpacing.lg),
+                    Text(
+                      'Catatan pesanan: ${summary.generalNote!.trim()}',
+                      style: textTheme.bodySmall?.copyWith(
+                        color: colors.onSurfaceVariant,
+                      ),
+                    ),
+                  ],
+                  const Divider(height: KcSpacing.lg),
+                  Wrap(
+                    alignment: WrapAlignment.spaceBetween,
+                    spacing: KcSpacing.sm,
+                    runSpacing: KcSpacing.xs,
+                    children: [
+                      Text('Total', style: textTheme.titleMedium),
+                      Text(
+                        KcFormatters.idr(summary.totalAmount),
+                        style: textTheme.titleMedium,
                       ),
                     ],
                   ),
-                ),
+                  const SizedBox(height: KcSpacing.xs),
+                  Wrap(
+                    alignment: WrapAlignment.spaceBetween,
+                    spacing: KcSpacing.sm,
+                    runSpacing: KcSpacing.xs,
+                    crossAxisAlignment: WrapCrossAlignment.center,
+                    children: [
+                      Text(
+                        'Pembayaran tunai',
+                        style: textTheme.bodySmall?.copyWith(
+                          color: colors.onSurfaceVariant,
+                        ),
+                      ),
+                      KcStatusText(
+                        label: payment.label,
+                        tone: payment == KcPaymentStatus.lunas
+                            ? KcStatusTone.success
+                            : KcStatusTone.neutral,
+                      ),
+                    ],
+                  ),
+                ],
               ),
 
               if (summary.canCustomerCancel && onCancelOrder != null) ...[

@@ -1,18 +1,17 @@
 import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:kantin_cerdas/features/owner/application/owner_state.dart';
-import 'package:kantin_cerdas/shared/utils/kc_formatters.dart';
+import 'package:kantin_cerdas/features/owner/presentation/widgets/owner_presentation_helpers.dart';
 import 'package:kantin_cerdas/shared/widgets/kc_empty_state.dart';
 import 'package:kantin_cerdas/shared/widgets/kc_loading_state.dart';
 import 'package:kantin_cerdas/shared/widgets/kc_refresh_indicator.dart';
-import 'package:kantin_cerdas/shared/widgets/kc_status_text.dart';
 import 'package:kantin_cerdas/theme/kc_theme_exports.dart';
 
 /// UI-OWNER-005 — Daftar Pesanan Owner.
 ///
-/// Dua tab utama (`Aktif` dan `Riwayat`), pintasan `Cari / Pindai`,
-/// filter status ringkas pada tab `Aktif`, serta daftar baris bersih
-/// (tanpa deretan tombol aksi di tiap baris).
+/// Daftar transaksi datar (surface-first) untuk pemindaian cepat berulang:
+/// tab `Aktif` & `Riwayat`, pintasan `Cari / Pindai`, filter status ringkas,
+/// dan baris pesanan ber-divider tipis tanpa kotak pembungkus luar.
 class OwnerOrdersPage extends StatefulWidget {
   const OwnerOrdersPage({
     super.key,
@@ -63,34 +62,33 @@ class _OwnerOrdersPageState extends State<OwnerOrdersPage>
           Padding(
             padding: const EdgeInsets.fromLTRB(
               KcSpacing.pageHorizontal,
-              KcSpacing.md,
-              KcSpacing.pageHorizontal,
+              KcSpacing.sm,
               KcSpacing.xs,
+              4,
             ),
-            child: Row(
-              children: [
-                Expanded(
-                  child: Text(
-                    'Pesanan',
-                    style: textTheme.headlineLarge?.copyWith(
-                      color: colors.onSurface,
-                    ),
-                  ),
+            child: OwnerAdaptiveHeaderPair(
+              wrapBelowWidth: 270,
+              wrapAboveTextScale: 1.5,
+              crossAxisAlignment: CrossAxisAlignment.center,
+              leading: Text(
+                'Pesanan',
+                style: textTheme.headlineLarge?.copyWith(
+                  color: colors.onSurface,
                 ),
-                ConstrainedBox(
-                  constraints: const BoxConstraints(
-                    minHeight: KcSizes.minimumTouchTarget,
+              ),
+              trailing: TextButton.icon(
+                onPressed: widget.onOpenScan,
+                style: TextButton.styleFrom(
+                  minimumSize: const Size(
+                    KcSizes.minimumTouchTarget,
+                    KcSizes.minimumTouchTarget,
                   ),
-                  child: OutlinedButton.icon(
-                    onPressed: widget.onOpenScan,
-                    icon: const Icon(
-                      Icons.qr_code_scanner_rounded,
-                      size: 18,
-                    ),
-                    label: const Text('Cari / Pindai'),
-                  ),
+                  foregroundColor: colors.primary,
+                  padding: const EdgeInsets.symmetric(horizontal: KcSpacing.sm),
                 ),
-              ],
+                icon: const Icon(Icons.qr_code_scanner_rounded, size: 18),
+                label: const Text('Cari / Pindai'),
+              ),
             ),
           ),
           TabBar(
@@ -98,6 +96,7 @@ class _OwnerOrdersPageState extends State<OwnerOrdersPage>
             labelColor: colors.primary,
             unselectedLabelColor: colors.onSurfaceVariant,
             indicatorColor: colors.primary,
+            dividerColor: colors.outlineVariant.withValues(alpha: 0.72),
             tabs: const [
               Tab(text: 'Aktif'),
               Tab(text: 'Riwayat'),
@@ -149,7 +148,9 @@ class _ActiveOrdersTab extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final colors = Theme.of(context).colorScheme;
     final items = ordersState.filteredActiveOrders;
+    final hasCached = ordersState.activeOrders.isNotEmpty;
 
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -158,9 +159,9 @@ class _ActiveOrdersTab extends StatelessWidget {
           scrollDirection: Axis.horizontal,
           padding: const EdgeInsets.fromLTRB(
             KcSpacing.pageHorizontal,
-            KcSpacing.sm,
+            10,
             KcSpacing.pageHorizontal,
-            KcSpacing.xs,
+            10,
           ),
           child: Row(
             children: [
@@ -169,26 +170,34 @@ class _ActiveOrdersTab extends StatelessWidget {
                 ChoiceChip(
                   label: Text(_filters[i]?.label ?? 'Semua'),
                   selected: ordersState.statusFilter == _filters[i],
+                  showCheckmark: false,
+                  materialTapTargetSize: MaterialTapTargetSize.padded,
+                  shape: RoundedRectangleBorder(
+                    borderRadius: BorderRadius.circular(KcRadius.small),
+                  ),
+                  side: BorderSide(
+                    color: ordersState.statusFilter == _filters[i]
+                        ? colors.primary.withValues(alpha: 0.4)
+                        : colors.outlineVariant.withValues(alpha: 0.8),
+                  ),
                   onSelected: (_) => onSelectFilter(_filters[i]),
                 ),
               ],
             ],
           ),
         ),
+        const OwnerHairlineDivider(),
         Expanded(
           child: _OrderListBody(
             items: items,
-            isLoading:
-            ordersState.isLoadingActive &&
-                ordersState.activeOrders.isEmpty,
-            errorMessage: ordersState.activeOrders.isEmpty
-                ? ordersState.errorMessage
-                : null,
+            isLoading: ordersState.isLoadingActive && !hasCached,
+            emptyErrorMessage: !hasCached ? ordersState.errorMessage : null,
+            inlineErrorMessage: hasCached ? ordersState.errorMessage : null,
             emptyTitle: ordersState.statusFilter == null
                 ? 'Belum ada pesanan aktif'
                 : 'Tidak ada pesanan ${ordersState.statusFilter!.label}',
             emptyDescription:
-            'Pesanan masuk yang perlu ditangani akan tampil di sini.',
+                'Pesanan masuk yang perlu ditangani akan tampil di sini.',
             onOpenOrderDetail: onOpenOrderDetail,
             onRetry: onRefresh,
           ),
@@ -211,17 +220,16 @@ class _HistoryOrdersTab extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final hasCached = ordersState.historyOrders.isNotEmpty;
+
     return _OrderListBody(
       items: ordersState.historyOrders,
-      isLoading:
-      ordersState.isLoadingHistory &&
-          ordersState.historyOrders.isEmpty,
-      errorMessage: ordersState.historyOrders.isEmpty
-          ? ordersState.errorMessage
-          : null,
+      isLoading: ordersState.isLoadingHistory && !hasCached,
+      emptyErrorMessage: !hasCached ? ordersState.errorMessage : null,
+      inlineErrorMessage: hasCached ? ordersState.errorMessage : null,
       emptyTitle: 'Belum ada riwayat pesanan',
       emptyDescription:
-      'Pesanan yang selesai atau berakhir akan tercatat di sini.',
+          'Pesanan yang selesai atau berakhir akan tercatat di sini.',
       onOpenOrderDetail: onOpenOrderDetail,
       onRetry: onRefresh,
     );
@@ -235,13 +243,15 @@ class _OrderListBody extends StatelessWidget {
     required this.emptyTitle,
     required this.emptyDescription,
     required this.onOpenOrderDetail,
-    this.errorMessage,
+    this.emptyErrorMessage,
+    this.inlineErrorMessage,
     this.onRetry,
   });
 
   final List<OwnerOrderSummaryDto> items;
   final bool isLoading;
-  final String? errorMessage;
+  final String? emptyErrorMessage;
+  final String? inlineErrorMessage;
   final String emptyTitle;
   final String emptyDescription;
   final ValueChanged<OwnerOrderSummaryDto> onOpenOrderDetail;
@@ -249,173 +259,99 @@ class _OrderListBody extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    final colors = theme.colorScheme;
-    final textTheme = theme.textTheme;
-
     if (isLoading) {
       return _withRefreshContent(
-        const KcLoadingState(
-          message: 'Memuat daftar pesanan...',
-        ),
+        const KcLoadingState(message: 'Memuat daftar pesanan...'),
       );
     }
 
-    if (errorMessage != null && errorMessage!.trim().isNotEmpty) {
+    if (emptyErrorMessage != null && emptyErrorMessage!.trim().isNotEmpty) {
       return _withRefreshContent(
         KcEmptyState(
           icon: Icons.cloud_off_outlined,
           title: 'Gagal memuat pesanan',
-          description: errorMessage,
+          description: emptyErrorMessage,
           actionLabel: onRetry != null ? 'Coba Lagi' : null,
-          onAction: onRetry == null
-              ? null
-              : () => unawaited(onRetry!()),
+          onAction: onRetry == null ? null : () => unawaited(onRetry!()),
         ),
       );
     }
+
+    final hasInlineError =
+        inlineErrorMessage != null && inlineErrorMessage!.trim().isNotEmpty;
 
     if (items.isEmpty) {
       return _withRefreshContent(
-        KcEmptyState(
-          icon: Icons.receipt_long_outlined,
-          title: emptyTitle,
-          description: emptyDescription,
+        Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            if (hasInlineError)
+              Padding(
+                padding: const EdgeInsets.fromLTRB(
+                  KcSpacing.pageHorizontal,
+                  KcSpacing.sm,
+                  KcSpacing.pageHorizontal,
+                  0,
+                ),
+                child: OwnerInlineErrorBanner(message: inlineErrorMessage!),
+              ),
+            KcEmptyState(
+              icon: Icons.receipt_long_outlined,
+              title: emptyTitle,
+              description: emptyDescription,
+            ),
+          ],
         ),
       );
     }
 
-    final listView = ListView(
+    final listView = ListView.builder(
       physics: const AlwaysScrollableScrollPhysics(),
-      padding: const EdgeInsets.fromLTRB(
-        KcSpacing.pageHorizontal,
-        KcSpacing.sm,
-        KcSpacing.pageHorizontal,
-        KcSpacing.lg,
-      ),
-      children: [
-        Material(
-          color: colors.surfaceContainerLow,
-          clipBehavior: Clip.antiAlias,
-          shape: RoundedRectangleBorder(
-            borderRadius: BorderRadius.circular(KcRadius.card),
-            side: BorderSide(color: colors.outlineVariant),
-          ),
-          child: Column(
-            children: [
-              for (var i = 0; i < items.length; i++) ...[
-                if (i > 0) const Divider(),
-                InkWell(
-                  onTap: () => onOpenOrderDetail(items[i]),
-                  child: Padding(
-                    padding: const EdgeInsets.all(KcSpacing.md),
-                    child: Row(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Expanded(
-                          child: Column(
-                            crossAxisAlignment: CrossAxisAlignment.start,
-                            children: [
-                              Row(
-                                children: [
-                                  Expanded(
-                                    child: Text(
-                                      items[i].customerName,
-                                      maxLines: 1,
-                                      overflow: TextOverflow.ellipsis,
-                                      style: textTheme.titleMedium,
-                                    ),
-                                  ),
-                                  const SizedBox(width: KcSpacing.xs),
-                                  Text(
-                                    '#${items[i].orderNumber}',
-                                    style: textTheme.labelMedium?.copyWith(
-                                      color: colors.onSurfaceVariant,
-                                    ),
-                                  ),
-                                ],
-                              ),
-                              const SizedBox(height: 2),
-                              Text(
-                                KcFormatters.wibDateTime(
-                                  items[i].createdAt,
-                                ),
-                                style: textTheme.bodySmall?.copyWith(
-                                  color: colors.onSurfaceVariant,
-                                ),
-                              ),
-                              const SizedBox(height: KcSpacing.xs),
-                              Text(
-                                items[i].itemSummary.isNotEmpty
-                                    ? items[i].itemSummary
-                                    : '${items[i].itemCount} item',
-                                maxLines: 1,
-                                overflow: TextOverflow.ellipsis,
-                                style: textTheme.bodyMedium,
-                              ),
-                              const SizedBox(height: KcSpacing.xs),
-                              Row(
-                                children: [
-                                  Text(
-                                    KcFormatters.idr(
-                                      items[i].totalAmount,
-                                    ),
-                                    style: textTheme.titleSmall?.copyWith(
-                                      color: colors.onSurface,
-                                    ),
-                                  ),
-                                  const SizedBox(width: KcSpacing.sm),
-                                  Flexible(
-                                    child: KcStatusText(
-                                      label: items[i].status.label,
-                                      tone: items[i].status.statusTone,
-                                    ),
-                                  ),
-                                ],
-                              ),
-                            ],
-                          ),
-                        ),
-                        const SizedBox(width: KcSpacing.xs),
-                        Icon(
-                          Icons.chevron_right_rounded,
-                          color: colors.onSurfaceVariant,
-                        ),
-                      ],
-                    ),
-                  ),
-                ),
-              ],
-            ],
-          ),
-        ),
-      ],
+      padding: const EdgeInsets.only(bottom: KcSpacing.lg),
+      itemCount: items.length + (hasInlineError ? 1 : 0),
+      itemBuilder: (context, index) {
+        if (hasInlineError && index == 0) {
+          return Padding(
+            padding: const EdgeInsets.fromLTRB(
+              KcSpacing.pageHorizontal,
+              KcSpacing.sm,
+              KcSpacing.pageHorizontal,
+              KcSpacing.xs,
+            ),
+            child: OwnerInlineErrorBanner(message: inlineErrorMessage!),
+          );
+        }
+
+        final orderIndex = hasInlineError ? index - 1 : index;
+        final order = items[orderIndex];
+        return Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            if (orderIndex > 0)
+              const OwnerHairlineDivider(indent: KcSpacing.pageHorizontal),
+            OwnerOrderSummaryRow(
+              order: order,
+              showTimestamp: true,
+              showItemCountFallback: true,
+              onTap: () => onOpenOrderDetail(order),
+            ),
+          ],
+        );
+      },
     );
 
     if (onRetry == null) return listView;
-
-    return KcRefreshIndicator(
-      onRefresh: onRetry!,
-      child: listView,
-    );
+    return KcRefreshIndicator(onRefresh: onRetry!, child: listView);
   }
 
   Widget _withRefreshContent(Widget child) {
     final scrollView = CustomScrollView(
       physics: const AlwaysScrollableScrollPhysics(),
-      slivers: [
-        SliverFillRemaining(
-          hasScrollBody: false,
-          child: child,
-        ),
-      ],
+      slivers: [SliverFillRemaining(hasScrollBody: false, child: child)],
     );
-
     if (onRetry == null) return scrollView;
-
-    return KcRefreshIndicator(
-      onRefresh: onRetry!,
-      child: scrollView,
-    );
+    return KcRefreshIndicator(onRefresh: onRetry!, child: scrollView);
   }
 }

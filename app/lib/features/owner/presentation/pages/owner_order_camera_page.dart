@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:mobile_scanner/mobile_scanner.dart';
 
+import 'package:kantin_cerdas/features/owner/presentation/widgets/owner_presentation_helpers.dart';
 import 'package:kantin_cerdas/shared/widgets/kc_empty_state.dart';
 import 'package:kantin_cerdas/shared/widgets/kc_loading_state.dart';
 import 'package:kantin_cerdas/theme/kc_theme_exports.dart';
@@ -239,14 +240,21 @@ class _OwnerOrderCameraPageState extends State<OwnerOrderCameraPage>
         body: SafeArea(
           top: false,
           child: SingleChildScrollView(
-            padding: const EdgeInsets.all(KcSpacing.pageHorizontal),
+            padding: const EdgeInsets.fromLTRB(
+              KcSpacing.pageHorizontal,
+              KcSpacing.xs,
+              KcSpacing.pageHorizontal,
+              KcSpacing.lg,
+            ),
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
                 if (camera != null) ...[
                   Text(
                     'Arahkan kamera ke barcode Code 128 pada layar Customer.',
-                    style: theme.textTheme.bodyMedium,
+                    style: theme.textTheme.bodyMedium?.copyWith(
+                      color: theme.colorScheme.onSurfaceVariant,
+                    ),
                   ),
                   const SizedBox(height: KcSpacing.md),
                   ClipRRect(
@@ -263,13 +271,20 @@ class _OwnerOrderCameraPageState extends State<OwnerOrderCameraPage>
                         placeholderBuilder: (_) => const KcLoadingState(
                           message: 'Menyiapkan kamera...',
                         ),
-                        errorBuilder: (_, error) =>
-                            Center(child: Text(_cameraMessage(error))),
+                        errorBuilder: (_, error) => Center(
+                          child: Padding(
+                            padding: const EdgeInsets.all(KcSpacing.md),
+                            child: Text(
+                              _cameraMessage(error),
+                              textAlign: TextAlign.center,
+                            ),
+                          ),
+                        ),
                         overlayBuilder: (_, constraints) => IgnorePointer(
                           child: Center(
                             child: SizedBox(
                               width: constraints.maxWidth * 0.8,
-                              height: constraints.maxHeight * 0.25,
+                              height: constraints.maxHeight * 0.28,
                               child: DecoratedBox(
                                 decoration: BoxDecoration(
                                   border: Border.all(
@@ -289,11 +304,9 @@ class _OwnerOrderCameraPageState extends State<OwnerOrderCameraPage>
                   ),
                   if (_invalidBarcode) ...[
                     const SizedBox(height: KcSpacing.sm),
-                    Semantics(
-                      liveRegion: true,
-                      child: const Text(
-                        'Barcode tidak valid. Arahkan kamera dan pindai lagi.',
-                      ),
+                    const OwnerInlineErrorBanner(
+                      message:
+                          'Barcode tidak valid. Arahkan kamera dan pindai lagi.',
                     ),
                   ],
                 ] else if (_failure case final message?)
@@ -311,6 +324,10 @@ class _OwnerOrderCameraPageState extends State<OwnerOrderCameraPage>
                   ),
                   child: OutlinedButton(
                     onPressed: _close,
+                    style: OutlinedButton.styleFrom(
+                      foregroundColor: theme.colorScheme.onSurface,
+                      side: BorderSide(color: theme.colorScheme.outline),
+                    ),
                     child: const Text('Masukkan Nomor Manual'),
                   ),
                 ),

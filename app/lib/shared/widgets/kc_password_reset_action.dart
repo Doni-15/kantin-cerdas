@@ -1,4 +1,6 @@
 import 'package:flutter/material.dart';
+import 'package:kantin_cerdas/shared/widgets/kc_account_rows.dart';
+
 import 'package:kantin_cerdas/shared/widgets/kc_confirm_sheet.dart';
 
 class KcPasswordResetAction extends StatelessWidget {
@@ -12,8 +14,11 @@ class KcPasswordResetAction extends StatelessWidget {
   final VoidCallback? onConfirmed;
 
   @override
-  Widget build(BuildContext context) => OutlinedButton(
-    onPressed: isLoggingOut || onConfirmed == null
+  Widget build(BuildContext context) => KcAccountActionRow(
+    icon: Icons.lock_reset_rounded,
+    label: isLoggingOut ? 'Keluar...' : 'Atur Ulang Password',
+    description: 'Lupa password? Pemulihan melalui email mengakhiri sesi ini.',
+    onTap: isLoggingOut || onConfirmed == null
         ? null
         : () async {
             final confirmed = await KcConfirmSheet.show(
@@ -26,6 +31,5 @@ class KcPasswordResetAction extends StatelessWidget {
 
             if (context.mounted && confirmed == true) onConfirmed?.call();
           },
-    child: Text(isLoggingOut ? 'Keluar...' : 'Atur Ulang Password'),
   );
 }

@@ -44,6 +44,9 @@ class CustomerShellWiring {
   final CustomerCheckoutRouteLauncher _checkoutLauncher =
       CustomerCheckoutRouteLauncher();
 
+  String? _ordersAccountId;
+  GlobalKey? _ordersTabContentKey;
+
   String get _bearer =>
       readRef().read(authControllerProvider).session?.accessToken ?? '';
 
@@ -54,31 +57,51 @@ class CustomerShellWiring {
     final generation = epoch.current;
     final origin = ref.read(kcAppConfigProvider).apiBaseUrl;
     final customerMode = ref.read(kcOwnerInCustomerModeProvider);
-    if (account == null || !epoch.isValid(generation, expectedAccountId: account.id)) return;
+    if (account == null ||
+        !epoch.isValid(generation, expectedAccountId: account.id)) {
+      return;
+    }
     bool isCurrent() {
-      if (!isMounted() || !epoch.isValid(generation, expectedAccountId: account.id)) return false;
+      if (!isMounted() ||
+          !epoch.isValid(generation, expectedAccountId: account.id)) {
+        return false;
+      }
       final auth = ref.read(authControllerProvider);
       final current = auth.account;
-      return !auth.isLoggingOut && current?.id == account.id && current?.role == account.role &&
+      return !auth.isLoggingOut &&
+          current?.id == account.id &&
+          current?.role == account.role &&
           ref.read(kcOwnerInCustomerModeProvider) == customerMode &&
           ref.read(kcAppConfigProvider).apiBaseUrl == origin;
     }
+
     final cache = ref.read(customerStallDetailCacheProvider);
-    final cacheKey = (origin:origin,account:account.id,role:'${account.role.name}:$customerMode',
-      epoch:generation,stallId:stall.id);
+    final cacheKey = (
+      origin: origin,
+      account: account.id,
+      role: '${account.role.name}:$customerMode',
+      epoch: generation,
+      stallId: stall.id,
+    );
     unawaited(ref.read(customerCartControllerProvider.notifier).ensureLoaded());
     readNavigator()?.push<void>(
       customerStallDetailRoute(
         stallId: stall.id,
         isCurrent: isCurrent,
         peek: () => isCurrent() ? cache.peek(cacheKey) : null,
-        load: (force) => cache.load(cacheKey, () async {
-          if (!isCurrent()) throw KcApiException.invalidResponse();
-          final result = await ref.read(customerRepositoryProvider)
-              .getStallDetail(bearerToken: _bearer, stallId: stall.id);
-          if (!isCurrent()) throw KcApiException.invalidResponse();
-          return result;
-        },isCurrent:isCurrent,force:force),
+        load: (force) => cache.load(
+          cacheKey,
+          () async {
+            if (!isCurrent()) throw KcApiException.invalidResponse();
+            final result = await ref
+                .read(customerRepositoryProvider)
+                .getStallDetail(bearerToken: _bearer, stallId: stall.id);
+            if (!isCurrent()) throw KcApiException.invalidResponse();
+            return result;
+          },
+          isCurrent: isCurrent,
+          force: force,
+        ),
         onOpenCart: pushCart,
         onOpenMenuDetail: pushMenuDetailById,
         adjustMenu: (context, s, m, delta) =>
@@ -164,7 +187,12 @@ class CustomerShellWiring {
     required int tabIndex,
     required bool isLoggingOut,
   }) {
+    if (_ordersAccountId != account.id) {
+      _ordersAccountId = account.id;
+      _ordersTabContentKey = GlobalKey();
+    }
     return CustomerShellPage(
+      ordersTabContentKey: _ordersTabContentKey,
       key: ValueKey(account.id),
       tabIndex: tabIndex,
       isLoggingOut: isLoggingOut,

@@ -1,3 +1,4 @@
+import 'package:kantin_cerdas/features/auth/application/auth_photo_providers.dart';
 import 'dart:async';
 
 import 'package:flutter/material.dart';
@@ -28,6 +29,7 @@ MaterialPageRoute<void> ownerAccountRoute({
           ref.watch(authControllerProvider.select((s) => s.account)) ?? account;
       return OwnerAccountPage(
         account: currentAccount,
+        photoProvider: ref.watch(savedProfilePhotoProvider).asData?.value,
         isLoggingOut: isLoggingOut,
         onOpenAccountInfo: () => onOpenAccountInfo(currentAccount),
         onOpenSettings: () => onOpenSettings(currentAccount),

@@ -3,10 +3,11 @@ import 'package:flutter/services.dart';
 
 import 'package:kantin_cerdas/features/owner/application/owner_state.dart';
 import 'package:kantin_cerdas/features/owner/presentation/widgets/owner_optional_photo_field.dart';
+import 'package:kantin_cerdas/features/owner/presentation/widgets/owner_presentation_helpers.dart';
+import 'package:kantin_cerdas/shared/utils/kc_status_tone.dart';
 import 'package:kantin_cerdas/shared/widgets/kc_confirm_sheet.dart';
 import 'package:kantin_cerdas/shared/widgets/kc_form_field.dart';
 import 'package:kantin_cerdas/shared/widgets/kc_primary_button.dart';
-import 'package:kantin_cerdas/shared/widgets/kc_status_text.dart';
 import 'package:kantin_cerdas/theme/kc_theme_exports.dart';
 
 /// UI-OWNER-002 — Pembuatan & Pengelolaan Profil Kantin.
@@ -196,7 +197,12 @@ class _OwnerStallProfilePageState extends State<OwnerStallProfilePage> {
       body: SafeArea(
         top: false,
         child: SingleChildScrollView(
-          padding: const EdgeInsets.all(KcSpacing.pageHorizontal),
+          padding: const EdgeInsets.fromLTRB(
+            KcSpacing.pageHorizontal,
+            KcSpacing.xs,
+            KcSpacing.pageHorizontal,
+            KcSpacing.lg,
+          ),
           child: Form(
             key: _formKey,
             child: Column(
@@ -213,7 +219,10 @@ class _OwnerStallProfilePageState extends State<OwnerStallProfilePage> {
                   isSaving: widget.isSaving,
                   errorMessage: widget.photoError,
                 ),
-                const SizedBox(height: KcSpacing.lg),
+                const SizedBox(height: KcSpacing.md),
+
+                const OwnerSectionHeader(title: 'Informasi Dasar'),
+                const SizedBox(height: KcSpacing.sm),
 
                 // 3 Field Wajib (OWNER-001)
                 KcFormField(
@@ -226,7 +235,7 @@ class _OwnerStallProfilePageState extends State<OwnerStallProfilePage> {
                       ? 'Nama Kantin wajib diisi.'
                       : null,
                 ),
-                const SizedBox(height: KcSpacing.md),
+                const SizedBox(height: KcSpacing.sm),
                 KcFormField(
                   label: 'Kampus/Universitas *',
                   controller: _campusController,
@@ -237,7 +246,7 @@ class _OwnerStallProfilePageState extends State<OwnerStallProfilePage> {
                       ? 'Kampus/Universitas wajib diisi.'
                       : null,
                 ),
-                const SizedBox(height: KcSpacing.md),
+                const SizedBox(height: KcSpacing.sm),
                 KcFormField(
                   label: 'Lokasi fisik detail *',
                   controller: _blockController,
@@ -248,7 +257,7 @@ class _OwnerStallProfilePageState extends State<OwnerStallProfilePage> {
                       ? 'Lokasi fisik detail wajib diisi.'
                       : null,
                 ),
-                const SizedBox(height: KcSpacing.md),
+                const SizedBox(height: KcSpacing.sm),
                 KcFormField(
                   label: 'Deskripsi (opsional)',
                   controller: _descriptionController,
@@ -258,13 +267,14 @@ class _OwnerStallProfilePageState extends State<OwnerStallProfilePage> {
                   maxLength: 2000,
                   enabled: !widget.isSaving,
                 ),
-                const SizedBox(height: KcSpacing.md),
+                const SizedBox(height: KcSpacing.sm),
+
+                // UI-005 (Approved Option A): helper multi-baris lokal di bawah
+                // KcFormField agar tidak terpotong 1 baris oleh InputDecorator.
                 KcFormField(
                   label: 'Estimasi Persiapan Umum (menit)',
                   controller: _waitMinutesController,
                   hintText: 'Contoh: 10',
-                  helperText:
-                      'Bersifat informatif untuk pesanan baru, bukan timer otomatis.',
                   keyboardType: TextInputType.number,
                   inputFormatters: [FilteringTextInputFormatter.digitsOnly],
                   enabled: !widget.isSaving,
@@ -276,31 +286,58 @@ class _OwnerStallProfilePageState extends State<OwnerStallProfilePage> {
                     return null;
                   },
                 ),
+                const OwnerScopedHelperText(
+                  text:
+                      'Bersifat informatif untuk pesanan baru, bukan timer otomatis.',
+                ),
                 const SizedBox(height: KcSpacing.md),
 
-                // Jadwal mingguan informatif (collapsible)
-                Card(
-                  clipBehavior: Clip.antiAlias,
+                // Jadwal mingguan informatif datar (collapsible, tanpa kartu luar)
+                const OwnerHairlineDivider(),
+                Theme(
+                  data: theme.copyWith(dividerColor: Colors.transparent),
                   child: ExpansionTile(
-                    title: const Text('Jam Operasional (Informatif)'),
-                    subtitle: const Text(
-                      'Tidak mengubah status Buka/Tutup secara otomatis.',
+                    shape: const Border(),
+                    collapsedShape: const Border(),
+                    tilePadding: const EdgeInsets.symmetric(vertical: 4),
+                    childrenPadding: const EdgeInsets.only(
+                      bottom: KcSpacing.sm,
                     ),
-                    childrenPadding: const EdgeInsets.fromLTRB(
-                      KcSpacing.md,
-                      0,
-                      KcSpacing.md,
-                      KcSpacing.md,
+                    title: Text(
+                      'Jam Operasional (Informatif)',
+                      style: textTheme.titleSmall?.copyWith(
+                        color: colors.onSurface,
+                        fontWeight: FontWeight.w600,
+                      ),
+                    ),
+                    subtitle: Text(
+                      'Informatif, tidak mengubah status Buka/Tutup otomatis.',
+                      style: textTheme.bodySmall?.copyWith(
+                        color: colors.onSurfaceVariant,
+                      ),
                     ),
                     children: [
-                      for (var i = 0; i < _editableSchedules.length; i++)
+                      const OwnerHairlineDivider(),
+                      for (var i = 0; i < _editableSchedules.length; i++) ...[
+                        if (i > 0) const OwnerHairlineDivider(),
                         SwitchListTile(
                           contentPadding: EdgeInsets.zero,
-                          title: Text(_editableSchedules[i].dayLabel),
+                          title: Text(
+                            _editableSchedules[i].dayLabel,
+                            style: textTheme.bodyMedium?.copyWith(
+                              color: colors.onSurface,
+                            ),
+                          ),
                           subtitle: Text(
                             _editableSchedules[i].isOpenDay
                                 ? '${_editableSchedules[i].openTime ?? '08:00'} - ${_editableSchedules[i].closeTime ?? '16:00'}'
                                 : 'Tutup',
+                            style: textTheme.bodySmall?.copyWith(
+                              color: colors.onSurfaceVariant,
+                              fontFeatures: const [
+                                FontFeature.tabularFigures(),
+                              ],
+                            ),
                           ),
                           value: _editableSchedules[i].isOpenDay,
                           onChanged: widget.isSaving
@@ -317,40 +354,37 @@ class _OwnerStallProfilePageState extends State<OwnerStallProfilePage> {
                                   });
                                 },
                         ),
-                      if (widget.onSaveSchedules != null && !_isNew)
-                        Align(
-                          alignment: Alignment.centerRight,
-                          child: OutlinedButton(
-                            onPressed: widget.isSaving
-                                ? null
-                                : () => widget.onSaveSchedules!(
-                                    _editableSchedules,
-                                  ),
-                            child: const Text('Simpan Jadwal'),
+                      ],
+                      if (widget.onSaveSchedules != null && !_isNew) ...[
+                        const SizedBox(height: KcSpacing.sm),
+                        SizedBox(
+                          width: double.infinity,
+                          child: ConstrainedBox(
+                            constraints: const BoxConstraints(
+                              minHeight: KcSizes.minimumTouchTarget,
+                            ),
+                            child: OutlinedButton(
+                              onPressed: widget.isSaving
+                                  ? null
+                                  : () => widget.onSaveSchedules!(
+                                      _editableSchedules,
+                                    ),
+                              child: const Text('Simpan Jadwal'),
+                            ),
                           ),
                         ),
+                      ],
                     ],
                   ),
                 ),
+                const OwnerHairlineDivider(),
 
                 if (widget.errorMessage != null &&
                     widget.errorMessage!.trim().isNotEmpty) ...[
                   const SizedBox(height: KcSpacing.md),
-                  Container(
-                    padding: const EdgeInsets.all(KcSpacing.sm),
-                    decoration: BoxDecoration(
-                      color: colors.errorContainer,
-                      borderRadius: BorderRadius.circular(KcRadius.control),
-                    ),
-                    child: Text(
-                      widget.errorMessage!.trim(),
-                      style: textTheme.bodyMedium?.copyWith(
-                        color: colors.onErrorContainer,
-                      ),
-                    ),
-                  ),
+                  OwnerInlineErrorBanner(message: widget.errorMessage!),
                 ],
-                const SizedBox(height: KcSpacing.lg),
+                const SizedBox(height: KcSpacing.md),
 
                 KcPrimaryButton(
                   label: _isNew ? 'Simpan & Buat Kantin' : 'Simpan Perubahan',
@@ -358,80 +392,97 @@ class _OwnerStallProfilePageState extends State<OwnerStallProfilePage> {
                   isLoading: widget.isSaving,
                   onPressed: widget.isPickingPhoto ? null : _handleSave,
                 ),
-                const SizedBox(height: KcSpacing.lg),
 
-                // Status publikasi & kontrol Buka/Tutup (tanpa Unpublish)
-                if (stall != null)
-                  Card(
-                    child: Padding(
-                      padding: const EdgeInsets.all(KcSpacing.md),
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.stretch,
-                        children: [
-                          Row(
-                            mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                            children: [
-                              Text(
-                                'Status Publikasi',
-                                style: textTheme.titleMedium,
-                              ),
-                              KcStatusText(
-                                label: stall.isListed
-                                    ? 'Diterbitkan'
-                                    : 'Belum Diterbitkan',
-                                tone: stall.isListed
-                                    ? KcStatusTone.success
-                                    : KcStatusTone.warning,
-                              ),
-                            ],
-                          ),
-                          const SizedBox(height: KcSpacing.xs),
-                          if (!stall.isListed) ...[
-                            Text(
-                              eligibility.canPublish
-                                  ? 'Profil lengkap dan tersedia ${eligibility.availableMenuCount} menu. Siap diterbitkan (status awal Tutup).'
-                                  : 'Prasyarat penerbitan: profil wajib lengkap dan minimal 1 menu Tersedia (saat ini ${eligibility.availableMenuCount} menu Tersedia).',
-                              style: textTheme.bodySmall?.copyWith(
-                                color: colors.onSurfaceVariant,
-                              ),
-                            ),
-                            const SizedBox(height: KcSpacing.sm),
-                            if (!eligibility.canPublish &&
-                                widget.onOpenMenus != null) ...[
-                              OutlinedButton(
-                                onPressed: widget.onOpenMenus,
-                                child: const Text('Siapkan Menu'),
-                              ),
-                              const SizedBox(height: KcSpacing.xs),
-                            ],
-                            KcPrimaryButton(
-                              label: 'Terbitkan Kantin',
-                              isLoading: widget.isSaving,
-                              onPressed: eligibility.canPublish
-                                  ? _confirmPublish
-                                  : null,
-                            ),
-                          ] else ...[
-                            Text(
-                              'Kantin yang sudah diterbitkan tidak dapat di-unpublish. Atur penerimaan pesanan dengan Buka/Tutup manual.',
-                              style: textTheme.bodySmall?.copyWith(
-                                color: colors.onSurfaceVariant,
-                              ),
-                            ),
-                            const SizedBox(height: KcSpacing.sm),
-                            OutlinedButton(
-                              onPressed: widget.isSaving
-                                  ? null
-                                  : () => widget.onToggleOpen(!stall.isOpen),
-                              child: Text(
-                                stall.isOpen ? 'Tutup Kantin' : 'Buka Kantin',
-                              ),
-                            ),
-                          ],
-                        ],
-                      ),
+                // Status publikasi & kontrol Buka/Tutup datar langsung di permukaan.
+                if (stall != null) ...[
+                  const SizedBox(height: KcSpacing.lg),
+                  const OwnerHairlineDivider(),
+                  const SizedBox(height: KcSpacing.md),
+                  OwnerAdaptiveHeaderPair(
+                    wrapBelowWidth: 230,
+                    wrapAboveTextScale: 1.35,
+                    crossAxisAlignment: CrossAxisAlignment.center,
+                    leading: Text(
+                      'Status Publikasi',
+                      style: textTheme.titleMedium,
+                    ),
+                    trailing: OwnerStatusDotText(
+                      label: stall.isListed
+                          ? 'Diterbitkan'
+                          : 'Belum Diterbitkan',
+                      tone: stall.isListed
+                          ? KcStatusTone.success
+                          : KcStatusTone.warning,
+                      textStyle: textTheme.labelLarge,
                     ),
                   ),
+                  const SizedBox(height: KcSpacing.xs),
+                  if (!stall.isListed) ...[
+                    Text(
+                      eligibility.canPublish
+                          ? 'Profil lengkap dan tersedia ${eligibility.availableMenuCount} menu. Siap diterbitkan (status awal Tutup).'
+                          : 'Prasyarat terbit: profil wajib lengkap dan minimal 1 menu Tersedia (saat ini ${eligibility.availableMenuCount}).',
+                      style: textTheme.bodySmall?.copyWith(
+                        color: colors.onSurfaceVariant,
+                      ),
+                    ),
+                    const SizedBox(height: KcSpacing.sm),
+                    if (!eligibility.canPublish &&
+                        widget.onOpenMenus != null) ...[
+                      ConstrainedBox(
+                        constraints: const BoxConstraints(
+                          minHeight: KcSizes.minimumTouchTarget,
+                        ),
+                        child: OutlinedButton(
+                          onPressed: widget.onOpenMenus,
+                          child: const Text('Siapkan Menu'),
+                        ),
+                      ),
+                      const SizedBox(height: KcSpacing.xs),
+                    ],
+                    KcPrimaryButton(
+                      label: 'Terbitkan Kantin',
+                      isLoading: widget.isSaving,
+                      onPressed: eligibility.canPublish
+                          ? _confirmPublish
+                          : null,
+                    ),
+                  ] else ...[
+                    OwnerAdaptiveHeaderPair(
+                      wrapBelowWidth: 230,
+                      wrapAboveTextScale: 1.35,
+                      crossAxisAlignment: CrossAxisAlignment.center,
+                      leading: Text(
+                        'Status Operasional',
+                        style: textTheme.bodyMedium?.copyWith(
+                          color: colors.onSurfaceVariant,
+                        ),
+                      ),
+                      trailing: OwnerStatusDotText(
+                        label: stall.isOpen ? 'Buka' : 'Tutup',
+                        tone: stall.isOpen
+                            ? KcStatusTone.success
+                            : KcStatusTone.neutral,
+                        textStyle: textTheme.bodyMedium,
+                      ),
+                    ),
+                    const SizedBox(height: KcSpacing.xs),
+                    Text(
+                      'Kantin terbit tidak dapat di-unpublish. Atur penerimaan pesanan melalui Buka/Tutup manual.',
+                      style: textTheme.bodySmall?.copyWith(
+                        color: colors.onSurfaceVariant,
+                      ),
+                    ),
+                    const SizedBox(height: KcSpacing.sm),
+                    // UI-002 visual hierarchy; perilaku UI-009 tetap
+                    // memanggil onToggleOpen langsung tanpa sheet baru.
+                    OwnerStallToggleButton(
+                      isOpen: stall.isOpen,
+                      isLoading: widget.isSaving,
+                      onPressed: () => widget.onToggleOpen(!stall.isOpen),
+                    ),
+                  ],
+                ],
               ],
             ),
           ),

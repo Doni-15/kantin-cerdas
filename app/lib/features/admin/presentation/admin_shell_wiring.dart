@@ -1,3 +1,4 @@
+import 'package:kantin_cerdas/features/auth/application/auth_photo_providers.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
@@ -56,6 +57,7 @@ class AdminShellWiring {
             final currentAccount = authState.account ?? account;
             return AdminAccountPage(
               account: currentAccount,
+              photoProvider: ref.watch(savedProfilePhotoProvider).asData?.value,
               themeMode: themeMode,
               isLoggingOut: authState.isLoggingOut,
               onChangeEmail: _scopedCredentialChange(

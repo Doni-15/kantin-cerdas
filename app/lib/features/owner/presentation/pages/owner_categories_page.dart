@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import 'package:kantin_cerdas/features/owner/application/owner_state.dart';
+import 'package:kantin_cerdas/features/owner/presentation/widgets/owner_presentation_helpers.dart';
 import 'package:kantin_cerdas/shared/widgets/kc_confirm_sheet.dart';
 import 'package:kantin_cerdas/shared/widgets/kc_empty_state.dart';
 import 'package:kantin_cerdas/shared/widgets/kc_form_field.dart';
@@ -70,88 +71,136 @@ class OwnerCategoriesPage extends StatelessWidget {
                 onAction: onRetry,
               )
             : SingleChildScrollView(
-                padding: const EdgeInsets.all(KcSpacing.pageHorizontal),
+                padding: const EdgeInsets.only(
+                  top: KcSpacing.xs,
+                  bottom: KcSpacing.lg,
+                ),
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.stretch,
                   children: [
                     if (errorMsg != null && errorMsg.isNotEmpty) ...[
-                      Container(
-                        padding: const EdgeInsets.all(KcSpacing.sm),
-                        decoration: BoxDecoration(
-                          color: colors.errorContainer,
-                          borderRadius: BorderRadius.circular(KcRadius.control),
+                      Padding(
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: KcSpacing.pageHorizontal,
                         ),
-                        child: Text(
-                          errorMsg,
-                          style: textTheme.bodySmall?.copyWith(
-                            color: colors.onErrorContainer,
-                          ),
-                        ),
+                        child: OwnerInlineErrorBanner(message: errorMsg),
                       ),
                       const SizedBox(height: KcSpacing.sm),
                     ],
-                    Text(
-                      '${items.length} kategori',
-                      style: textTheme.bodySmall?.copyWith(
-                        color: colors.onSurfaceVariant,
+                    Padding(
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: KcSpacing.pageHorizontal,
+                      ),
+                      child: Text(
+                        '${items.length} kategori',
+                        style: textTheme.bodySmall?.copyWith(
+                          color: colors.onSurfaceVariant,
+                        ),
                       ),
                     ),
-                    const SizedBox(height: KcSpacing.sm),
+                    const SizedBox(height: KcSpacing.xs),
                     if (items.isEmpty)
-                      KcEmptyState(
-                        icon: Icons.category_outlined,
-                        title: 'Belum ada kategori',
-                        description:
-                            'Tambahkan kategori untuk mengelompokkan menu kantinmu.',
-                        actionLabel: 'Tambah Kategori',
-                        onAction: () => _openCategorySheet(context),
+                      Padding(
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: KcSpacing.pageHorizontal,
+                        ),
+                        child: KcEmptyState(
+                          icon: Icons.category_outlined,
+                          title: 'Belum ada kategori',
+                          description:
+                              'Tambahkan kategori untuk mengelompokkan menu kantinmu.',
+                          actionLabel: 'Tambah Kategori',
+                          onAction: () => _openCategorySheet(context),
+                        ),
                       )
                     else ...[
-                      // Satu permukaan daftar baris + divider tipis
-                      Material(
-                        color: colors.surfaceContainerLow,
-                        clipBehavior: Clip.antiAlias,
-                        shape: RoundedRectangleBorder(
-                          borderRadius: BorderRadius.circular(KcRadius.card),
-                          side: BorderSide(color: colors.outlineVariant),
-                        ),
-                        child: Column(
-                          children: [
-                            for (var i = 0; i < items.length; i++) ...[
-                              if (i > 0) const Divider(),
-                              ListTile(
-                                title: Text(items[i].name),
-                                subtitle: Text(
-                                  '${items[i].activeMenuCount} aktif'
-                                  '${items[i].archivedMenuCount > 0 ? ' · ${items[i].archivedMenuCount} arsip' : ''}',
+                      const OwnerHairlineDivider(),
+                      for (var i = 0; i < items.length; i++) ...[
+                        if (i > 0)
+                          const OwnerHairlineDivider(
+                            indent: KcSpacing.pageHorizontal,
+                          ),
+                        InkWell(
+                          onTap: categoriesState.isMutating
+                              ? null
+                              : () => _openCategorySheet(
+                                  context,
+                                  existing: items[i],
                                 ),
-                                trailing: IconButton(
-                                  onPressed: categoriesState.isMutating
-                                      ? null
-                                      : () => _openCategorySheet(
-                                          context,
-                                          existing: items[i],
-                                        ),
-                                  tooltip: 'Ubah ${items[i].name}',
-                                  constraints: const BoxConstraints(
-                                    minWidth: KcSizes.minimumTouchTarget,
-                                    minHeight: KcSizes.minimumTouchTarget,
-                                  ),
-                                  icon: const Icon(
-                                    Icons.edit_outlined,
-                                    semanticLabel: 'Ubah kategori',
-                                  ),
-                                ),
+                          child: ConstrainedBox(
+                            constraints: const BoxConstraints(
+                              minHeight: KcSizes.minimumTouchTarget,
+                            ),
+                            child: Padding(
+                              padding: const EdgeInsets.fromLTRB(
+                                KcSpacing.pageHorizontal,
+                                10,
+                                KcSpacing.xs,
+                                10,
                               ),
-                            ],
-                          ],
+                              child: Row(
+                                children: [
+                                  Expanded(
+                                    child: Column(
+                                      crossAxisAlignment:
+                                          CrossAxisAlignment.start,
+                                      mainAxisSize: MainAxisSize.min,
+                                      children: [
+                                        Text(
+                                          items[i].name,
+                                          maxLines: 2,
+                                          overflow: TextOverflow.ellipsis,
+                                          style: textTheme.titleSmall?.copyWith(
+                                            color: colors.onSurface,
+                                            fontWeight: FontWeight.w600,
+                                          ),
+                                        ),
+                                        const SizedBox(height: 2),
+                                        Text(
+                                          '${items[i].activeMenuCount} aktif'
+                                          '${items[i].archivedMenuCount > 0 ? ' · ${items[i].archivedMenuCount} arsip' : ''}',
+                                          style: textTheme.bodySmall?.copyWith(
+                                            color: colors.onSurfaceVariant,
+                                          ),
+                                        ),
+                                      ],
+                                    ),
+                                  ),
+                                  const SizedBox(width: KcSpacing.xs),
+                                  IconButton(
+                                    onPressed: categoriesState.isMutating
+                                        ? null
+                                        : () => _openCategorySheet(
+                                            context,
+                                            existing: items[i],
+                                          ),
+                                    tooltip: 'Ubah ${items[i].name}',
+                                    constraints: const BoxConstraints(
+                                      minWidth: KcSizes.minimumTouchTarget,
+                                      minHeight: KcSizes.minimumTouchTarget,
+                                    ),
+                                    icon: const Icon(
+                                      Icons.edit_outlined,
+                                      semanticLabel: 'Ubah kategori',
+                                    ),
+                                  ),
+                                ],
+                              ),
+                            ),
+                          ),
                         ),
-                      ),
+                      ],
+                      const OwnerHairlineDivider(),
                       const SizedBox(height: KcSpacing.lg),
-                      KcPrimaryButton(
-                        label: 'Tambah Kategori',
-                        isLoading: categoriesState.isMutating,
-                        onPressed: () => _openCategorySheet(context),
+                      Padding(
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: KcSpacing.pageHorizontal,
+                        ),
+                        child: KcPrimaryButton(
+                          label: 'Tambah Kategori',
+                          isLoading: categoriesState.isMutating,
+                          onPressed: () => _openCategorySheet(context),
+                        ),
                       ),
                     ],
                   ],
@@ -286,7 +335,7 @@ class _OwnerCategorySheetState extends State<_OwnerCategorySheet> {
 
     return SafeArea(
       top: false,
-      child: Padding(
+      child: SingleChildScrollView(
         padding: EdgeInsets.fromLTRB(
           KcSpacing.pageHorizontal,
           KcSpacing.xs,
@@ -313,12 +362,22 @@ class _OwnerCategorySheetState extends State<_OwnerCategorySheet> {
             if (existing != null) ...[
               const SizedBox(height: KcSpacing.sm),
               if (existing.canDelete)
-                OutlinedButton.icon(
-                  onPressed: _isSubmitting ? null : _handleDelete,
-                  icon: Icon(Icons.delete_outline_rounded, color: colors.error),
-                  label: Text(
-                    'Hapus Kategori',
-                    style: textTheme.labelLarge?.copyWith(color: colors.error),
+                ConstrainedBox(
+                  constraints: const BoxConstraints(
+                    minHeight: KcSizes.minimumTouchTarget,
+                  ),
+                  child: OutlinedButton.icon(
+                    onPressed: _isSubmitting ? null : _handleDelete,
+                    icon: Icon(
+                      Icons.delete_outline_rounded,
+                      color: colors.error,
+                    ),
+                    label: Text(
+                      'Hapus Kategori',
+                      style: textTheme.labelLarge?.copyWith(
+                        color: colors.error,
+                      ),
+                    ),
                   ),
                 )
               else
@@ -339,24 +398,53 @@ class _OwnerCategorySheetState extends State<_OwnerCategorySheet> {
                 ),
             ],
             const SizedBox(height: KcSpacing.md),
-            Row(
-              children: [
-                Expanded(
+            LayoutBuilder(
+              builder: (context, constraints) {
+                final textScale =
+                    MediaQuery.textScalerOf(context).scale(14) / 14;
+                final stack = constraints.maxWidth < 260 || textScale > 1.5;
+
+                final cancelBtn = ConstrainedBox(
+                  constraints: const BoxConstraints(
+                    minHeight: KcSizes.minimumTouchTarget,
+                  ),
                   child: OutlinedButton(
                     onPressed: _isSubmitting
                         ? null
                         : () => Navigator.of(context).pop(),
                     child: const Text('Batal'),
                   ),
-                ),
-                const SizedBox(width: KcSpacing.sm),
-                Expanded(
+                );
+                final saveBtn = ConstrainedBox(
+                  constraints: const BoxConstraints(
+                    minHeight: KcSizes.minimumTouchTarget,
+                  ),
                   child: FilledButton(
                     onPressed: _isSubmitting ? null : _submit,
                     child: Text(_isSubmitting ? 'Menyimpan...' : 'Simpan'),
                   ),
-                ),
-              ],
+                );
+
+                if (stack) {
+                  return Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      saveBtn,
+                      const SizedBox(height: KcSpacing.xs),
+                      cancelBtn,
+                    ],
+                  );
+                }
+
+                return Row(
+                  children: [
+                    Expanded(child: cancelBtn),
+                    const SizedBox(width: KcSpacing.sm),
+                    Expanded(child: saveBtn),
+                  ],
+                );
+              },
             ),
           ],
         ),

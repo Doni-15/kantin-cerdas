@@ -1,3 +1,4 @@
+import 'package:kantin_cerdas/shared/widgets/kc_account_rows.dart';
 import 'dart:convert';
 
 import 'package:flutter/material.dart';
@@ -77,18 +78,16 @@ class _KcCredentialActionsState extends State<KcCredentialActions> {
     );
   }
 
-  Widget _buildAction(String label, {required bool changeEmail}) => Padding(
-    padding: const EdgeInsets.only(bottom: KcSpacing.xs),
-    child: ConstrainedBox(
-      constraints: const BoxConstraints(minHeight: KcSizes.minimumTouchTarget),
-      child: OutlinedButton(
-        onPressed: widget.isDisabled
+  Widget _buildAction(String label, {required bool changeEmail}) =>
+      KcAccountActionRow(
+        icon: changeEmail
+            ? Icons.mail_outline_rounded
+            : Icons.lock_outline_rounded,
+        label: label,
+        onTap: widget.isDisabled
             ? null
             : () => _openEditor(changeEmail: changeEmail),
-        child: Text(label),
-      ),
-    ),
-  );
+      );
 }
 
 class _CredentialEditor extends StatefulWidget {

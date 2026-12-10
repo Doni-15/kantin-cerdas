@@ -128,9 +128,11 @@ class _RegisterStep2PageState extends State<RegisterStep2Page> {
       backgroundColor: colors.surface,
       body: SafeArea(
         child: SingleChildScrollView(
-          padding: EdgeInsets.symmetric(
-            horizontal: KcSpacing.pageHorizontal,
-            vertical: isCompactHeight ? KcSpacing.sm : KcSpacing.md,
+          padding: EdgeInsets.fromLTRB(
+            KcSpacing.pageHorizontal,
+            KcSpacing.xs / 2,
+            KcSpacing.pageHorizontal,
+            isCompactHeight ? KcSpacing.sm : KcSpacing.md,
           ),
           child: Center(
             child: ConstrainedBox(
@@ -146,9 +148,7 @@ class _RegisterStep2PageState extends State<RegisterStep2Page> {
                     currentStep: 2,
                     onBackPressed: _isBusy ? null : widget.onBackPressed,
                   ),
-                  SizedBox(
-                    height: isCompactHeight ? KcSpacing.md : KcSpacing.lg,
-                  ),
+                  SizedBox(height: KcSpacing.md),
 
                   // 3. Heading "Lengkapi profil"
                   Text(

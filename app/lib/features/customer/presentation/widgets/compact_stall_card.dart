@@ -25,6 +25,12 @@ class CompactStallCard extends StatelessWidget {
     final textTheme = theme.textTheme;
 
     return Card(
+      margin: EdgeInsets.zero,
+      elevation: 0,
+      color: colors.surfaceContainerLow,
+      shape: RoundedRectangleBorder(
+        borderRadius: BorderRadius.circular(KcRadius.control),
+      ),
       clipBehavior: Clip.antiAlias,
       child: InkWell(
         onTap: onTap,
@@ -46,13 +52,11 @@ class CompactStallCard extends StatelessWidget {
                           errorBuilder: (_, _, _) => Icon(
                             Icons.storefront_outlined,
                             color: colors.onSurfaceVariant,
-                            semanticLabel: 'Foto kantin',
                           ),
                         )
                       : Icon(
                           Icons.storefront_outlined,
                           color: colors.onSurfaceVariant,
-                          semanticLabel: 'Foto kantin',
                         ),
                 ),
               ),
@@ -64,8 +68,6 @@ class CompactStallCard extends StatelessWidget {
                   children: [
                     Text(
                       stall.name,
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
                       style: textTheme.titleMedium?.copyWith(
                         color: colors.onSurface,
                       ),
@@ -74,14 +76,12 @@ class CompactStallCard extends StatelessWidget {
                       const SizedBox(height: 2),
                       Text(
                         stall.block,
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
                         style: textTheme.bodySmall?.copyWith(
                           color: colors.onSurfaceVariant,
                         ),
                       ),
                     ],
-                    const SizedBox(height: KcSpacing.xs),
+                    const SizedBox(height: KcSpacing.xs / 2),
                     KcStatusText(
                       label: stall.isOpen ? 'Buka' : 'Tutup',
                       tone: stall.isOpen
@@ -92,11 +92,7 @@ class CompactStallCard extends StatelessWidget {
                 ),
               ),
               const SizedBox(width: KcSpacing.xs),
-              Icon(
-                Icons.chevron_right_rounded,
-                color: colors.onSurfaceVariant,
-                semanticLabel: 'Buka detail ${stall.name}',
-              ),
+              Icon(Icons.chevron_right_rounded, color: colors.onSurfaceVariant),
             ],
           ),
         ),

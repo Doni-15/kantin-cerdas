@@ -17,6 +17,7 @@ Future<void> _noOpRefresh() async {}
 class CustomerOrdersPage extends StatelessWidget {
   const CustomerOrdersPage({
     super.key,
+    this.tabContentKey,
     required this.activeOrders,
     required this.historyOrders,
     required this.onOpenOrder,
@@ -27,6 +28,7 @@ class CustomerOrdersPage extends StatelessWidget {
     this.errorMessage,
   });
 
+  final GlobalKey? tabContentKey;
   final List<CustomerOrderSummaryDto> activeOrders;
   final List<CustomerOrderSummaryDto> historyOrders;
   final ValueChanged<CustomerOrderSummaryDto> onOpenOrder;
@@ -47,6 +49,7 @@ class CustomerOrdersPage extends StatelessWidget {
     return DefaultTabController(
       length: 2,
       child: SafeArea(
+        key: tabContentKey,
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
@@ -57,24 +60,7 @@ class CustomerOrdersPage extends StatelessWidget {
                 KcSpacing.pageHorizontal,
                 KcSpacing.xs,
               ),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text(
-                    'Pesanan',
-                    style: textTheme.headlineLarge?.copyWith(
-                      color: colors.onSurface,
-                    ),
-                  ),
-                  const SizedBox(height: 2),
-                  Text(
-                    'Pantau pesanan berjalan dan lihat riwayat transaksi.',
-                    style: textTheme.bodyMedium?.copyWith(
-                      color: colors.onSurfaceVariant,
-                    ),
-                  ),
-                ],
-              ),
+              child: Text('Pesanan', style: textTheme.headlineLarge),
             ),
 
             TabBar(
@@ -133,7 +119,7 @@ class CustomerOrdersPage extends StatelessWidget {
                     onRetry: () => unawaited(refresh()),
                     emptyTitle: 'Belum ada pesanan aktif',
                     emptyDescription:
-                    'Pesanan yang sedang diproses akan muncul di sini.',
+                        'Pesanan yang sedang diproses akan muncul di sini.',
                     emptyActionLabel: onBrowseStalls != null
                         ? 'Jelajahi Kantin'
                         : null,
@@ -149,7 +135,7 @@ class CustomerOrdersPage extends StatelessWidget {
                     onRetry: () => unawaited(refresh()),
                     emptyTitle: 'Belum ada riwayat pesanan',
                     emptyDescription:
-                    'Pesanan selesai, dibatalkan, atau gagal akan tercatat di sini.',
+                        'Pesanan selesai, dibatalkan, atau gagal akan tercatat di sini.',
                     onOpenOrder: onOpenOrder,
                   ),
                 ],
@@ -190,12 +176,7 @@ class _OrderListTab extends StatelessWidget {
   Widget _buildEmptyScrollView(Widget content) {
     return CustomScrollView(
       physics: const AlwaysScrollableScrollPhysics(),
-      slivers: [
-        SliverFillRemaining(
-          hasScrollBody: false,
-          child: content,
-        ),
-      ],
+      slivers: [SliverFillRemaining(hasScrollBody: false, child: content)],
     );
   }
 
@@ -209,9 +190,7 @@ class _OrderListTab extends StatelessWidget {
 
     if (isLoading && orders.isEmpty) {
       content = _buildEmptyScrollView(
-        const KcLoadingState(
-          message: 'Memuat pesanan...',
-        ),
+        const KcLoadingState(message: 'Memuat pesanan...'),
       );
     } else if (orders.isEmpty &&
         errorMessage != null &&
@@ -245,78 +224,77 @@ class _OrderListTab extends StatelessWidget {
           KcSpacing.lg * 2,
         ),
         itemCount: orders.length,
-        separatorBuilder: (_, _) =>
-        const SizedBox(height: KcSpacing.sm),
+        separatorBuilder: (_, _) => const Divider(height: 1),
         itemBuilder: (context, index) {
           final order = orders[index];
 
-          return Card(
-            clipBehavior: Clip.antiAlias,
-            child: InkWell(
-              onTap: () => onOpenOrder(order),
-              child: Padding(
-                padding: const EdgeInsets.all(KcSpacing.md),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.stretch,
-                  children: [
-                    Row(
-                      mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                      children: [
-                        Expanded(
-                          child: Text(
-                            order.stallName,
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
-                            style: textTheme.titleMedium?.copyWith(
-                              color: colors.onSurface,
-                            ),
-                          ),
+          return InkWell(
+            onTap: () => onOpenOrder(order),
+            child: Padding(
+              padding: const EdgeInsets.symmetric(vertical: KcSpacing.sm),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  Row(
+                    children: [
+                      Expanded(
+                        child: Text(
+                          order.stallName,
+                          style: textTheme.titleMedium,
                         ),
-                        const SizedBox(width: KcSpacing.xs),
-                        KcStatusText(
-                          label: order.status.label,
-                          tone: order.status.statusTone,
-                        ),
-                      ],
+                      ),
+                      const SizedBox(width: KcSpacing.xs),
+                      Icon(
+                        Icons.chevron_right_rounded,
+                        color: colors.onSurfaceVariant,
+                      ),
+                    ],
+                  ),
+                  const SizedBox(height: KcSpacing.xs / 2),
+                  Align(
+                    alignment: Alignment.centerLeft,
+                    child: KcStatusText(
+                      label: order.status.label,
+                      tone: order.status.statusTone,
                     ),
-                    const SizedBox(height: 4),
+                  ),
+                  const SizedBox(height: 4),
+                  Text(
+                    '#${order.orderNumber} · ${KcFormatters.wibDateTime(order.createdAt)}',
+                    style: textTheme.bodySmall?.copyWith(
+                      color: colors.onSurfaceVariant,
+                    ),
+                  ),
+                  if (order.itemSummary.isNotEmpty) ...[
+                    const SizedBox(height: KcSpacing.xs),
                     Text(
-                      '#${order.orderNumber} · ${KcFormatters.wibDateTime(order.createdAt)}',
-                      style: textTheme.bodySmall?.copyWith(
+                      order.itemSummary,
+                      maxLines: 2,
+                      overflow: TextOverflow.ellipsis,
+                      style: textTheme.bodyMedium?.copyWith(
                         color: colors.onSurfaceVariant,
                       ),
                     ),
-                    if (order.itemSummary.isNotEmpty) ...[
-                      const SizedBox(height: KcSpacing.xs),
+                  ],
+                  const SizedBox(height: KcSpacing.xs),
+                  Row(
+                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                    children: [
                       Text(
-                        order.itemSummary,
-                        maxLines: 2,
-                        overflow: TextOverflow.ellipsis,
-                        style: textTheme.bodyMedium?.copyWith(
+                        KcFormatters.idr(order.totalAmount),
+                        style: textTheme.titleSmall?.copyWith(
+                          color: colors.onSurface,
+                        ),
+                      ),
+                      Text(
+                        order.effectivePaymentStatus.label,
+                        style: textTheme.bodySmall?.copyWith(
                           color: colors.onSurfaceVariant,
                         ),
                       ),
                     ],
-                    const SizedBox(height: KcSpacing.xs),
-                    Row(
-                      mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                      children: [
-                        Text(
-                          KcFormatters.idr(order.totalAmount),
-                          style: textTheme.titleSmall?.copyWith(
-                            color: colors.onSurface,
-                          ),
-                        ),
-                        Text(
-                          order.effectivePaymentStatus.label,
-                          style: textTheme.bodySmall?.copyWith(
-                            color: colors.onSurfaceVariant,
-                          ),
-                        ),
-                      ],
-                    ),
-                  ],
-                ),
+                  ),
+                ],
               ),
             ),
           );
@@ -324,9 +302,6 @@ class _OrderListTab extends StatelessWidget {
       );
     }
 
-    return KcRefreshIndicator(
-      onRefresh: onRefresh,
-      child: content,
-    );
+    return KcRefreshIndicator(onRefresh: onRefresh, child: content);
   }
 }

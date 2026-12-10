@@ -380,7 +380,6 @@ class _FoodAssistantPageState extends State<FoodAssistantPage> {
     required bool showMobileHistoryButton,
   }) {
     final theme = Theme.of(context);
-    final colors = theme.colorScheme;
     final textTheme = theme.textTheme;
     final state = widget.aiState;
     final canPop = Navigator.of(context).canPop();
@@ -396,12 +395,14 @@ class _FoodAssistantPageState extends State<FoodAssistantPage> {
       toolbarHeight: MediaQuery.textScalerOf(context).scale(16) > 21 ? 88 : 56,
       title: LayoutBuilder(
         builder: (context, constraints) {
-          final showSubtitle =
-              constraints.maxWidth >= 150 &&
-              MediaQuery.textScalerOf(context).scale(16) <= 19;
+          final showSubtitle = constraints.maxWidth >= 150;
           return Row(
             children: [
-              Icon(Icons.smart_toy_rounded, color: colors.primary, size: 24),
+              Icon(
+                Icons.smart_toy_rounded,
+                size: 22,
+                color: theme.colorScheme.primary,
+              ),
               const SizedBox(width: KcSpacing.xs),
               Expanded(
                 child: Column(
@@ -410,8 +411,8 @@ class _FoodAssistantPageState extends State<FoodAssistantPage> {
                   children: [
                     Text(
                       'Bow Wow',
-                      style: textTheme.titleMedium,
-                      maxLines: 2,
+                      style: textTheme.titleLarge,
+                      maxLines: 1,
                       overflow: TextOverflow.ellipsis,
                     ),
                     if (showSubtitle)
@@ -420,7 +421,7 @@ class _FoodAssistantPageState extends State<FoodAssistantPage> {
                         child: Text(
                           subtitleText,
                           style: textTheme.bodySmall?.copyWith(
-                            color: colors.onSurfaceVariant,
+                            color: theme.colorScheme.onSurfaceVariant,
                           ),
                           maxLines: 1,
                           overflow: TextOverflow.ellipsis,
@@ -537,7 +538,8 @@ class _FoodAssistantPageState extends State<FoodAssistantPage> {
                             BowWowQuotaStrip(quota: quota),
                             const SizedBox(height: KcSpacing.xs),
                           ],
-                          if (!pinTopBanners && state.showUnavailableBanner) ...[
+                          if (!pinTopBanners &&
+                              state.showUnavailableBanner) ...[
                             BowWowUnavailableBanner(
                               state: state,
                               onOpenCatalogSearch: widget.onOpenCatalogSearch,
@@ -573,7 +575,11 @@ class _FoodAssistantPageState extends State<FoodAssistantPage> {
                                             ),
                                           ),
                                           SizedBox(width: KcSpacing.xs),
-                                          Text('Memuat pesan sebelumnya...'),
+                                          Flexible(
+                                            child: Text(
+                                              'Memuat pesan sebelumnya...',
+                                            ),
+                                          ),
                                         ],
                                       )
                                     : TextButton.icon(
@@ -639,7 +645,7 @@ class _FoodAssistantPageState extends State<FoodAssistantPage> {
                                         const Duration(minutes: 5),
                                 onOpenMenuDetail: widget.onOpenMenuDetail,
                               ),
-                              const SizedBox(height: KcSpacing.sm),
+                              const SizedBox(height: KcSpacing.md),
                             ],
                           if (isSendingHere)
                             const Align(
@@ -659,8 +665,10 @@ class _FoodAssistantPageState extends State<FoodAssistantPage> {
                                       ),
                                     ),
                                     SizedBox(width: 8),
-                                    Text(
-                                      'Bow Wow sedang menyiapkan jawaban...',
+                                    Flexible(
+                                      child: Text(
+                                        'Bow Wow sedang menyiapkan jawaban...',
+                                      ),
                                     ),
                                   ],
                                 ),

@@ -1,12 +1,12 @@
 import 'package:kantin_cerdas/shared/widgets/kc_credential_actions.dart';
 import 'package:kantin_cerdas/shared/widgets/kc_logout_guard.dart';
-import 'package:kantin_cerdas/shared/widgets/kc_password_reset_action.dart';
+import 'package:kantin_cerdas/shared/widgets/kc_account_preferences.dart';
 import 'package:flutter/material.dart';
 
 import 'package:kantin_cerdas/features/auth/application/auth_state.dart';
 import 'package:kantin_cerdas/shared/widgets/kc_confirm_sheet.dart';
 import 'package:kantin_cerdas/shared/widgets/kc_form_field.dart';
-import 'package:kantin_cerdas/shared/widgets/kc_primary_button.dart';
+import 'package:kantin_cerdas/features/customer/presentation/widgets/customer_primary_button.dart';
 import 'package:kantin_cerdas/theme/kc_theme_exports.dart';
 
 enum ProfileSettingsSection { editProfile, settings }
@@ -78,7 +78,11 @@ class _EditProfileSettingsPageState extends State<EditProfileSettingsPage> {
     super.initState();
     _nameController = TextEditingController(text: _initialName)
       ..addListener(() {
-        if (mounted) setState(() {_saved=false;});
+        if (mounted) {
+          setState(() {
+            _saved = false;
+          });
+        }
       });
   }
 
@@ -92,24 +96,33 @@ class _EditProfileSettingsPageState extends State<EditProfileSettingsPage> {
   void didUpdateWidget(covariant EditProfileSettingsPage oldWidget) {
     super.didUpdateWidget(oldWidget);
     if (_saveRequested && oldWidget.isSaving && !widget.isSaving) {
-      _saveRequested=false;
+      _saveRequested = false;
       _saved = widget.errorMessage == null && !_dirty;
     }
   }
 
   Future<void> _confirmDiscard() async {
-    if (_confirmingExit || widget.isSaving || widget.isLoggingOut || !_dirty) return;
-    _confirmingExit=true;
+    if (_confirmingExit || widget.isSaving || widget.isLoggingOut || !_dirty) {
+      return;
+    }
+    _confirmingExit = true;
     try {
-      final confirmed=await KcConfirmSheet.show(context,title:'Buang perubahan profil?',
-        description:'Nama dan foto yang belum disimpan akan dibuang.',
-        confirmLabel:'Buang perubahan',cancelLabel:'Tetap di sini',isDestructive:true);
-      if(confirmed!=true || !mounted)return;
+      final confirmed = await KcConfirmSheet.show(
+        context,
+        title: 'Buang perubahan profil?',
+        description: 'Nama dan foto yang belum disimpan akan dibuang.',
+        confirmLabel: 'Buang perubahan',
+        cancelLabel: 'Tetap di sini',
+        isDestructive: true,
+      );
+      if (confirmed != true || !mounted) return;
       widget.onDiscardDraft?.call();
-      setState(()=>_allowExit=true);
+      setState(() => _allowExit = true);
       await WidgetsBinding.instance.endOfFrame;
-      if(mounted) Navigator.of(context).pop();
-    } finally {_confirmingExit=false;}
+      if (mounted) Navigator.of(context).pop();
+    } finally {
+      _confirmingExit = false;
+    }
   }
 
   Future<void> _handleChangePhoto() async {
@@ -139,7 +152,10 @@ class _EditProfileSettingsPageState extends State<EditProfileSettingsPage> {
     if (widget.isSaving || !(_hasNameChanged || widget.hasPendingPhoto)) return;
     if (!(_formKey.currentState?.validate() ?? false)) return;
     if (widget.onSaveName == null) return;
-    setState((){_saveRequested=true;_saved=false;});
+    setState(() {
+      _saveRequested = true;
+      _saved = false;
+    });
     widget.onSaveName?.call(_nameController.text.trim());
   }
 
@@ -155,27 +171,27 @@ class _EditProfileSettingsPageState extends State<EditProfileSettingsPage> {
       child: PopScope<void>(
         canPop: !isEdit || (!widget.isSaving && (!_dirty || _allowExit)),
         onPopInvokedWithResult: (didPop, _) {
-          if(!didPop && isEdit) _confirmDiscard();
+          if (!didPop && isEdit) _confirmDiscard();
         },
         child: Scaffold(
-        backgroundColor: colors.surface,
-        appBar: AppBar(title: Text(isEdit ? 'Edit Profil' : 'Pengaturan')),
-        body: SafeArea(
-          top: false,
-          child: SingleChildScrollView(
-            padding: const EdgeInsets.all(KcSpacing.pageHorizontal),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                if (isEdit)
-                  _buildEditProfile(colors: colors, textTheme: textTheme)
-                else
-                  _buildSettings(colors: colors, textTheme: textTheme),
-              ],
+          backgroundColor: colors.surface,
+          appBar: AppBar(title: Text(isEdit ? 'Edit Profil' : 'Pengaturan')),
+          body: SafeArea(
+            top: false,
+            child: SingleChildScrollView(
+              padding: const EdgeInsets.all(KcSpacing.pageHorizontal),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  if (isEdit)
+                    _buildEditProfile(colors: colors, textTheme: textTheme)
+                  else
+                    _buildSettings(),
+                ],
+              ),
             ),
           ),
         ),
-      ),
       ),
     );
   }
@@ -189,33 +205,32 @@ class _EditProfileSettingsPageState extends State<EditProfileSettingsPage> {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          Center(
-            child: CircleAvatar(
-              radius: 44,
-              backgroundColor: colors.surfaceContainer,
-              backgroundImage: widget.photoProvider,
-              child: widget.photoProvider == null
-                  ? Icon(
-                      Icons.person_outline_rounded,
-                      size: 40,
-                      color: colors.onSurfaceVariant,
-                      semanticLabel: 'Avatar profil',
-                    )
-                  : null,
-            ),
-          ),
-          const SizedBox(height: KcSpacing.sm),
-          Center(
-            child: ConstrainedBox(
-              constraints: const BoxConstraints(
-                minHeight: KcSizes.minimumTouchTarget,
+          Wrap(
+            spacing: KcSpacing.md,
+            runSpacing: KcSpacing.xs,
+            crossAxisAlignment: WrapCrossAlignment.center,
+            children: [
+              CircleAvatar(
+                radius: 32,
+                backgroundColor: colors.surfaceContainer,
+                backgroundImage: widget.photoProvider,
+                child: widget.photoProvider == null
+                    ? Icon(
+                        Icons.person_outline_rounded,
+                        size: 32,
+                        color: colors.onSurfaceVariant,
+                      )
+                    : null,
               ),
-              child: OutlinedButton.icon(
+              TextButton.icon(
                 onPressed: widget.isSaving ? null : _handleChangePhoto,
+                style: TextButton.styleFrom(
+                  minimumSize: const Size(0, KcSizes.minimumTouchTarget),
+                ),
                 icon: const Icon(Icons.camera_alt_outlined, size: 20),
                 label: const Text('Ubah Foto'),
               ),
-            ),
+            ],
           ),
           const SizedBox(height: KcSpacing.lg),
           KcFormField(
@@ -227,11 +242,14 @@ class _EditProfileSettingsPageState extends State<EditProfileSettingsPage> {
                 (v ?? '').trim().isEmpty ? 'Nama lengkap wajib diisi.' : null,
           ),
           const SizedBox(height: KcSpacing.md),
-          Text('Email',style:textTheme.labelMedium),
-          const SizedBox(height:KcSpacing.xs),
-          SelectableText(widget.account.email,style:textTheme.bodyMedium),
-          const SizedBox(height:KcSpacing.xs),
-          Text('Email login dikelola melalui Pengaturan.',style:textTheme.bodySmall),
+          Text('Email', style: textTheme.labelMedium),
+          const SizedBox(height: KcSpacing.xs),
+          SelectableText(widget.account.email, style: textTheme.bodyMedium),
+          const SizedBox(height: KcSpacing.xs),
+          Text(
+            'Email login dikelola melalui Pengaturan.',
+            style: textTheme.bodySmall,
+          ),
           if (widget.errorMessage != null &&
               widget.errorMessage!.trim().isNotEmpty) ...[
             const SizedBox(height: KcSpacing.md),
@@ -250,15 +268,22 @@ class _EditProfileSettingsPageState extends State<EditProfileSettingsPage> {
             ),
           ],
           const SizedBox(height: KcSpacing.lg),
-          if (_saved) Text('Perubahan telah disimpan.',style:textTheme.bodyMedium),
-          if (!_dirty && !_saved) Text('Belum ada perubahan.',style:textTheme.bodySmall),
-          if (_nameController.text.trim().isEmpty) Text('Nama lengkap wajib diisi.',style:textTheme.bodySmall?.copyWith(color:colors.error)),
-          const SizedBox(height:KcSpacing.xs),
-          KcPrimaryButton(
+          if (_saved)
+            Text('Perubahan telah disimpan.', style: textTheme.bodyMedium),
+          if (_nameController.text.trim().isEmpty)
+            Text(
+              'Nama lengkap wajib diisi.',
+              style: textTheme.bodySmall?.copyWith(color: colors.error),
+            ),
+          const SizedBox(height: KcSpacing.xs),
+          CustomerPrimaryButton(
             label: 'Simpan Perubahan',
             loadingLabel: 'Menyimpan...',
             isLoading: widget.isSaving,
-            onPressed: _dirty && _nameController.text.trim().isNotEmpty && widget.onSaveName!=null
+            onPressed:
+                _dirty &&
+                    _nameController.text.trim().isNotEmpty &&
+                    widget.onSaveName != null
                 ? _handleSave
                 : null,
           ),
@@ -267,92 +292,13 @@ class _EditProfileSettingsPageState extends State<EditProfileSettingsPage> {
     );
   }
 
-  Widget _buildSettings({
-    required ColorScheme colors,
-    required TextTheme textTheme,
-  }) {
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [
-        Text(
-          'Tema Aplikasi',
-          style: textTheme.titleMedium?.copyWith(color: colors.onSurface),
-        ),
-        const SizedBox(height: KcSpacing.xs),
-        Card(
-          clipBehavior: Clip.antiAlias,
-          child: RadioGroup<ThemeMode>(
-            groupValue: widget.themeMode,
-            onChanged: (value) {
-              if (value != null) widget.onThemeModeChanged(value);
-            },
-            child: const Column(
-              children: [
-                RadioListTile<ThemeMode>(
-                  value: ThemeMode.system,
-                  title: Text('Ikuti sistem'),
-                ),
-                Divider(),
-                RadioListTile<ThemeMode>(
-                  value: ThemeMode.light,
-                  title: Text('Mode Terang'),
-                ),
-                Divider(),
-                RadioListTile<ThemeMode>(
-                  value: ThemeMode.dark,
-                  title: Text('Mode Gelap'),
-                ),
-              ],
-            ),
-          ),
-        ),
-        const SizedBox(height: KcSpacing.lg),
-        Text(
-          'Keamanan Akun',
-          style: textTheme.titleMedium?.copyWith(color: colors.onSurface),
-        ),
-        const SizedBox(height: KcSpacing.xs),
-        Card(
-          child: Padding(
-            padding: const EdgeInsets.all(KcSpacing.md),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                if (widget.account.canManageCredentials) ...[
-                  Text(
-                    'Ubah password atau email login dengan password saat ini.',
-                    style: textTheme.bodyMedium,
-                  ),
-                  const SizedBox(height: KcSpacing.sm),
-                  KcCredentialActions(
-                    onChangeEmail: widget.onChangeEmail,
-                    onChangePassword: widget.onChangePassword,
-                    isDisabled: widget.isLoggingOut,
-                  ),
-                  const SizedBox(height:KcSpacing.sm),
-                  Text('Lupa password? Pemulihan melalui email akan mengakhiri sesi perangkat ini.',
-                    style:textTheme.bodySmall?.copyWith(color:colors.onSurfaceVariant)),
-                  ConstrainedBox(
-                    constraints: const BoxConstraints(
-                      minHeight: KcSizes.minimumTouchTarget,
-                    ),
-                    child: KcPasswordResetAction(
-                      isLoggingOut: widget.isLoggingOut,
-                      onConfirmed: widget.onRequestPasswordReset,
-                    ),
-                  ),
-                ] else
-                  Text(
-                    'Akun ini terhubung dengan Google. Pengelolaan password dilakukan langsung melalui akun Google kamu.',
-                    style: textTheme.bodyMedium?.copyWith(
-                      color: colors.onSurfaceVariant,
-                    ),
-                  ),
-              ],
-            ),
-          ),
-        ),
-      ],
-    );
-  }
+  Widget _buildSettings() => KcAccountPreferences(
+    themeMode: widget.themeMode,
+    onThemeModeChanged: widget.onThemeModeChanged,
+    canManageCredentials: widget.account.canManageCredentials,
+    isLoggingOut: widget.isLoggingOut,
+    onChangeEmail: widget.onChangeEmail,
+    onChangePassword: widget.onChangePassword,
+    onRequestPasswordReset: widget.onRequestPasswordReset,
+  );
 }

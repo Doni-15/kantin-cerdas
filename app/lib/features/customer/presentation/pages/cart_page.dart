@@ -2,7 +2,7 @@ import 'package:flutter/material.dart';
 
 import 'package:kantin_cerdas/features/customer/application/customer_state.dart';
 import 'package:kantin_cerdas/shared/utils/kc_formatters.dart';
-import 'package:kantin_cerdas/shared/widgets/kc_checkout_action_bar.dart';
+import 'package:kantin_cerdas/features/customer/presentation/widgets/customer_checkout_action_bar.dart';
 import 'package:kantin_cerdas/shared/widgets/kc_empty_state.dart';
 import 'package:kantin_cerdas/shared/widgets/kc_form_field.dart';
 import 'package:kantin_cerdas/shared/widgets/kc_loading_state.dart';
@@ -123,7 +123,7 @@ class _CartPageState extends State<CartPage> {
             )
           : cart.isEmpty
           ? null
-          : KcCheckoutActionBar(
+          : CustomerCheckoutActionBar(
               totalLabel: 'Subtotal (Bayar Tunai)',
               totalAmount: cart.subtotal,
               actionLabel: 'Lanjut ke Checkout',
@@ -191,13 +191,8 @@ class _CartPageState extends State<CartPage> {
         children: [
           // Identitas satu kantin sekali di atas daftar
           if (stall != null)
-            Container(
-              padding: const EdgeInsets.all(KcSpacing.sm),
-              decoration: BoxDecoration(
-                color: colors.surfaceContainerLow,
-                borderRadius: BorderRadius.circular(KcRadius.card),
-                border: Border.all(color: colors.outlineVariant),
-              ),
+            Padding(
+              padding: const EdgeInsets.only(bottom: KcSpacing.xs),
               child: Row(
                 children: [
                   Icon(
@@ -297,11 +292,11 @@ class _CartPageState extends State<CartPage> {
             ),
           ],
 
-          const SizedBox(height: KcSpacing.md),
+          const Divider(height: KcSpacing.lg),
 
           // Daftar item (item Habis / Diarsipkan tetap tampil dengan peringatan)
           for (var i = 0; i < cart.items.length; i++) ...[
-            if (i > 0) const SizedBox(height: KcSpacing.sm),
+            if (i > 0) const Divider(height: KcSpacing.md),
             _CartItemRow(
               item: cart.items[i],
               isMutating: widget.isMutating,
@@ -317,7 +312,7 @@ class _CartPageState extends State<CartPage> {
             ),
           ],
 
-          const SizedBox(height: KcSpacing.lg),
+          const Divider(height: KcSpacing.lg),
 
           // Field catatan umum pesanan (terpisah dari catatan per item)
           KcFormField(
@@ -373,150 +368,155 @@ class _CartItemRow extends StatelessWidget {
     final colors = theme.colorScheme;
     final textTheme = theme.textTheme;
 
-    return Card(
-      child: Padding(
-        padding: const EdgeInsets.all(KcSpacing.sm),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            Row(
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        LayoutBuilder(
+          builder: (context, constraints) {
+            final stack =
+                constraints.maxWidth < 300 ||
+                MediaQuery.textScalerOf(context).scale(16) > 20;
+            final description = Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                Expanded(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
+                Text(
+                  item.menuName,
+                  style: textTheme.titleMedium?.copyWith(
+                    color: colors.onSurface,
+                  ),
+                ),
+                const SizedBox(height: 2),
+                if (item.priceChanged)
+                  Wrap(
+                    spacing: KcSpacing.xs,
+                    crossAxisAlignment: WrapCrossAlignment.center,
                     children: [
                       Text(
-                        item.menuName,
-                        style: textTheme.titleMedium?.copyWith(
-                          color: colors.onSurface,
+                        KcFormatters.idr(item.seenUnitPrice),
+                        style: textTheme.bodySmall?.copyWith(
+                          color: colors.onSurfaceVariant,
+                          decoration: TextDecoration.lineThrough,
                         ),
                       ),
-                      const SizedBox(height: 2),
-                      if (item.priceChanged)
-                        Wrap(
-                          spacing: KcSpacing.xs,
-                          crossAxisAlignment: WrapCrossAlignment.center,
-                          children: [
-                            Text(
-                              KcFormatters.idr(item.seenUnitPrice),
-                              style: textTheme.bodySmall?.copyWith(
-                                color: colors.onSurfaceVariant,
-                                decoration: TextDecoration.lineThrough,
-                              ),
-                            ),
-                            Text(
-                              KcFormatters.idr(item.currentUnitPrice),
-                              style: textTheme.titleSmall?.copyWith(
-                                color: colors.error,
-                              ),
-                            ),
-                          ],
-                        )
-                      else
-                        Text(
-                          KcFormatters.idr(item.currentUnitPrice),
-                          style: textTheme.titleSmall?.copyWith(
-                            color: colors.onSurface,
-                          ),
+                      Text(
+                        KcFormatters.idr(item.currentUnitPrice),
+                        style: textTheme.titleSmall?.copyWith(
+                          color: colors.error,
                         ),
+                      ),
                     ],
+                  )
+                else
+                  Text(
+                    KcFormatters.idr(item.currentUnitPrice),
+                    style: textTheme.titleSmall?.copyWith(
+                      color: colors.onSurface,
+                    ),
                   ),
-                ),
-                Row(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    IconButton.outlined(
-                      onPressed: isMutating ? null : onDecrement,
-                      tooltip: item.quantity == 1
-                          ? 'Hapus item'
-                          : 'Kurangi jumlah',
-                      constraints: const BoxConstraints(
-                        minWidth: KcSizes.minimumTouchTarget,
-                        minHeight: KcSizes.minimumTouchTarget,
-                      ),
-                      icon: Icon(
-                        item.quantity == 1
-                            ? Icons.delete_outline_rounded
-                            : Icons.remove_rounded,
-                        semanticLabel: item.quantity == 1
-                            ? 'Hapus item'
-                            : 'Kurangi jumlah',
-                      ),
-                    ),
-                    Padding(
-                      padding: const EdgeInsets.symmetric(
-                        horizontal: KcSpacing.xs,
-                      ),
-                      child: Text(
-                        '${item.quantity}',
-                        style: textTheme.titleSmall,
-                      ),
-                    ),
-                    IconButton.outlined(
-                      onPressed: isMutating || item.isUnavailableOrArchived
-                          ? null
-                          : onIncrement,
-                      tooltip: 'Tambah jumlah',
-                      constraints: const BoxConstraints(
-                        minWidth: KcSizes.minimumTouchTarget,
-                        minHeight: KcSizes.minimumTouchTarget,
-                      ),
-                      icon: const Icon(
-                        Icons.add_rounded,
-                        semanticLabel: 'Tambah jumlah',
-                      ),
-                    ),
-                  ],
-                ),
               ],
-            ),
-
-            if (item.isArchived || !item.isListed) ...[
-              const SizedBox(height: KcSpacing.xs),
-              const KcStatusText(
-                label: 'Tidak Tersedia (Diarsipkan)',
-                tone: KcStatusTone.error,
-              ),
-            ] else if (!item.isAvailable) ...[
-              const SizedBox(height: KcSpacing.xs),
-              const KcStatusText(label: 'Habis', tone: KcStatusTone.error),
-            ],
-
-            if (item.priceChanged) ...[
-              const SizedBox(height: KcSpacing.xs),
-              const KcStatusText(
-                label: 'Harga berubah',
-                tone: KcStatusTone.warning,
-              ),
-            ],
-
-            const SizedBox(height: KcSpacing.xs),
-            Row(
+            );
+            final controls = Row(
+              mainAxisSize: MainAxisSize.min,
               children: [
-                Expanded(
-                  child: Text(
-                    item.itemNote != null && item.itemNote!.isNotEmpty
-                        ? 'Catatan: ${item.itemNote}'
-                        : 'Tanpa catatan item',
-                    style: textTheme.bodySmall?.copyWith(
-                      color: colors.onSurfaceVariant,
-                    ),
+                IconButton.filledTonal(
+                  onPressed: isMutating ? null : onDecrement,
+                  tooltip: item.quantity == 1 ? 'Hapus item' : 'Kurangi jumlah',
+                  constraints: const BoxConstraints(
+                    minWidth: KcSizes.minimumTouchTarget,
+                    minHeight: KcSizes.minimumTouchTarget,
+                  ),
+                  icon: Icon(
+                    item.quantity == 1
+                        ? Icons.delete_outline_rounded
+                        : Icons.remove_rounded,
+                    semanticLabel: item.quantity == 1
+                        ? 'Hapus item'
+                        : 'Kurangi jumlah',
                   ),
                 ),
-                TextButton(
-                  onPressed: isMutating ? null : onEditNote,
-                  child: Text(
-                    item.itemNote != null && item.itemNote!.isNotEmpty
-                        ? 'Ubah catatan'
-                        : 'Tambah catatan',
+                Padding(
+                  padding: const EdgeInsets.symmetric(horizontal: KcSpacing.xs),
+                  child: Text('${item.quantity}', style: textTheme.titleSmall),
+                ),
+                IconButton.filledTonal(
+                  onPressed: isMutating || item.isUnavailableOrArchived
+                      ? null
+                      : onIncrement,
+                  tooltip: 'Tambah jumlah',
+                  constraints: const BoxConstraints(
+                    minWidth: KcSizes.minimumTouchTarget,
+                    minHeight: KcSizes.minimumTouchTarget,
+                  ),
+                  icon: const Icon(
+                    Icons.add_rounded,
+                    semanticLabel: 'Tambah jumlah',
                   ),
                 ),
               ],
+            );
+            if (stack) {
+              return Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [description, controls],
+              );
+            }
+            return Row(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Expanded(child: description),
+                const SizedBox(width: KcSpacing.xs),
+                controls,
+              ],
+            );
+          },
+        ),
+
+        if (item.isArchived || !item.isListed) ...[
+          const SizedBox(height: KcSpacing.xs),
+          const KcStatusText(
+            label: 'Tidak Tersedia (Diarsipkan)',
+            tone: KcStatusTone.error,
+          ),
+        ] else if (!item.isAvailable) ...[
+          const SizedBox(height: KcSpacing.xs),
+          const KcStatusText(label: 'Habis', tone: KcStatusTone.error),
+        ],
+
+        if (item.priceChanged) ...[
+          const SizedBox(height: KcSpacing.xs),
+          const KcStatusText(
+            label: 'Harga berubah',
+            tone: KcStatusTone.warning,
+          ),
+        ],
+
+        const SizedBox(height: KcSpacing.xs),
+        Wrap(
+          spacing: KcSpacing.xs,
+          crossAxisAlignment: WrapCrossAlignment.center,
+          children: [
+            if (item.itemNote != null && item.itemNote!.isNotEmpty)
+              Text(
+                'Catatan: ${item.itemNote}',
+                style: textTheme.bodySmall?.copyWith(
+                  color: colors.onSurfaceVariant,
+                ),
+              ),
+            TextButton(
+              style: TextButton.styleFrom(
+                padding: const EdgeInsets.symmetric(vertical: KcSpacing.xs),
+                minimumSize: const Size(48, KcSizes.minimumTouchTarget),
+              ),
+              onPressed: isMutating ? null : onEditNote,
+              child: Text(
+                item.itemNote != null && item.itemNote!.isNotEmpty
+                    ? 'Ubah catatan'
+                    : 'Tambah catatan',
+              ),
             ),
           ],
         ),
-      ),
+      ],
     );
   }
 }

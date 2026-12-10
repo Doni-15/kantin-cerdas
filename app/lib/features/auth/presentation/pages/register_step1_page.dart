@@ -150,9 +150,11 @@ class _RegisterStep1PageState extends State<RegisterStep1Page> {
       body: SafeArea(
         child: SingleChildScrollView(
           keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
-          padding: EdgeInsets.symmetric(
-            horizontal: KcSpacing.pageHorizontal,
-            vertical: isCompactHeight ? KcSpacing.sm : KcSpacing.md,
+          padding: EdgeInsets.fromLTRB(
+            KcSpacing.pageHorizontal,
+            KcSpacing.xs / 2,
+            KcSpacing.pageHorizontal,
+            isCompactHeight ? KcSpacing.sm : KcSpacing.md,
           ),
           child: Center(
             child: ConstrainedBox(
@@ -171,9 +173,7 @@ class _RegisterStep1PageState extends State<RegisterStep1Page> {
                         currentStep: 1,
                         onBackPressed: _isBusy ? null : widget.onBackPressed,
                       ),
-                      SizedBox(
-                        height: isCompactHeight ? KcSpacing.md : KcSpacing.lg,
-                      ),
+                      SizedBox(height: KcSpacing.md),
 
                       // 3. Heading "Buat akun"
                       Text(

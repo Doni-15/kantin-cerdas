@@ -1,4 +1,7 @@
 import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+
+import 'package:kantin_cerdas/features/customer/application/customer_media.dart';
 
 import 'package:kantin_cerdas/features/customer/application/customer_state.dart';
 import 'package:kantin_cerdas/features/customer/presentation/widgets/compact_menu_card.dart';
@@ -22,6 +25,8 @@ class GlobalSearchPage extends StatefulWidget {
     required this.onOpenMenu,
     this.onSubmitted,
     this.initialQuery,
+    this.catalogState = const CustomerHomeState(),
+    this.onRetryCatalog,
   });
 
   final CustomerSearchState searchState;
@@ -31,6 +36,8 @@ class GlobalSearchPage extends StatefulWidget {
   final ValueChanged<CatalogStallDto> onOpenStall;
   final ValueChanged<CatalogMenuItemDto> onOpenMenu;
   final String? initialQuery;
+  final CustomerHomeState catalogState;
+  final VoidCallback? onRetryCatalog;
 
   @override
   State<GlobalSearchPage> createState() => _GlobalSearchPageState();
@@ -72,6 +79,11 @@ class _GlobalSearchPageState extends State<GlobalSearchPage> {
     final colors = theme.colorScheme;
     final textTheme = theme.textTheme;
     final state = widget.searchState;
+    final catalog = widget.catalogState;
+    final browse = _controller.text.trim().isEmpty && state.query.isEmpty;
+    final openStalls = browse
+        ? catalog.stalls.where((stall) => stall.isOpen).toList()
+        : <CatalogStallDto>[];
 
     return SafeArea(
       child: CustomScrollView(
@@ -106,17 +118,82 @@ class _GlobalSearchPageState extends State<GlobalSearchPage> {
             ),
           ),
 
-          if (state.query.trim().isEmpty && !state.hasSearched)
-            const SliverFillRemaining(
-              hasScrollBody: false,
-              child: KcEmptyState(
-                icon: Icons.search_rounded,
-                title: 'Mau cari apa?',
-                description:
-                    'Ketik nama kantin atau menu yang sedang kamu cari.',
+          if (browse) ...[
+            SliverPadding(
+              padding: const EdgeInsets.symmetric(
+                horizontal: KcSpacing.pageHorizontal,
+                vertical: KcSpacing.xs,
               ),
-            )
-          else if (state.isLoading)
+              sliver: SliverToBoxAdapter(
+                child: Semantics(
+                  header: true,
+                  child: Text('Kantin yang buka', style: textTheme.titleLarge),
+                ),
+              ),
+            ),
+            if (openStalls.isNotEmpty)
+              SliverPadding(
+                padding: const EdgeInsets.fromLTRB(
+                  KcSpacing.pageHorizontal,
+                  KcSpacing.xs,
+                  KcSpacing.pageHorizontal,
+                  KcSpacing.lg * 2,
+                ),
+                sliver: SliverList.separated(
+                  itemCount: openStalls.length,
+                  separatorBuilder: (_, _) =>
+                      const SizedBox(height: KcSpacing.xs),
+                  itemBuilder: (_, index) {
+                    final stall = openStalls[index];
+                    Widget row(ImageProvider<Object>? photo) =>
+                        CompactStallCard(
+                          stall: stall,
+                          onTap: () => widget.onOpenStall(stall),
+                          photoProvider: photo,
+                        );
+                    if (!stall.hasPhoto) return row(null);
+                    return Consumer(
+                      builder: (_, ref, _) => row(
+                        ref
+                            .watch(
+                              customerPhotoProvider((
+                                id: stall.id,
+                                stall: true,
+                              )),
+                            )
+                            .asData
+                            ?.value,
+                      ),
+                    );
+                  },
+                ),
+              )
+            else if (catalog.errorMessage case final message?)
+              SliverFillRemaining(
+                hasScrollBody: false,
+                child: KcEmptyState(
+                  icon: Icons.cloud_off_outlined,
+                  title: 'Katalog belum tersedia',
+                  description: message,
+                  actionLabel: widget.onRetryCatalog == null
+                      ? null
+                      : 'Coba Lagi',
+                  onAction: widget.onRetryCatalog,
+                ),
+              )
+            else if (catalog.isLoading || !catalog.hasLoaded)
+              const SliverFillRemaining(
+                hasScrollBody: false,
+                child: KcLoadingState(message: 'Memuat daftar kantin...'),
+              )
+            else
+              const SliverToBoxAdapter(
+                child: Padding(
+                  padding: EdgeInsets.all(KcSpacing.pageHorizontal),
+                  child: Text('Belum ada kantin yang buka.'),
+                ),
+              ),
+          ] else if (state.isLoading)
             const SliverFillRemaining(
               hasScrollBody: false,
               child: KcLoadingState(message: 'Mencari katalog...'),
@@ -163,7 +240,7 @@ class _GlobalSearchPageState extends State<GlobalSearchPage> {
                     ),
                     const SizedBox(height: KcSpacing.xs),
                     for (var i = 0; i < state.stalls.length; i++) ...[
-                      if (i > 0) const SizedBox(height: KcSpacing.sm),
+                      if (i > 0) const SizedBox(height: KcSpacing.xs),
                       CompactStallCard(
                         stall: state.stalls[i],
                         onTap: () => widget.onOpenStall(state.stalls[i]),
@@ -180,7 +257,7 @@ class _GlobalSearchPageState extends State<GlobalSearchPage> {
                     ),
                     const SizedBox(height: KcSpacing.xs),
                     for (var i = 0; i < state.menus.length; i++) ...[
-                      if (i > 0) const SizedBox(height: KcSpacing.sm),
+                      if (i > 0) const SizedBox(height: KcSpacing.xs),
                       CompactMenuCard(
                         menu: state.menus[i],
                         showStallName: true,

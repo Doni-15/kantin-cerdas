@@ -3,17 +3,18 @@ import 'package:flutter/services.dart';
 
 import 'package:kantin_cerdas/features/owner/application/owner_state.dart';
 import 'package:kantin_cerdas/features/owner/presentation/widgets/owner_optional_photo_field.dart';
+import 'package:kantin_cerdas/features/owner/presentation/widgets/owner_presentation_helpers.dart';
 import 'package:kantin_cerdas/shared/utils/kc_formatters.dart';
+import 'package:kantin_cerdas/shared/utils/kc_status_tone.dart';
 import 'package:kantin_cerdas/shared/widgets/kc_confirm_sheet.dart';
 import 'package:kantin_cerdas/shared/widgets/kc_form_field.dart';
 import 'package:kantin_cerdas/shared/widgets/kc_primary_button.dart';
-import 'package:kantin_cerdas/shared/widgets/kc_status_text.dart';
 import 'package:kantin_cerdas/theme/kc_theme_exports.dart';
 
 /// UI-OWNER-004 — Form Tambah/Edit Menu & Detail Menu Arsip.
 ///
-/// Mendukung Arsipkan (menu aktif) dan Pulihkan (`OWNER-005`, menu arsip).
-/// Tanpa hapus permanen, tanpa topping/varian, tanpa stok numerik, dan tanpa FAB.
+/// Formulir datar bergaya pengaturan mobile native tanpa kotak pembungkus
+/// berlebih. Mendukung Arsipkan (menu aktif) dan Pulihkan (`OWNER-005`).
 class OwnerMenuFormPage extends StatefulWidget {
   const OwnerMenuFormPage({
     super.key,
@@ -103,9 +104,7 @@ class _OwnerMenuFormPageState extends State<OwnerMenuFormPage> {
   }
 
   Future<void> _handleSave() async {
-    if (_isBusy || _isArchived) {
-      return;
-    }
+    if (_isBusy || _isArchived) return;
     if (!(_formKey.currentState?.validate() ?? false)) return;
     final categoryId = _selectedCategoryId;
     if (categoryId == null || categoryId.isEmpty) return;
@@ -200,7 +199,12 @@ class _OwnerMenuFormPageState extends State<OwnerMenuFormPage> {
     required TextTheme textTheme,
   }) {
     return SingleChildScrollView(
-      padding: const EdgeInsets.all(KcSpacing.pageHorizontal),
+      padding: const EdgeInsets.fromLTRB(
+        KcSpacing.pageHorizontal,
+        KcSpacing.xs,
+        KcSpacing.pageHorizontal,
+        KcSpacing.lg,
+      ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
@@ -212,31 +216,60 @@ class _OwnerMenuFormPageState extends State<OwnerMenuFormPage> {
             ),
             const SizedBox(height: KcSpacing.md),
           ],
-          Card(
-            child: Padding(
-              padding: const EdgeInsets.all(KcSpacing.md),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  const KcStatusText(
-                    label: 'Diarsipkan',
-                    tone: KcStatusTone.neutral,
-                  ),
-                  const SizedBox(height: KcSpacing.sm),
-                  Text(menu.name, style: textTheme.titleLarge),
-                  const SizedBox(height: 4),
-                  Text(
-                    '${menu.categoryName} · ${KcFormatters.idr(menu.price)}',
-                    style: textTheme.bodyMedium?.copyWith(
-                      color: colors.onSurfaceVariant,
-                    ),
-                  ),
-                  if (menu.description.isNotEmpty) ...[
-                    const SizedBox(height: KcSpacing.sm),
-                    Text(menu.description, style: textTheme.bodyMedium),
-                  ],
-                ],
+          const Align(
+            alignment: Alignment.centerLeft,
+            child: OwnerStatusDotText(
+              label: 'Diarsipkan',
+              tone: KcStatusTone.neutral,
+            ),
+          ),
+          const SizedBox(height: KcSpacing.xs),
+          Text(menu.name, style: textTheme.headlineLarge),
+          const SizedBox(height: 4),
+          Wrap(
+            spacing: 8,
+            runSpacing: 4,
+            crossAxisAlignment: WrapCrossAlignment.center,
+            children: [
+              Text(
+                KcFormatters.idr(menu.price),
+                style: textTheme.titleMedium?.copyWith(
+                  color: colors.onSurface,
+                  fontFeatures: const [FontFeature.tabularFigures()],
+                ),
               ),
+              ExcludeSemantics(
+                child: Text(
+                  '·',
+                  style: textTheme.bodyMedium?.copyWith(
+                    color: colors.onSurfaceVariant,
+                  ),
+                ),
+              ),
+              Text(
+                menu.categoryName,
+                style: textTheme.bodyMedium?.copyWith(
+                  color: colors.onSurfaceVariant,
+                ),
+              ),
+            ],
+          ),
+          if (menu.description.isNotEmpty) ...[
+            const SizedBox(height: KcSpacing.md),
+            const OwnerHairlineDivider(),
+            const SizedBox(height: KcSpacing.md),
+            Text(
+              menu.description,
+              style: textTheme.bodyMedium?.copyWith(color: colors.onSurface),
+            ),
+          ],
+          const SizedBox(height: KcSpacing.md),
+          const OwnerHairlineDivider(),
+          const SizedBox(height: KcSpacing.sm),
+          Text(
+            'Menu arsip tidak tampil di katalog Customer. Pulihkan lalu periksa harga dan ketersediaannya.',
+            style: textTheme.bodySmall?.copyWith(
+              color: colors.onSurfaceVariant,
             ),
           ),
           const SizedBox(height: KcSpacing.lg),
@@ -256,12 +289,22 @@ class _OwnerMenuFormPageState extends State<OwnerMenuFormPage> {
     required TextTheme textTheme,
   }) {
     return SingleChildScrollView(
-      padding: const EdgeInsets.all(KcSpacing.pageHorizontal),
+      padding: const EdgeInsets.fromLTRB(
+        KcSpacing.pageHorizontal,
+        KcSpacing.xs,
+        KcSpacing.pageHorizontal,
+        KcSpacing.lg,
+      ),
       child: Form(
         key: _formKey,
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
+            if (widget.errorMessage != null &&
+                widget.errorMessage!.trim().isNotEmpty) ...[
+              OwnerInlineErrorBanner(message: widget.errorMessage!),
+              const SizedBox(height: KcSpacing.md),
+            ],
             if (widget.onPickPhoto != null || widget.photoProvider != null) ...[
               OwnerOptionalPhotoField(
                 subject: 'menu',
@@ -285,7 +328,7 @@ class _OwnerMenuFormPageState extends State<OwnerMenuFormPage> {
               validator: (v) =>
                   (v ?? '').trim().isEmpty ? 'Nama Menu wajib diisi.' : null,
             ),
-            const SizedBox(height: KcSpacing.md),
+            const SizedBox(height: KcSpacing.sm),
             Text(
               'Kategori *',
               style: textTheme.labelLarge?.copyWith(color: colors.onSurface),
@@ -296,9 +339,13 @@ class _OwnerMenuFormPageState extends State<OwnerMenuFormPage> {
                   widget.categories.any((c) => c.id == _selectedCategoryId)
                   ? _selectedCategoryId
                   : null,
+              isExpanded: true,
               items: [
                 for (final c in widget.categories)
-                  DropdownMenuItem(value: c.id, child: Text(c.name)),
+                  DropdownMenuItem(
+                    value: c.id,
+                    child: Text(c.name, overflow: TextOverflow.ellipsis),
+                  ),
               ],
               onChanged: _isBusy || widget.categories.isEmpty
                   ? null
@@ -333,32 +380,22 @@ class _OwnerMenuFormPageState extends State<OwnerMenuFormPage> {
               enabled: !_isBusy,
             ),
             const SizedBox(height: KcSpacing.sm),
+            const OwnerHairlineDivider(),
             SwitchListTile(
               contentPadding: EdgeInsets.zero,
-              title: const Text('Menu Tersedia'),
-              subtitle: Text(_isAvailable ? 'Tersedia untuk dipesan' : 'Habis'),
+              title: Text('Menu Tersedia', style: textTheme.titleSmall),
+              subtitle: Text(
+                _isAvailable ? 'Tersedia untuk dipesan' : 'Habis',
+                style: textTheme.bodySmall?.copyWith(
+                  color: colors.onSurfaceVariant,
+                ),
+              ),
               value: _isAvailable,
               onChanged: _isBusy
                   ? null
                   : (v) => setState(() => _isAvailable = v),
             ),
-            if (widget.errorMessage != null &&
-                widget.errorMessage!.trim().isNotEmpty) ...[
-              const SizedBox(height: KcSpacing.md),
-              Container(
-                padding: const EdgeInsets.all(KcSpacing.sm),
-                decoration: BoxDecoration(
-                  color: colors.errorContainer,
-                  borderRadius: BorderRadius.circular(KcRadius.control),
-                ),
-                child: Text(
-                  widget.errorMessage!.trim(),
-                  style: textTheme.bodyMedium?.copyWith(
-                    color: colors.onErrorContainer,
-                  ),
-                ),
-              ),
-            ],
+            const OwnerHairlineDivider(),
             const SizedBox(height: KcSpacing.lg),
             KcPrimaryButton(
               label: 'Simpan',
@@ -367,13 +404,14 @@ class _OwnerMenuFormPageState extends State<OwnerMenuFormPage> {
               onPressed: _isBusy ? null : _handleSave,
             ),
             if (widget.existingMenu != null && widget.onArchive != null) ...[
-              const SizedBox(height: KcSpacing.sm),
+              const SizedBox(height: KcSpacing.xs),
               ConstrainedBox(
                 constraints: const BoxConstraints(
                   minHeight: KcSizes.minimumTouchTarget,
                 ),
-                child: OutlinedButton(
+                child: TextButton(
                   onPressed: _isBusy ? null : _confirmArchive,
+                  style: TextButton.styleFrom(foregroundColor: colors.error),
                   child: const Text('Arsipkan Menu'),
                 ),
               ),

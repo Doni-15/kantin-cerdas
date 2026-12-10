@@ -59,12 +59,18 @@ Future<void> _tapVisible(WidgetTester tester, Finder finder) async {
 }
 
 void main() {
-  testWidgets('Customer settings has one destination without segmented navigation', (tester) async {
-    await tester.pumpWidget(_settings(role:KcAccountRole.customer));
-    expect(find.byType(SegmentedButton<ProfileSettingsSection>),findsNothing);
-    expect(find.text('Pengaturan'),findsOneWidget);
-    expect(find.textContaining('Lupa password?'),findsOneWidget);
-  });
+  testWidgets(
+    'Customer settings has one destination without segmented navigation',
+    (tester) async {
+      await tester.pumpWidget(_settings(role: KcAccountRole.customer));
+      expect(
+        find.byType(SegmentedButton<ProfileSettingsSection>),
+        findsNothing,
+      );
+      expect(find.text('Pengaturan'), findsOneWidget);
+      expect(find.textContaining('Lupa password?'), findsOneWidget);
+    },
+  );
 
   testWidgets('Email baru meminta password dan menunggu penerimaan server', (
     tester,
@@ -83,7 +89,7 @@ void main() {
     expect(find.text('Atur Ulang Password'), findsOneWidget);
     await _tapVisible(
       tester,
-      find.widgetWithText(OutlinedButton, 'Ubah Email Login'),
+      find.widgetWithText(ListTile, 'Ubah Email Login'),
     );
     await tester.pumpAndSettle();
 
@@ -130,10 +136,7 @@ void main() {
           },
         ),
       );
-      await _tapVisible(
-        tester,
-        find.widgetWithText(OutlinedButton, 'Ubah Password'),
-      );
+      await _tapVisible(tester, find.widgetWithText(ListTile, 'Ubah Password'));
       await tester.pumpAndSettle();
 
       final fields = find.byType(TextFormField);

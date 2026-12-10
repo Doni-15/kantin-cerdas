@@ -1,7 +1,7 @@
 import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:kantin_cerdas/features/owner/application/owner_state.dart';
-import 'package:kantin_cerdas/shared/utils/kc_formatters.dart';
+import 'package:kantin_cerdas/features/owner/presentation/widgets/owner_presentation_helpers.dart';
 import 'package:kantin_cerdas/shared/widgets/kc_confirm_sheet.dart';
 import 'package:kantin_cerdas/shared/widgets/kc_empty_state.dart';
 import 'package:kantin_cerdas/shared/widgets/kc_loading_state.dart';
@@ -12,9 +12,9 @@ import 'package:kantin_cerdas/theme/kc_theme_exports.dart';
 
 /// UI-OWNER-001 — Beranda Owner.
 ///
-/// Menampilkan state Owner baru ("Siapkan kantinmu"), draft belum terbit,
-/// atau kantin terbit (status Diterbitkan + Buka/Tutup manual + ringkasan
-/// angka aktif + daftar "Perlu Ditangani"). Tanpa grafik pendapatan/keuangan.
+/// Ruang kerja operasional datar (surface-first): identitas kantin & status
+/// buka/tutup ringkas di bagian atas, strip angka pesanan aktif tanpa kartu,
+/// dan daftar penuh `Perlu Ditangani` sebagai fokus utama layar.
 class OwnerHomePage extends StatelessWidget {
   const OwnerHomePage({
     super.key,
@@ -35,49 +35,30 @@ class OwnerHomePage extends StatelessWidget {
   final ValueChanged<OwnerOrderSummaryDto> onOpenOrderDetail;
   final Future<void> Function()? onRetry;
 
-  /// Refresh untuk tampilan kosong atau error.
   Widget _withRefreshContent(Widget child) {
     final scrollView = CustomScrollView(
       physics: const AlwaysScrollableScrollPhysics(),
-      slivers: [
-        SliverFillRemaining(
-          hasScrollBody: false,
-          child: child,
-        ),
-      ],
+      slivers: [SliverFillRemaining(hasScrollBody: false, child: child)],
     );
-
     if (onRetry == null) return scrollView;
-
-    return KcRefreshIndicator(
-      onRefresh: onRetry!,
-      child: scrollView,
-    );
+    return KcRefreshIndicator(onRefresh: onRetry!, child: scrollView);
   }
 
-  /// Refresh untuk tampilan yang sudah memiliki konten scroll.
   Widget _withRefreshScroll(Widget child) {
     if (onRetry == null) return child;
-
-    return KcRefreshIndicator(
-      onRefresh: onRetry!,
-      child: child,
-    );
+    return KcRefreshIndicator(onRefresh: onRetry!, child: child);
   }
 
   Future<void> _confirmToggleOpen(
-      BuildContext context,
-      OwnerStallDto stall,
-      ) async {
+    BuildContext context,
+    OwnerStallDto stall,
+  ) async {
     if (dashboardState.isMutating) return;
 
     final nextOpen = !stall.isOpen;
-
     final confirmed = await KcConfirmSheet.show(
       context,
-      title: nextOpen
-          ? 'Buka kantin sekarang?'
-          : 'Tutup kantin sementara?',
+      title: nextOpen ? 'Buka kantin sekarang?' : 'Tutup kantin sementara?',
       description: nextOpen
           ? 'Kantin akan mulai menerima pesanan baru dari Customer.'
           : 'Kantin berhenti menerima pesanan baru. Pesanan aktif yang sudah masuk tetap dapat kamu tangani.',
@@ -86,9 +67,7 @@ class OwnerHomePage extends StatelessWidget {
       isDestructive: !nextOpen,
     );
 
-    if (confirmed == true &&
-        context.mounted &&
-        !dashboardState.isMutating) {
+    if (confirmed == true && context.mounted && !dashboardState.isMutating) {
       onToggleStallOpen(nextOpen);
     }
   }
@@ -99,43 +78,35 @@ class OwnerHomePage extends StatelessWidget {
     final colors = theme.colorScheme;
     final textTheme = theme.textTheme;
     final data = dashboardState.dashboard;
+    final stall = data?.stall;
+    final hasPublishedStall = stall != null && stall.isListed;
 
     return SafeArea(
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          Padding(
-            padding: const EdgeInsets.fromLTRB(
-              KcSpacing.pageHorizontal,
-              KcSpacing.md,
-              KcSpacing.pageHorizontal,
-              KcSpacing.xs,
-            ),
-            child: Row(
-              children: [
-                Expanded(
-                  child: Text(
-                    'Beranda',
-                    style: textTheme.headlineLarge?.copyWith(
-                      color: colors.onSurface,
+          if (!hasPublishedStall)
+            Padding(
+              padding: const EdgeInsets.fromLTRB(
+                KcSpacing.pageHorizontal,
+                KcSpacing.sm,
+                KcSpacing.xs,
+                KcSpacing.xs,
+              ),
+              child: Row(
+                children: [
+                  Expanded(
+                    child: Text(
+                      'Beranda',
+                      style: textTheme.headlineLarge?.copyWith(
+                        color: colors.onSurface,
+                      ),
                     ),
                   ),
-                ),
-                IconButton(
-                  onPressed: onOpenAccount,
-                  tooltip: 'Akun Owner',
-                  constraints: const BoxConstraints(
-                    minWidth: KcSizes.minimumTouchTarget,
-                    minHeight: KcSizes.minimumTouchTarget,
-                  ),
-                  icon: const Icon(
-                    Icons.person_outline_rounded,
-                    semanticLabel: 'Akun Owner',
-                  ),
-                ),
-              ],
+                  _AccountActionButton(onPressed: onOpenAccount),
+                ],
+              ),
             ),
-          ),
           Expanded(
             child: _buildBody(
               context: context,
@@ -156,9 +127,7 @@ class OwnerHomePage extends StatelessWidget {
     required TextTheme textTheme,
   }) {
     if (dashboardState.isLoading && data == null) {
-      return const KcLoadingState(
-        message: 'Memuat beranda kantin...',
-      );
+      return const KcLoadingState(message: 'Memuat beranda kantin...');
     }
 
     if (dashboardState.errorMessage != null && data == null) {
@@ -168,14 +137,13 @@ class OwnerHomePage extends StatelessWidget {
           title: 'Gagal memuat beranda',
           description: dashboardState.errorMessage,
           actionLabel: onRetry != null ? 'Coba Lagi' : null,
-          onAction: onRetry == null
-              ? null
-              : () => unawaited(onRetry!()),
+          onAction: onRetry == null ? null : () => unawaited(onRetry!()),
         ),
       );
     }
 
     final stall = data?.stall;
+    final inlineError = dashboardState.errorMessage?.trim();
 
     // 1. Owner baru (belum punya kantin).
     if (stall == null) {
@@ -184,233 +152,265 @@ class OwnerHomePage extends StatelessWidget {
           icon: Icons.storefront_outlined,
           title: 'Siapkan kantinmu',
           description:
-          'Lengkapi profil kantin dan tambahkan minimal 1 menu Tersedia sebelum menerbitkan kantin.',
+              'Lengkapi profil kantin dan tambahkan minimal 1 menu Tersedia sebelum menerbitkan kantin.',
           actionLabel: 'Mulai Buat Kantin',
           onAction: onOpenStallSetup,
         ),
       );
     }
 
-    // 2. Kantin masih draft (belum diterbitkan).
+    // 2. Kantin masih draft (belum diterbitkan) — datar di permukaan halaman.
     if (!stall.isListed) {
       return _withRefreshScroll(
         SingleChildScrollView(
           physics: const AlwaysScrollableScrollPhysics(),
-          padding: const EdgeInsets.all(KcSpacing.pageHorizontal),
-          child: Card(
-            child: Padding(
-              padding: const EdgeInsets.all(KcSpacing.md),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: [
-                  Row(
-                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                    children: [
-                      Expanded(
-                        child: Text(
-                          stall.name,
-                          style: textTheme.titleLarge,
-                        ),
-                      ),
-                      const KcStatusText(
-                        label: 'Belum Diterbitkan',
-                        tone: KcStatusTone.warning,
-                      ),
-                    ],
-                  ),
-                  const SizedBox(height: KcSpacing.xs),
-                  Text(
-                    '${stall.campus} · ${stall.block}',
-                    style: textTheme.bodySmall?.copyWith(
-                      color: colors.onSurfaceVariant,
-                    ),
-                  ),
-                  const SizedBox(height: KcSpacing.sm),
-                  Text(
-                    'Kantin masih berstatus draft dan belum tampil di katalog Customer. Lengkapi profil dan minimal 1 menu Tersedia untuk menerbitkan.',
-                    style: textTheme.bodyMedium?.copyWith(
-                      color: colors.onSurfaceVariant,
-                    ),
-                  ),
-                  const SizedBox(height: KcSpacing.md),
-                  KcPrimaryButton(
-                    label: 'Lanjutkan Pengaturan',
-                    onPressed: onOpenStallSetup,
-                  ),
-                ],
+          padding: const EdgeInsets.fromLTRB(
+            KcSpacing.pageHorizontal,
+            KcSpacing.xs,
+            KcSpacing.pageHorizontal,
+            KcSpacing.lg,
+          ),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              if (inlineError != null && inlineError.isNotEmpty) ...[
+                OwnerInlineErrorBanner(message: inlineError),
+                const SizedBox(height: KcSpacing.md),
+              ],
+              const Align(
+                alignment: Alignment.centerLeft,
+                child: KcStatusText(
+                  label: 'Belum Diterbitkan',
+                  tone: KcStatusTone.warning,
+                ),
               ),
-            ),
+              const SizedBox(height: KcSpacing.sm),
+              Text(stall.name, style: textTheme.headlineLarge),
+              const SizedBox(height: 4),
+              _StallLocationText(campus: stall.campus, block: stall.block),
+              const SizedBox(height: KcSpacing.md),
+              const OwnerHairlineDivider(),
+              const SizedBox(height: KcSpacing.md),
+              Text(
+                'Lengkapi profil dan minimal 1 menu Tersedia untuk menampilkan kantin di katalog Customer.',
+                style: textTheme.bodyMedium?.copyWith(
+                  color: colors.onSurfaceVariant,
+                ),
+              ),
+              const SizedBox(height: KcSpacing.md),
+              KcPrimaryButton(
+                label: 'Lanjutkan Pengaturan',
+                onPressed: onOpenStallSetup,
+              ),
+            ],
           ),
         ),
       );
     }
 
-    // 3. Kantin sudah diterbitkan.
+    // 3. Kantin sudah diterbitkan — ruang kerja operasional tanpa kotak kartu.
     final counts = data!.activeCounts;
     final attention = data.attentionOrders;
+    final statusColors = KcStatusColors.of(context);
+    final statusMetadata = Wrap(
+      spacing: 8,
+      runSpacing: 4,
+      crossAxisAlignment: WrapCrossAlignment.center,
+      children: [
+        OwnerStatusDotText(
+          label: stall.isOpen ? 'Buka' : 'Tutup',
+          tone: stall.isOpen ? KcStatusTone.success : KcStatusTone.neutral,
+          textStyle: textTheme.labelLarge,
+        ),
+        ExcludeSemantics(
+          child: Text(
+            '·',
+            style: textTheme.bodySmall?.copyWith(
+              color: colors.onSurfaceVariant,
+            ),
+          ),
+        ),
+        Text(
+          'Diterbitkan',
+          style: textTheme.bodySmall?.copyWith(color: colors.onSurfaceVariant),
+        ),
+      ],
+    );
 
     return _withRefreshScroll(
       SingleChildScrollView(
         physics: const AlwaysScrollableScrollPhysics(),
-        padding: const EdgeInsets.fromLTRB(
-          KcSpacing.pageHorizontal,
-          KcSpacing.sm,
-          KcSpacing.pageHorizontal,
-          KcSpacing.lg,
-        ),
+        padding: const EdgeInsets.only(bottom: KcSpacing.lg),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            // Identitas kantin dan tombol manual Buka/Tutup.
-            Card(
-              child: Padding(
-                padding: const EdgeInsets.all(KcSpacing.md),
+            // Masthead kantin langsung di permukaan halaman (tanpa judul ganda
+            // "Beranda" dan tanpa kartu pembungkus).
+            Padding(
+              padding: const EdgeInsets.fromLTRB(
+                KcSpacing.pageHorizontal,
+                KcSpacing.sm,
+                KcSpacing.xs,
+                KcSpacing.xs,
+              ),
+              child: Row(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Expanded(
+                    child: Padding(
+                      padding: const EdgeInsets.only(top: 4),
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(
+                            stall.name,
+                            maxLines: 2,
+                            overflow: TextOverflow.ellipsis,
+                            style: textTheme.titleLarge?.copyWith(
+                              color: colors.onSurface,
+                            ),
+                          ),
+                          const SizedBox(height: 2),
+                          _StallLocationText(
+                            campus: stall.campus,
+                            block: stall.block,
+                          ),
+                        ],
+                      ),
+                    ),
+                  ),
+                  _AccountActionButton(onPressed: onOpenAccount),
+                ],
+              ),
+            ),
+
+            if (inlineError != null && inlineError.isNotEmpty)
+              Padding(
+                padding: const EdgeInsets.fromLTRB(
+                  KcSpacing.pageHorizontal,
+                  KcSpacing.xs,
+                  KcSpacing.pageHorizontal,
+                  KcSpacing.xs,
+                ),
+                child: OwnerInlineErrorBanner(message: inlineError),
+              ),
+
+            // Status & kontrol Buka/Tutup:
+            // - Saat Buka: baris kompak sejajar agar tidak mendominasi layar.
+            // - Saat Tutup: strip lembut agar aksi "Buka Kantin" langsung jelas.
+            if (stall.isOpen)
+              Padding(
+                padding: const EdgeInsets.fromLTRB(
+                  KcSpacing.pageHorizontal,
+                  4,
+                  KcSpacing.pageHorizontal,
+                  KcSpacing.sm,
+                ),
+                child: OwnerAdaptiveHeaderPair(
+                  wrapBelowWidth: 250,
+                  wrapAboveTextScale: 1.45,
+                  crossAxisAlignment: CrossAxisAlignment.center,
+                  leading: statusMetadata,
+                  trailing: OwnerStallToggleButton(
+                    isOpen: true,
+                    compact: true,
+                    isLoading: dashboardState.isMutating,
+                    onPressed: () => _confirmToggleOpen(context, stall),
+                  ),
+                ),
+              )
+            else
+              Container(
+                color: colors.surfaceContainerLow,
+                padding: const EdgeInsets.fromLTRB(
+                  KcSpacing.pageHorizontal,
+                  KcSpacing.sm,
+                  KcSpacing.pageHorizontal,
+                  KcSpacing.sm,
+                ),
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.stretch,
                   children: [
-                    Text(stall.name, style: textTheme.titleLarge),
-                    const SizedBox(height: 2),
-                    Text(
-                      '${stall.campus} · ${stall.block}',
-                      style: textTheme.bodySmall?.copyWith(
-                        color: colors.onSurfaceVariant,
-                      ),
-                    ),
+                    statusMetadata,
                     const SizedBox(height: KcSpacing.sm),
-                    Wrap(
-                      spacing: KcSpacing.xs,
-                      runSpacing: KcSpacing.xs,
-                      children: [
-                        const KcStatusText(
-                          label: 'Diterbitkan',
-                          tone: KcStatusTone.info,
-                        ),
-                        KcStatusText(
-                          label: stall.isOpen ? 'Buka' : 'Tutup',
-                          tone: stall.isOpen
-                              ? KcStatusTone.success
-                              : KcStatusTone.neutral,
-                        ),
-                      ],
-                    ),
-                    const SizedBox(height: KcSpacing.md),
-                    KcPrimaryButton(
-                      label: stall.isOpen
-                          ? 'Tutup Kantin'
-                          : 'Buka Kantin',
+                    OwnerStallToggleButton(
+                      isOpen: false,
                       isLoading: dashboardState.isMutating,
-                      onPressed: () =>
-                          _confirmToggleOpen(context, stall),
+                      onPressed: () => _confirmToggleOpen(context, stall),
                     ),
                   ],
                 ),
               ),
+
+            const OwnerHairlineDivider(),
+
+            // Deret angka aktif datar langsung di permukaan halaman.
+            _ActiveOrderCountsStrip(
+              menungguCount: counts.menungguKonfirmasi,
+              diprosesCount: counts.diproses,
+              siapCount: counts.siapDiambil,
+              menungguColor: statusColors.warning,
+              diprosesColor: statusColors.info,
+              siapColor: statusColors.success,
+              onSelectStatus: onOpenOrdersWithFilter,
             ),
 
-            const SizedBox(height: KcSpacing.md),
+            const OwnerHairlineDivider(),
 
-            // Deret angka aktif ringkas.
-            Material(
-              color: colors.surfaceContainerLow,
-              clipBehavior: Clip.antiAlias,
-              shape: RoundedRectangleBorder(
-                borderRadius: BorderRadius.circular(KcRadius.card),
-                side: BorderSide(color: colors.outlineVariant),
+            // Fokus operasional utama: Perlu Ditangani.
+            Padding(
+              padding: const EdgeInsets.fromLTRB(
+                KcSpacing.pageHorizontal,
+                KcSpacing.sm,
+                KcSpacing.xs,
+                4,
               ),
-              child: IntrinsicHeight(
-                child: Row(
-                  children: [
-                    Expanded(
-                      child: _CountTile(
-                        label: 'Menunggu',
-                        count: counts.menungguKonfirmasi,
-                        onTap: () => onOpenOrdersWithFilter(
-                          KcOrderStatus.menungguKonfirmasi,
-                        ),
-                      ),
-                    ),
-                    const VerticalDivider(width: 1),
-                    Expanded(
-                      child: _CountTile(
-                        label: 'Diproses',
-                        count: counts.diproses,
-                        onTap: () => onOpenOrdersWithFilter(
-                          KcOrderStatus.diproses,
-                        ),
-                      ),
-                    ),
-                    const VerticalDivider(width: 1),
-                    Expanded(
-                      child: _CountTile(
-                        label: 'Siap Diambil',
-                        count: counts.siapDiambil,
-                        onTap: () => onOpenOrdersWithFilter(
-                          KcOrderStatus.siapDiambil,
-                        ),
-                      ),
-                    ),
-                  ],
-                ),
-              ),
-            ),
-
-            const SizedBox(height: KcSpacing.lg),
-
-            // Bagian "Perlu Ditangani".
-            Row(
-              mainAxisAlignment: MainAxisAlignment.spaceBetween,
-              children: [
-                Text(
-                  'Perlu Ditangani',
-                  style: textTheme.titleMedium,
-                ),
-                TextButton(
+              child: OwnerSectionHeader(
+                title: 'Perlu Ditangani',
+                trailing: TextButton(
                   onPressed: () => onOpenOrdersWithFilter(null),
+                  style: TextButton.styleFrom(
+                    minimumSize: const Size(
+                      KcSizes.minimumTouchTarget,
+                      KcSizes.minimumTouchTarget,
+                    ),
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: KcSpacing.sm,
+                    ),
+                  ),
                   child: const Text('Lihat Semua'),
                 ),
-              ],
+              ),
             ),
 
-            const SizedBox(height: KcSpacing.xs),
-
             if (attention.isEmpty)
-              const KcEmptyState(
-                icon: Icons.check_circle_outline_rounded,
-                title: 'Tidak ada pesanan mendesak',
-                description:
-                'Pesanan baru yang masuk akan tampil di sini.',
+              Padding(
+                padding: const EdgeInsets.symmetric(
+                  horizontal: KcSpacing.pageHorizontal,
+                  vertical: KcSpacing.lg,
+                ),
+                child: Text(
+                  'Belum ada pesanan aktif yang perlu ditangani.',
+                  style: textTheme.bodyMedium?.copyWith(
+                    color: colors.onSurfaceVariant,
+                  ),
+                ),
               )
             else
-              Material(
-                color: colors.surfaceContainerLow,
-                clipBehavior: Clip.antiAlias,
-                shape: RoundedRectangleBorder(
-                  borderRadius: BorderRadius.circular(KcRadius.card),
-                  side: BorderSide(color: colors.outlineVariant),
-                ),
-                child: Column(
-                  children: [
-                    for (var i = 0; i < attention.length; i++) ...[
-                      if (i > 0) const Divider(),
-                      ListTile(
-                        title: Text(
-                          '${attention[i].customerName} · #${attention[i].orderNumber}',
-                        ),
-                        subtitle: Text(
-                          '${attention[i].itemSummary} · ${KcFormatters.idr(attention[i].totalAmount)}',
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                        ),
-                        trailing: KcStatusText(
-                          label: attention[i].status.label,
-                          tone: attention[i].status.statusTone,
-                        ),
-                        onTap: () =>
-                            onOpenOrderDetail(attention[i]),
+              Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  for (var i = 0; i < attention.length; i++) ...[
+                    if (i > 0)
+                      const OwnerHairlineDivider(
+                        indent: KcSpacing.pageHorizontal,
                       ),
-                    ],
+                    OwnerOrderSummaryRow(
+                      order: attention[i],
+                      onTap: () => onOpenOrderDetail(attention[i]),
+                    ),
                   ],
-                ),
+                ],
               ),
           ],
         ),
@@ -419,15 +419,170 @@ class OwnerHomePage extends StatelessWidget {
   }
 }
 
-class _CountTile extends StatelessWidget {
-  const _CountTile({
+class _AccountActionButton extends StatelessWidget {
+  const _AccountActionButton({required this.onPressed});
+
+  final VoidCallback onPressed;
+
+  @override
+  Widget build(BuildContext context) {
+    return IconButton(
+      onPressed: onPressed,
+      tooltip: 'Akun Owner',
+      constraints: const BoxConstraints(
+        minWidth: KcSizes.minimumTouchTarget,
+        minHeight: KcSizes.minimumTouchTarget,
+      ),
+      icon: const Icon(
+        Icons.person_outline_rounded,
+        semanticLabel: 'Akun Owner',
+      ),
+    );
+  }
+}
+
+class _StallLocationText extends StatelessWidget {
+  const _StallLocationText({required this.campus, required this.block});
+
+  final String campus;
+  final String block;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final location = [
+      campus,
+      block,
+    ].where((part) => part.trim().isNotEmpty).join(' · ');
+    if (location.isEmpty) return const SizedBox.shrink();
+
+    return Text(
+      location,
+      maxLines: 2,
+      overflow: TextOverflow.ellipsis,
+      style: theme.textTheme.bodySmall?.copyWith(
+        color: theme.colorScheme.onSurfaceVariant,
+      ),
+    );
+  }
+}
+
+class _ActiveOrderCountsStrip extends StatelessWidget {
+  const _ActiveOrderCountsStrip({
+    required this.menungguCount,
+    required this.diprosesCount,
+    required this.siapCount,
+    required this.menungguColor,
+    required this.diprosesColor,
+    required this.siapColor,
+    required this.onSelectStatus,
+  });
+
+  final int menungguCount;
+  final int diprosesCount;
+  final int siapCount;
+  final Color menungguColor;
+  final Color diprosesColor;
+  final Color siapColor;
+  final ValueChanged<KcOrderStatus?> onSelectStatus;
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = Theme.of(context).colorScheme;
+    final textScale = MediaQuery.textScalerOf(context).scale(14) / 14;
+
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        final useVerticalRows = (constraints.maxWidth / 3) < (96 * textScale);
+
+        if (useVerticalRows) {
+          return Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              _CountHorizontalRow(
+                label: 'Menunggu',
+                count: menungguCount,
+                countColor: menungguColor,
+                onTap: () => onSelectStatus(KcOrderStatus.menungguKonfirmasi),
+              ),
+              const OwnerHairlineDivider(indent: KcSpacing.pageHorizontal),
+              _CountHorizontalRow(
+                label: 'Diproses',
+                count: diprosesCount,
+                countColor: diprosesColor,
+                onTap: () => onSelectStatus(KcOrderStatus.diproses),
+              ),
+              const OwnerHairlineDivider(indent: KcSpacing.pageHorizontal),
+              _CountHorizontalRow(
+                label: 'Siap Diambil',
+                count: siapCount,
+                countColor: siapColor,
+                onTap: () => onSelectStatus(KcOrderStatus.siapDiambil),
+              ),
+            ],
+          );
+        }
+
+        return Row(
+          children: [
+            Expanded(
+              child: _CountCell(
+                label: 'Menunggu',
+                count: menungguCount,
+                countColor: menungguColor,
+                onTap: () => onSelectStatus(KcOrderStatus.menungguKonfirmasi),
+              ),
+            ),
+            SizedBox(
+              height: 28,
+              child: VerticalDivider(
+                width: 1,
+                thickness: 1,
+                color: colors.outlineVariant.withValues(alpha: 0.72),
+              ),
+            ),
+            Expanded(
+              child: _CountCell(
+                label: 'Diproses',
+                count: diprosesCount,
+                countColor: diprosesColor,
+                onTap: () => onSelectStatus(KcOrderStatus.diproses),
+              ),
+            ),
+            SizedBox(
+              height: 28,
+              child: VerticalDivider(
+                width: 1,
+                thickness: 1,
+                color: colors.outlineVariant.withValues(alpha: 0.72),
+              ),
+            ),
+            Expanded(
+              child: _CountCell(
+                label: 'Siap Diambil',
+                count: siapCount,
+                countColor: siapColor,
+                onTap: () => onSelectStatus(KcOrderStatus.siapDiambil),
+              ),
+            ),
+          ],
+        );
+      },
+    );
+  }
+}
+
+class _CountCell extends StatelessWidget {
+  const _CountCell({
     required this.label,
     required this.count,
+    required this.countColor,
     required this.onTap,
   });
 
   final String label;
   final int count;
+  final Color countColor;
   final VoidCallback onTap;
 
   @override
@@ -436,33 +591,111 @@ class _CountTile extends StatelessWidget {
     final colors = theme.colorScheme;
     final textTheme = theme.textTheme;
 
-    return InkWell(
-      onTap: onTap,
-      child: Padding(
-        padding: const EdgeInsets.symmetric(
-          vertical: KcSpacing.sm,
-          horizontal: KcSpacing.xs,
+    return Semantics(
+      button: true,
+      label: '$label: $count pesanan',
+      child: InkWell(
+        onTap: onTap,
+        child: ConstrainedBox(
+          constraints: const BoxConstraints(
+            minHeight: KcSizes.minimumTouchTarget,
+          ),
+          child: Padding(
+            padding: const EdgeInsets.symmetric(
+              vertical: 10,
+              horizontal: KcSpacing.xs,
+            ),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Text(
+                  '$count',
+                  style: textTheme.headlineLarge?.copyWith(
+                    color: countColor,
+                    fontFeatures: const [FontFeature.tabularFigures()],
+                  ),
+                ),
+                const SizedBox(height: 1),
+                Text(
+                  label,
+                  textAlign: TextAlign.center,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: textTheme.bodySmall?.copyWith(
+                    color: colors.onSurfaceVariant,
+                  ),
+                ),
+              ],
+            ),
+          ),
         ),
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            Text(
-              '$count',
-              style: textTheme.titleLarge?.copyWith(
-                color: colors.onSurface,
-              ),
+      ),
+    );
+  }
+}
+
+class _CountHorizontalRow extends StatelessWidget {
+  const _CountHorizontalRow({
+    required this.label,
+    required this.count,
+    required this.countColor,
+    required this.onTap,
+  });
+
+  final String label;
+  final int count;
+  final Color countColor;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final colors = theme.colorScheme;
+    final textTheme = theme.textTheme;
+
+    return Semantics(
+      button: true,
+      label: '$label: $count pesanan',
+      child: InkWell(
+        onTap: onTap,
+        child: ConstrainedBox(
+          constraints: const BoxConstraints(
+            minHeight: KcSizes.minimumTouchTarget,
+          ),
+          child: Padding(
+            padding: const EdgeInsets.symmetric(
+              horizontal: KcSpacing.pageHorizontal,
+              vertical: 10,
             ),
-            const SizedBox(height: 2),
-            Text(
-              label,
-              textAlign: TextAlign.center,
-              maxLines: 1,
-              overflow: TextOverflow.ellipsis,
-              style: textTheme.bodySmall?.copyWith(
-                color: colors.onSurfaceVariant,
-              ),
+            child: Row(
+              children: [
+                Expanded(
+                  child: Text(
+                    label,
+                    style: textTheme.bodyMedium?.copyWith(
+                      color: colors.onSurface,
+                    ),
+                  ),
+                ),
+                const SizedBox(width: KcSpacing.xs),
+                Text(
+                  '$count',
+                  style: textTheme.titleLarge?.copyWith(
+                    color: countColor,
+                    fontFeatures: const [FontFeature.tabularFigures()],
+                  ),
+                ),
+                const SizedBox(width: 4),
+                ExcludeSemantics(
+                  child: Icon(
+                    Icons.chevron_right_rounded,
+                    size: 18,
+                    color: colors.onSurfaceVariant,
+                  ),
+                ),
+              ],
             ),
-          ],
+          ),
         ),
       ),
     );
